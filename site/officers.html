@@ -54,6 +54,10 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 .ch-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr));gap:4px 24px;margin-top:6px}
 .ch-item{display:grid;grid-template-columns:84px minmax(0,1fr);gap:10px;padding:6px 0;border-bottom:1px solid #2A2321;font-size:15px}
 .ch-slot{color:#8F857C;font-size:13px;padding-top:2px}
+.tip{position:relative}
+.tip::after{content:attr(data-tip);position:absolute;left:0;bottom:calc(100% + 6px);white-space:nowrap;background:#241E1C;color:#F1ECE6;border:1px solid #362D2A;border-radius:4px;padding:4px 8px;font:500 13px Barlow,sans-serif;opacity:0;pointer-events:none;transition:opacity .12s;z-index:5}
+.tip:hover::after,.tip:focus::after{opacity:1}
+.tip{text-decoration:underline dotted #8F857C;text-underline-offset:3px;cursor:help}
 </style>
 <script src="/gate.js"></script>
 </head>
@@ -245,7 +249,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 
 <!-- DKP: loot -->
 <div data-dv="loot" hidden style="display: flex; flex-direction: column; gap: 12px">
-<input class="md-in" type="search" id="dkLQ" placeholder="Search items or winners" style="max-width: 320px">
+<input class="md-in" type="search" id="dkLQ" placeholder="Search items, winners or bidders" style="max-width: 320px">
 <div class="rs-wrap"><table class="rs-table"><thead><tr id="dkLHead"></tr></thead><tbody id="dkLRows"></tbody></table></div>
 </div>
 
@@ -385,6 +389,8 @@ async function act(path,key,done){try{await oapi(path,{key});$('msg').textConten
 
 /* ---------- DKP ---------- */
 let dk=null;const tick={start:new Set(),end:new Set(),bench:new Set()};
+// A loot award's bid record, split up: bids highest first, people who only rolled, and people who clicked Pass.
+const bidsOf=t=>{const L=t.bids||[];return{bids:L.filter(b=>typeof b.amount==='number').sort((a,b)=>b.amount-a.amount),rolls:L.filter(b=>b.amount==null&&b.roll).sort((a,b)=>b.roll-a.roll),passed:L.filter(b=>b.amount==='pass'&&!b.roll)}};
 const KIND={start:'Starting DKP','attend-start':'Raid start','attend-end':'Raid end',bench:'Bench',award:'Loot',adjust:'Adjustment',decay:'Decay',fine:'Fine','attend-fix':'Attendance fix'};
 const SETL=[['cap','DKP cap'],['start','Starting DKP (first raid night)'],['attendStart','Points at raid start'],['attendEnd','Points at raid end'],['missFree','Weeks someone can miss before decay'],['missDecay','Decay per missed week after that'],['newWait','Weeks new raiders wait before spending (0 = right away)']];
 const charKey=v=>{v=String(v||'').trim().toLowerCase();const c=data.characters.find(x=>x.name.toLowerCase()===v);return c?c.key:''};
@@ -423,7 +429,8 @@ function drawDkp(){
    return `<tr data-person-row="${esc(p)}"><td data-l="Person"><strong style="color:#F1ECE6">${esc(list[0].name)}</strong>${P.alts&&P.alts.length?`<span style="display:block;color:#8F857C;font-size:13px">+ ${esc(P.alts.join(', '))}</span>`:''}</td>
     <td data-l="Now" class="n" style="color:#AEA49A">${P.approved}</td>
     <td data-l="Attendance">${attTxt||'<span style="color:#8F857C">—</span>'}</td>
-    <td data-l="Loot">${loot.map(t=>chip(t,esc(t.item||'Item')+(t.bids&&t.bids.length?`<span style="display:block;font-size:12px;color:#8F857C">${t.bids.map(b=>esc(b.name.split(' ')[0])+' '+(b.amount==='pass'?'pass':b.amount!=null?b.amount:'')+(b.roll?' (rolled '+b.roll+')':'')).join(', ')}</span>`:''))).join('')||'<span style="color:#8F857C">—</span>'}</td>
+    <td data-l="Loot">${loot.map(t=>{const B=bidsOf(t),tip=B.bids.length?'Bids: '+B.bids.map(b=>b.name+' '+b.amount+(b.roll?' (rolled '+b.roll+')':'')).join(', '):B.rolls.length?'Rolled: '+B.rolls.map(b=>b.name+' '+b.roll).join(', '):'';
+     return chip(t,tip?`<span class="tip" tabindex="0" data-tip="${esc(tip)}">${esc(t.item||'Item')}</span>`:esc(t.item||'Item'))}).join('')||'<span style="color:#8F857C">—</span>'}</td>
     <td data-l="Decay & fines">${neg.map(t=>chip(t,t.week?`<span title="${esc(t.note||'')}">Missed weeks <span style="color:#8F857C">(week of ${esc(dayL(t.week).replace(/^\w+, /,''))})</span></span>`:esc(t.kind==='fine'?'Fine':'Decay')+(t.note?` <span style="color:#AEA49A">· ${esc(t.note)}</span>`:''))).join('')||'<span style="color:#8F857C">—</span>'}</td>
     <td data-l="Bonuses & other">${oth.map(t=>chip(t,esc(t.note||'Adjustment'))).join('')||'<span style="color:#8F857C">—</span>'}</td>
     <td data-l="After" class="n"><b style="color:#F1ECE6">${P.draft}</b> <span style="font-size:13px;color:${d<0?'#D96A5F':d>0?'#A3BC6E':'#8F857C'}">(${d>0?'+':''}${d})</span></td></tr>`}).join('')||'<tr><td colspan="7" style="color:#8F857C">No draft changes.</td></tr>';}
@@ -573,7 +580,8 @@ function drawLoot(){
  const rows=dk.tx.filter(t=>t.kind==='award').map(t=>({...t,name:S.P[t.person]?.name||t.person,price:-t.delta}))
   .filter(t=>!q||(t.bids||[]).some(b=>low(b.name).includes(q))||low(t.item).includes(q)||low(t.name).includes(q)||low(t.charName).includes(q))
   .sort((a,b)=>{const k=dkLSort[0],x=a[k],y=b[k];return (typeof x==='number'?x-y:String(x).localeCompare(String(y)))*dkLSort[1]});
- const bidLine=t=>t.bids&&t.bids.length?`<span style="display:block;font-size:13px;color:#AEA49A">Bids: ${t.bids.map(b=>esc(b.name)+' '+(b.amount==='pass'?'<span style="color:#8F857C">passed</span>':b.amount!=null?b.amount:'')+(b.roll?` <span style="color:#CDB07C">rolled ${b.roll}</span>`:'')).join(', ')}</span>`:'';
+ const bidLine=t=>{const B=bidsOf(t);if(!B.bids.length&&!B.passed.length&&!B.rolls.length)return '';
+  return `<span style="display:block;font-size:13px;color:#AEA49A">${B.bids.length?'Bids: '+B.bids.map(b=>esc(b.name)+' '+b.amount+(b.roll?` <span style="color:#CDB07C">(rolled ${b.roll})</span>`:'')).join(', '):'No bids'}${B.rolls.length?` · Rolled: ${B.rolls.map(b=>esc(b.name)+' '+b.roll).join(', ')}`:''}</span>${B.passed.length?`<span style="display:block;font-size:12px;color:#8F857C">Passed: ${B.passed.map(b=>esc(b.name)).join(', ')}</span>`:''}`};
  $('dkLRows').innerHTML=rows.map(t=>`<tr><td data-l="Date" style="white-space:nowrap;color:#AEA49A">${esc(t.n?nLabel(t.n):dayL(ymd(t.at)))}</td><td data-l="Item"><span style="color:#B56CF5">${esc(t.item)}</span>${bidLine(t)}</td><td data-l="Winner"><button type="button" class="link-btn" data-person="${esc(t.person)}" style="color:#F1ECE6">${esc(t.name)}</button>${t.charName&&t.charName!==t.name?` <span style="color:#8F857C">(on ${esc(t.charName)})</span>`:''}</td><td data-l="Price" class="n">${t.price}</td><td data-l="Status">${t.status==='draft'?'<span style="color:#CDB07C">Draft</span>':'<span style="color:#8F857C">Approved</span>'}</td></tr>`).join('')||'<tr><td colspan="5" style="color:#8F857C">No loot yet.</td></tr>';
 }
 $('dkLQ').addEventListener('input',drawLoot);
