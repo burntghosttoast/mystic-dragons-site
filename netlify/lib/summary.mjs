@@ -52,10 +52,10 @@ export const DEFAULT_CODES = {
 };
 const ROLE_EMOJI = { Tank: '628824tank', Healer: '673275healer', 'Melee DPS': '454128dps', 'Ranged DPS': '454128dps' };
 
-export async function postSummary(s, { reason = '' } = {}) {
+export async function postSummary(s, { reason = '', ev = null } = {}) {
   const hook = process.env.DISCORD_WEBHOOK_URL;
   if (!hook) return { ok: false, error: 'DISCORD_WEBHOOK_URL isn’t set up yet.' };
-  const embed = await buildSummary(s, await defaultEvent(s));
+  const embed = await buildSummary(s, ev || await defaultEvent(s));
   const r = await fetch(hook, { method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ username: 'Mystic Dragons', content: reason, embeds: [embed], allowed_mentions: { parse: [] } }) });
   if (!r.ok) return { ok: false, error: `Discord said ${r.status}` };
