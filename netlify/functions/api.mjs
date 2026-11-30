@@ -760,6 +760,14 @@ async function officerRoute(s, route, body, reqUrl = '') {
       const list = (await Promise.all(blobs.map(b => s.get(b.key, { type: 'json' })))).filter(Boolean).map(a => ({ at: a.at, by: a.by, why: a.why, lines: a.tx.length, nights: a.nights.length }));
       return json({ archives: list.sort((a, b) => b.at.localeCompare(a.at)) });
     }
+    if (route === 'officer/dkp-archive-delete') {
+      // Delete one backup (for example, ones made while trying out example data). The paper trail notes it.
+      const at = clean(body.at, 40), a = await s.get(`dkparchive/${at}`, { type: 'json' });
+      if (!a) return json({ error: 'That backup is already gone.' }, 404);
+      await s.delete(`dkparchive/${at}`);
+      await DKP.audit(s, 'backup-delete', who, `Deleted the backup from ${at} (made before “${a.why || 'a wipe'}”, ${a.tx.length} lines, ${a.nights.length} nights)`);
+      return json({ ok: true });
+    }
     if (route === 'officer/dkp-reset') {
       if (body.confirm !== 'RESET') return json({ error: 'Type RESET to confirm.' }, 400);
       const n = await DKP.resetAll(s, who, 'Start over');
