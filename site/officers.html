@@ -54,6 +54,10 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 .ch-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr));gap:4px 24px;margin-top:6px}
 .ch-item{display:grid;grid-template-columns:84px minmax(0,1fr);gap:10px;padding:6px 0;border-bottom:1px solid #2A2321;font-size:15px}
 .ch-slot{color:#8F857C;font-size:13px;padding-top:2px}
+.tip{position:relative}
+.tip::after{content:attr(data-tip);position:absolute;left:0;bottom:calc(100% + 6px);white-space:nowrap;background:#241E1C;color:#F1ECE6;border:1px solid #362D2A;border-radius:4px;padding:4px 8px;font:500 13px Barlow,sans-serif;opacity:0;pointer-events:none;transition:opacity .12s;z-index:5}
+.tip:hover::after,.tip:focus::after{opacity:1}
+.tip{text-decoration:underline dotted #8F857C;text-underline-offset:3px;cursor:help}
 </style>
 <script src="/gate.js"></script>
 </head>
@@ -177,7 +181,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 <div class="md-card" style="gap: 10px; border-color: #CDB07C">
 <span class="md-lab" style="color: #CDB07C">THIS WEEK’S SHEET</span>
 <p id="dkStatus" style="font-size: 16px; color: #CFC7BE"></p>
-<div style="display: flex; flex-wrap: wrap; gap: 8px"><button type="button" id="dkApprove" class="rs-btn rs-btn-p">APPROVE SHEET</button><button type="button" id="dkCsvBal" class="rs-btn">DOWNLOAD BALANCES</button><button type="button" id="dkCsvTx" class="rs-btn">DOWNLOAD FULL LEDGER</button></div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px"><button type="button" id="dkReview" class="rs-btn rs-btn-p">REVIEW &amp; APPROVE</button><button type="button" id="dkCsvBal" class="rs-btn">DOWNLOAD BALANCES</button><button type="button" id="dkCsvTx" class="rs-btn">DOWNLOAD FULL LEDGER</button></div>
 <p style="font-size: 14px; color: #8F857C">Downloads are spreadsheet files (.csv) that open in Excel or Google Sheets.</p>
 <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center; border-top: 1px solid #362D2A; padding-top: 12px"><span class="md-lab" style="margin-right: 6px">IN-GAME ADDON</span><button type="button" id="dkAddonCopy" class="rs-btn">COPY SHEET FOR THE ADDON</button><button type="button" id="dkAddonPaste" class="rs-btn">PASTE RESULTS FROM THE ADDON</button></div>
 <p id="dkAddonMsg" style="font-size: 14px; color: #CFC7BE" hidden></p>
@@ -190,6 +194,30 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 </div>
 
 <div role="tablist" id="dkViews" style="display: flex; flex-wrap: wrap; gap: 8px"></div>
+
+<!-- DKP: to approve -->
+<div data-dv="pending" hidden style="display: flex; flex-direction: column; gap: 14px">
+<p id="dkPendIntro" style="font-size: 16px; color: #CFC7BE"></p>
+<form id="dkQuick" class="md-card" novalidate style="gap: 8px">
+<span class="md-lab">ADD A CHANGE</span>
+<div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center">
+<select class="md-in" id="dkQType" style="width: auto"><option value="adjust">Bonus or adjustment</option><option value="fine">Fine</option><option value="decay">Decay</option><option value="award">Loot</option></select>
+<input class="md-in" list="dkChars" id="dkQChar" placeholder="Character" style="max-width: 200px">
+<input class="md-in" type="number" id="dkQAmt" placeholder="Amount" style="max-width: 110px">
+<input class="md-in" id="dkQText" maxlength="120" placeholder="Reason" style="flex: 1; min-width: 180px">
+<button type="submit" class="rs-btn rs-btn-p">ADD</button>
+</div>
+<p id="dkQHelp" style="font-size: 13px; color: #8F857C">A bonus is a positive amount, like 5. To take DKP away, use a negative amount, or pick Fine or Decay.</p>
+</form>
+<div id="dkPendBody" style="display: flex; flex-direction: column; gap: 14px">
+<div id="dkPendNights" style="display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; font-size: 15px; color: #CFC7BE"></div>
+<div class="rs-wrap"><table class="rs-table"><thead><tr><th>Person</th><th class="n">Now</th><th>Attendance</th><th>Loot</th><th>Decay &amp; fines</th><th>Bonuses &amp; other</th><th class="n">After</th></tr></thead><tbody id="dkDrafts"></tbody></table></div>
+<div class="md-card" style="gap: 10px; border-color: #A3BC6E">
+<p style="font-size: 15px; color: #CFC7BE">Looked it all over? Approving makes these changes official: everyone’s balance updates, the addon gets the new sheet, and a backup goes to GitHub. Anything wrong, remove it above first (or fix it under Enter &amp; fix).</p>
+<div><button type="button" id="dkApprove" class="rs-btn rs-btn-p">APPROVE THESE CHANGES</button></div>
+</div>
+</div>
+</div>
 
 <!-- DKP: overview -->
 <div data-dv="overview" style="display: flex; flex-direction: column; gap: 14px">
@@ -221,7 +249,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 
 <!-- DKP: loot -->
 <div data-dv="loot" hidden style="display: flex; flex-direction: column; gap: 12px">
-<input class="md-in" type="search" id="dkLQ" placeholder="Search items or winners" style="max-width: 320px">
+<input class="md-in" type="search" id="dkLQ" placeholder="Search items, winners or bidders" style="max-width: 320px">
 <div class="rs-wrap"><table class="rs-table"><thead><tr id="dkLHead"></tr></thead><tbody id="dkLRows"></tbody></table></div>
 </div>
 
@@ -260,15 +288,11 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 <input class="md-in" type="number" id="dkJAmt" placeholder="Amount, like 5 or -10">
 <input class="md-in" id="dkJNote" maxlength="120" placeholder="Reason">
 <div><button type="submit" class="rs-btn rs-btn-p">ADD IT</button></div>
-<p style="font-size: 13px; color: #8F857C">There’s no automatic decay. Decay and fines are handed out here, one person at a time, and always take DKP away.</p>
+<p style="font-size: 13px; color: #8F857C">Missed-week decay is drafted automatically. Use this for bonuses, fines and any other decay. Decay and fines always take DKP away.</p>
 </form>
 </div>
 
-<span class="md-lab">DRAFT CHANGES (NOT OFFICIAL UNTIL APPROVED)</span>
-<div class="rs-wrap"><table class="rs-table"><thead><tr><th>When</th><th>Person</th><th class="n">Change</th><th>What</th><th>By</th><th></th></tr></thead><tbody id="dkDrafts"></tbody></table></div>
 
-<span class="md-lab">BALANCES</span>
-<div class="rs-wrap"><table class="rs-table"><thead><tr><th>Person</th><th>Alts</th><th class="n">Approved</th><th class="n">After this sheet</th></tr></thead><tbody id="dkBal"></tbody></table></div>
 
 <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px">
 <form id="dkLink" class="md-card" novalidate style="gap: 8px">
@@ -365,25 +389,54 @@ async function act(path,key,done){try{await oapi(path,{key});$('msg').textConten
 
 /* ---------- DKP ---------- */
 let dk=null;const tick={start:new Set(),end:new Set(),bench:new Set()};
+// A loot award's bid record, split up: bids highest first, people who only rolled, and people who clicked Pass.
+const bidsOf=t=>{const L=t.bids||[];return{bids:L.filter(b=>typeof b.amount==='number').sort((a,b)=>b.amount-a.amount),rolls:L.filter(b=>b.amount==null&&b.roll).sort((a,b)=>b.roll-a.roll),passed:L.filter(b=>b.amount==='pass'&&!b.roll)}};
 const KIND={start:'Starting DKP','attend-start':'Raid start','attend-end':'Raid end',bench:'Bench',award:'Loot',adjust:'Adjustment',decay:'Decay',fine:'Fine','attend-fix':'Attendance fix'};
 const SETL=[['cap','DKP cap'],['start','Starting DKP (first raid night)'],['attendStart','Points at raid start'],['attendEnd','Points at raid end'],['missFree','Weeks someone can miss before decay'],['missDecay','Decay per missed week after that'],['newWait','Weeks new raiders wait before spending (0 = right away)']];
 const charKey=v=>{v=String(v||'').trim().toLowerCase();const c=data.characters.find(x=>x.name.toLowerCase()===v);return c?c.key:''};
+// Switching back to the DKP tab shows what's already loaded right away, then refreshes quietly.
+// The paper trail and backups load alongside instead of after.
 async function loadDkp(){
+ if(dk)drawDkp();
+ const side=Promise.all([oapi('dkp-audit'),oapi('dkp-archives')]).then(([a,b])=>{dkAud=a.entries;dkArc=b.archives;drawAudit()}).catch(()=>{});
  try{dk=await oapi('dkp-data');drawDkp()}catch(e){$('msg').textContent=e.message}
- try{const [a,b]=await Promise.all([oapi('dkp-audit'),oapi('dkp-archives')]);dkAud=a.entries;dkArc=b.archives;drawAudit()}catch(e){}
+ await side;
 }
 function drawDkp(){
  if(!dk||!data)return;
  const chars=data.characters.filter(c=>c.in_guild!==false);
  $('dkChars').innerHTML=chars.map(c=>`<option value="${esc(c.name)}">`).join('');
  if(!$('dkDate').value)$('dkDate').value=new Date().toLocaleDateString('en-CA');
- $('dkStatus').innerHTML=(dk.approvedAt?`Last approved ${esc(when(dk.approvedAt))}${dk.approvedBy?' by '+esc(dk.approvedBy):''}.`:'Nothing approved yet.')+` <b style="color:#F1ECE6">${dk.drafts.length}</b> draft ${dk.drafts.length===1?'change':'changes'} waiting.`;
+ $('dkStatus').innerHTML=(dk.approvedAt?`Last approved ${esc(when(dk.approvedAt))}${dk.approvedBy?' by '+esc(dk.approvedBy):''}.`:'Nothing approved yet.')+(dk.drafts.length?` <b style="color:#F1ECE6">${dk.drafts.length}</b> ${dk.drafts.length===1?'change':'changes'} waiting for approval.`:' Nothing waiting for approval.');
+ $('dkReview').hidden=!dk.drafts.length;
+ $('dkPendIntro').innerHTML=dk.drafts.length?`<b style="color:#F1ECE6">${dk.drafts.length}</b> ${dk.drafts.length===1?'change':'changes'} since the last approved sheet${dk.approvedAt?' ('+esc(when(dk.approvedAt))+')':''}. None of it counts until it’s approved.`:'Nothing waiting for approval. New raid nights, loot, adjustments and missed-week decay show up here as drafts.';
+ $('dkPendBody').style.display=dk.drafts.length?'flex':'none';
  drawDkRows();
- $('dkDrafts').innerHTML=dk.drafts.slice().reverse().map(t=>`<tr><td data-l="When" style="white-space:nowrap;color:#8F857C">${esc(when(t.at))}</td><td data-l="Person"><strong>${esc(t.name)}</strong>${t.charName&&t.charName!==t.name?` <span style="color:#8F857C">(${esc(t.charName)})</span>`:''}</td><td data-l="Change" class="n" style="color:${t.delta<0?'#D96A5F':'#A3BC6E'}">${t.delta>0?'+':''}${t.delta}</td><td data-l="What">${esc(KIND[t.kind]||t.kind)}${t.item?': '+esc(t.item):''}${t.note&&t.kind!=='start'&&t.kind!=='decay'&&t.kind!=='bench'?' · '+esc(t.note):''}</td><td data-l="By">${esc(t.by||'')}</td><td><button type="button" class="link-btn" data-dk-rm="${esc(t.id)}">Remove</button></td></tr>`).join('')||'<tr><td colspan="6" style="color:#8F857C">No draft changes.</td></tr>';
- $('dkBal').innerHTML=dk.people.map(p=>`<tr><td data-l="Person"><strong>${esc(p.name)}</strong></td><td data-l="Alts" style="color:#AEA49A">${esc(p.alts.join(', ')||'—')}</td><td data-l="Approved" class="n">${p.approved}</td><td data-l="After this sheet" class="n" style="color:${p.draft!==p.approved?'#CDB07C':'inherit'}">${p.draft}</td></tr>`).join('')||'<tr><td colspan="4" style="color:#8F857C">No DKP yet. Save a raid night to start.</td></tr>';
+ dkCompute(); // nights and stats first: the table below uses them
+ // One row per person. Each change sits in its column; loot, decay, fines and bonuses can be edited or removed right there.
+ // Attendance is edited per night (the links above the table), so its points always match who was there.
+ {const byP=new Map();dk.drafts.forEach(t=>{if(!byP.has(t.person))byP.set(t.person,[]);byP.get(t.person).push(t)});
+  const pp=Object.fromEntries(dk.people.map(p=>[p.person,p]));
+  const pn=[...new Set(dk.drafts.filter(t=>t.night).map(t=>t.night))].map(id=>S?.byNight?.[id]).filter(Boolean).sort((a,b)=>a.date.localeCompare(b.date));
+  $('dkPendNights').innerHTML=pn.length?'<span class="md-lab" style="margin-right:4px">NIGHTS IN THIS SHEET</span>'+pn.map(n=>`<span>${esc(nLabel(n.id))}${n.kind==='optional'?' (optional)':n.kind==='other'?' (not a raid)':''} · <button type="button" class="link-btn" data-dk-night="${esc(n.id)}">Edit attendance</button></span>`).join(''):'';
+  const multi=pn.length>1, AT={start:'Starting',['attend-start']:'Start',['attend-end']:'End',bench:'Bench',['attend-fix']:'Fix'};
+  const amt=d=>`<b style="color:${d<0?'#D96A5F':'#A3BC6E'}">${d>0?'+':''}${d}</b>`;
+  const chip=(t,label)=>`<div style="margin:2px 0">${label} ${amt(t.delta)}${t.kind==='attend-fix'||!['award','adjust','decay','fine'].includes(t.kind)?(t.kind==='attend-fix'||t.kind==='start'||t.kind==='bench'||t.kind==='attend-start'||t.kind==='attend-end'?'':''):` <span style="white-space:nowrap;font-size:13px"><button type="button" class="link-btn" data-dk-ed="${esc(t.id)}">edit</button> · <button type="button" class="link-btn" data-dk-rm="${esc(t.id)}">remove</button></span>`}</div>`;
+  $('dkDrafts').innerHTML=[...byP].sort((a,b)=>(a[1][0].name||'').localeCompare(b[1][0].name||'')).map(([p,list])=>{const P=pp[p]||{approved:0,draft:0},d=P.draft-P.approved;
+   const att=list.filter(t=>AT[t.kind]),loot=list.filter(t=>t.kind==='award'),neg=list.filter(t=>t.kind==='decay'||t.kind==='fine'),oth=list.filter(t=>t.kind==='adjust');
+   // Attendance reads as one short line: "Start +5, End +5" (with the date when the sheet covers several nights).
+   const attTxt=[...new Set(att.map(t=>t.night||''))].map(nid=>{const ls=att.filter(t=>(t.night||'')===nid);return (multi&&nid?`<span style="color:#8F857C">${esc(dayL(S.byNight[nid]?.date||''))}:</span> `:'')+ls.map(t=>`<span style="white-space:nowrap">${AT[t.kind]}${t.kind==='attend-fix'&&t.undo?' ('+esc(AT[t.undo]||t.undo)+')':''} ${amt(t.delta)}</span>`).join(', ')}).map(x=>`<div style="margin:2px 0">${x}</div>`).join('');
+   return `<tr data-person-row="${esc(p)}"><td data-l="Person"><strong style="color:#F1ECE6">${esc(list[0].name)}</strong>${P.alts&&P.alts.length?`<span style="display:block;color:#8F857C;font-size:13px">+ ${esc(P.alts.join(', '))}</span>`:''}</td>
+    <td data-l="Now" class="n" style="color:#AEA49A">${P.approved}</td>
+    <td data-l="Attendance">${attTxt||'<span style="color:#8F857C">—</span>'}</td>
+    <td data-l="Loot">${loot.map(t=>{const B=bidsOf(t),tip=B.bids.length?'Bids: '+B.bids.map(b=>b.name+' '+b.amount+(b.roll?' (rolled '+b.roll+')':'')).join(', '):B.rolls.length?'Rolled: '+B.rolls.map(b=>b.name+' '+b.roll).join(', '):'';
+     return chip(t,tip?`<span class="tip" tabindex="0" data-tip="${esc(tip)}">${esc(t.item||'Item')}</span>`:esc(t.item||'Item'))}).join('')||'<span style="color:#8F857C">—</span>'}</td>
+    <td data-l="Decay & fines">${neg.map(t=>chip(t,t.week?`<span title="${esc(t.note||'')}">Missed weeks <span style="color:#8F857C">(week of ${esc(dayL(t.week).replace(/^\w+, /,''))})</span></span>`:esc(t.kind==='fine'?'Fine':'Decay')+(t.note?` <span style="color:#AEA49A">· ${esc(t.note)}</span>`:''))).join('')||'<span style="color:#8F857C">—</span>'}</td>
+    <td data-l="Bonuses & other">${oth.map(t=>chip(t,esc(t.note||'Adjustment'))).join('')||'<span style="color:#8F857C">—</span>'}</td>
+    <td data-l="After" class="n"><b style="color:#F1ECE6">${P.draft}</b> <span style="font-size:13px;color:${d<0?'#D96A5F':d>0?'#A3BC6E':'#8F857C'}">(${d>0?'+':''}${d})</span></td></tr>`}).join('')||'<tr><td colspan="7" style="color:#8F857C">No draft changes.</td></tr>';}
  $('dkLinks').innerHTML=dk.links.map(l=>`<div>${esc(l.name)} → ${esc(l.mainName)} <button type="button" class="link-btn" data-dk-unlink="${esc(l.key)}">Unlink</button></div>`).join('')||'<span style="color:#8F857C">No alts linked yet.</span>';
  $('dkSetRows').innerHTML=SETL.map(([k,l])=>`<label for="dkS-${k}">${l}</label><input class="md-in" type="number" id="dkS-${k}" data-set="${k}" value="${esc(dk.settings[k])}">`).join('');
- dkCompute();drawDkViews();
+ drawDkViews();
 }
 function drawDkRows(){
  const q=low($('dkQ').value).trim(), R={Yes:0,Probably:1,'Not sure yet':2,No:3};
@@ -395,7 +448,7 @@ function drawDkRows(){
 
 /* ---------- DKP views ---------- */
 let dkView='overview',dkSel='',dkNightSel='',dkPSort=['draft',-1],dkLSort=['at',-1],dkPClass='';
-const DV=[['overview','Overview'],['people','People'],['nights','Raid nights'],['loot','Loot'],['enter','Enter & fix']];
+const DV=[['overview','Overview'],['pending','To approve'],['people','People'],['nights','Raid nights'],['loot','Loot'],['enter','Enter & fix']];
 const ymd=t=>new Date(t).toLocaleDateString('en-CA');
 const dayL=d=>new Date(d+'T12:00:00').toLocaleDateString([], {weekday:'short',month:'short',day:'numeric'});
 let S=null;
@@ -425,21 +478,22 @@ function dkCompute(){
 }
 const nLabel=id=>{const n=S.byNight[id];return n?dayL(n.date)+(n.group?' · '+n.group:''):''};
 const pct=x=>Math.round(x*100)+'%';
-const bars=(rows,unit='')=>{const max=Math.max(1,...rows.map(r=>r[1]));return rows.map(([l,v,sub])=>`<div style="display:grid;grid-template-columns:110px 1fr 54px;gap:10px;align-items:center;font-size:14px;margin:4px 0"><span style="color:#AEA49A;white-space:nowrap">${esc(l)}</span><div style="height:14px;background:#241E1C;border-radius:3px"><div style="height:14px;width:${(v/max*100).toFixed(1)}%;background:${sub||'#A3BC6E'};border-radius:3px"></div></div><span class="n" style="text-align:right;color:#F1ECE6">${v}${unit}</span></div>`).join('')};
+const bars=(rows,unit='')=>{const max=Math.max(1,...rows.map(r=>r[1]));return rows.map(([l,v,sub,tag])=>`<div style="display:grid;grid-template-columns:110px 1fr 54px;gap:10px;align-items:center;font-size:14px;margin:4px 0"><span style="color:#AEA49A;line-height:1.2">${esc(l)}${tag?`<span style="display:block;font-size:12px;color:#8F857C">${esc(tag)}</span>`:''}</span><div style="height:14px;background:#241E1C;border-radius:3px"><div style="height:14px;width:${(v/max*100).toFixed(1)}%;background:${sub||'#A3BC6E'};border-radius:3px"></div></div><span class="n" style="text-align:right;color:#F1ECE6">${v}${unit}</span></div>`).join('')};
 function drawDkViews(){
- $('dkViews').innerHTML=DV.map(([k,l])=>`<button type="button" data-dv-go="${k}" style='${G.chipStyle(dkView===k||(dkView==='person'&&k==='people'))};min-height:38px'>${l.toUpperCase()}</button>`).join('');
+ $('dkViews').innerHTML=DV.map(([k,l])=>`<button type="button" data-dv-go="${k}" style='${G.chipStyle(dkView===k||(dkView==='person'&&k==='people'))};min-height:38px'>${(k==='pending'&&dk?.drafts?.length?`${l} (${dk.drafts.length})`:l).toUpperCase()}</button>`).join('');
  document.querySelectorAll('[data-dv]').forEach(el=>{el.hidden=el.dataset.dv!==dkView});
  if(dkView==='overview')drawOverview();if(dkView==='people')drawPeople();if(dkView==='person')drawPerson();if(dkView==='nights')drawNights();if(dkView==='loot')drawLoot();
 }
 $('dkViews').addEventListener('click',e=>{const b=e.target.closest('[data-dv-go]');if(!b)return;dkView=b.dataset.dvGo;drawDkViews();if(dkView==='enter')syncNightForm()});
 function drawOverview(){
  const ps=Object.values(S.P),cap=dk.settings.cap,tot=ps.reduce((a,p)=>a+p.draft,0),items=dk.tx.filter(t=>t.kind==='award').length;
- $('dkTally').innerHTML=[['People',ps.length],['DKP in the guild',tot],['Average',ps.length?Math.round(tot/ps.length):0],['At the cap',ps.filter(p=>p.draft>=cap).length],['Raid nights',S.nights.length],['Items awarded',items]].map(([l,n])=>`<div class="md-card"><span class="md-lab">${esc(l.toUpperCase())}</span><strong style="font:700 clamp(26px,3.6vw,36px)/1.05 Cinzel,serif;color:#F7F2EC">${n}</strong></div>`).join('');
+ $('dkTally').innerHTML=[['People',ps.length],['DKP in the guild',tot],['Average',ps.length?Math.round(tot/ps.length):0],['At the cap',ps.filter(p=>p.draft>=cap).length],['Raid nights',S.nights.filter(n=>(n.kind||'raid')==='raid').length],['Optional raids',S.nights.filter(n=>n.kind==='optional').length],['Other events',S.nights.filter(n=>n.kind==='other').length],['Items awarded',items]].map(([l,n])=>`<div class="md-card"><span class="md-lab">${esc(l.toUpperCase())}</span><strong style="font:700 clamp(26px,3.6vw,36px)/1.05 Cinzel,serif;color:#F7F2EC">${n}</strong></div>`).join('');
  const step=Math.max(10,Math.ceil(cap/5/10)*10),buckets=[];
  for(let lo=0;lo<cap;lo+=step){const hi=Math.min(cap-1,lo+step-1);buckets.push([`${lo}–${hi}`,ps.filter(p=>p.draft>=lo&&p.draft<=hi).length])}
  buckets.push([`${cap} (cap)`,ps.filter(p=>p.draft>=cap).length,'#CDB07C']);
  $('dkDist').innerHTML=bars(buckets)+'<p style="font-size:13px;color:#8F857C;margin-top:6px">People per balance range, including draft changes.</p>';
- const sp=S.nights.map(n=>[dayL(n.date)+(n.group?' '+n.group:''),-dk.tx.filter(t=>t.kind==='award'&&t.n===n.id).reduce((a,t)=>a+t.delta,0),'#D96A5F']);
+ // Loot nights only (not non-raid events). The group or "optional" goes on a small second line so nothing gets cut off.
+ const sp=S.nights.filter(n=>n.kind!=='other').map(n=>[dayL(n.date),-dk.tx.filter(t=>t.kind==='award'&&t.n===n.id).reduce((a,t)=>a+t.delta,0),'#D96A5F',[n.group,n.kind==='optional'?'optional':''].filter(Boolean).join(' · ')]);
  $('dkSpent').innerHTML=sp.length?bars(sp,''):'<p style="color:#8F857C">No raid nights yet.</p>';
 }
 const PCOLS=[['name','Person'],['cls','Class'],['draft','Balance'],['earned','Earned'],['adj','Adjusted'],['spent','Spent'],['decay','Decay'],['items','Items'],['att','Attendance'],['last','Last raid']];
@@ -524,9 +578,11 @@ function drawLoot(){
  const q=low($('dkLQ').value).trim();
  $('dkLHead').innerHTML=LCOLS.map(([k,l])=>`<th class="${k==='price'?'n':''}"><button type="button" class="link-btn" data-ls="${k}" style="color:inherit;font:inherit;letter-spacing:inherit">${l}${dkLSort[0]===k?(dkLSort[1]<0?' ↓':' ↑'):''}</button></th>`).join('');
  const rows=dk.tx.filter(t=>t.kind==='award').map(t=>({...t,name:S.P[t.person]?.name||t.person,price:-t.delta}))
-  .filter(t=>!q||low(t.item).includes(q)||low(t.name).includes(q)||low(t.charName).includes(q))
+  .filter(t=>!q||(t.bids||[]).some(b=>low(b.name).includes(q))||low(t.item).includes(q)||low(t.name).includes(q)||low(t.charName).includes(q))
   .sort((a,b)=>{const k=dkLSort[0],x=a[k],y=b[k];return (typeof x==='number'?x-y:String(x).localeCompare(String(y)))*dkLSort[1]});
- $('dkLRows').innerHTML=rows.map(t=>`<tr><td data-l="Date" style="white-space:nowrap;color:#AEA49A">${esc(t.n?nLabel(t.n):dayL(ymd(t.at)))}</td><td data-l="Item" style="color:#B56CF5">${esc(t.item)}</td><td data-l="Winner"><button type="button" class="link-btn" data-person="${esc(t.person)}" style="color:#F1ECE6">${esc(t.name)}</button>${t.charName&&t.charName!==t.name?` <span style="color:#8F857C">(on ${esc(t.charName)})</span>`:''}</td><td data-l="Price" class="n">${t.price}</td><td data-l="Status">${t.status==='draft'?'<span style="color:#CDB07C">Draft</span>':'<span style="color:#8F857C">Approved</span>'}</td></tr>`).join('')||'<tr><td colspan="5" style="color:#8F857C">No loot yet.</td></tr>';
+ const bidLine=t=>{const B=bidsOf(t);if(!B.bids.length&&!B.rolls.length)return '';
+  return `<span style="display:block;font-size:13px;color:#AEA49A">${B.bids.length?'Bids: '+B.bids.map(b=>esc(b.name)+' '+b.amount+(b.roll?` <span style="color:#CDB07C">(rolled ${b.roll})</span>`:'')).join(', '):'No bids'}${B.rolls.length?` · Rolled: ${B.rolls.map(b=>esc(b.name)+' '+b.roll).join(', ')}`:''}</span>`};
+ $('dkLRows').innerHTML=rows.map(t=>`<tr><td data-l="Date" style="white-space:nowrap;color:#AEA49A">${esc(t.n?nLabel(t.n):dayL(ymd(t.at)))}</td><td data-l="Item"><span style="color:#B56CF5">${esc(t.item)}</span>${bidLine(t)}</td><td data-l="Winner"><button type="button" class="link-btn" data-person="${esc(t.person)}" style="color:#F1ECE6">${esc(t.name)}</button>${t.charName&&t.charName!==t.name?` <span style="color:#8F857C">(on ${esc(t.charName)})</span>`:''}</td><td data-l="Price" class="n">${t.price}</td><td data-l="Status">${t.status==='draft'?'<span style="color:#CDB07C">Draft</span>':'<span style="color:#8F857C">Approved</span>'}</td></tr>`).join('')||'<tr><td colspan="5" style="color:#8F857C">No loot yet.</td></tr>';
 }
 $('dkLQ').addEventListener('input',drawLoot);
 $('dkLHead').addEventListener('click',e=>{const b=e.target.closest('[data-ls]');if(!b)return;const k=b.dataset.ls;dkLSort=dkLSort[0]===k?[k,-dkLSort[1]]:[k,['item','name','status'].includes(k)?1:-1];drawLoot()});
@@ -557,13 +613,19 @@ $('dkCsvTx').addEventListener('click',()=>{if(!S)return;
   ...dk.tx.map(t=>{const n=S.byNight[t.n];return [t.at,n?n.date:'',n?.group||'',S.P[t.person]?.name||t.person,t.charName||'',KIND[t.kind]||t.kind,t.item||'',['start','decay','bench'].includes(t.kind)?'':(t.note||''),t.delta,t.status==='draft'?'Draft':'Approved',t.by||'',SRCL[t.source]||t.source||'',t.entered||'']})])});
 let dkAud=[],dkArc=[];
 function whenL(t){return new Date(t).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}
+let dkArcAll=false;
 function drawAudit(){
  $('dkAudit').innerHTML=dkAud.slice().reverse().slice(0,60).map(a=>`<tr><td data-l="When" style="white-space:nowrap;color:#AEA49A">${esc(whenL(a.at))}</td><td data-l="Who">${esc(a.by||'Site')}</td><td data-l="What happened">${esc(a.summary||a.action)}</td></tr>`).join('')||'<tr><td colspan="3" style="color:#8F857C">Nothing yet.</td></tr>';
- $('dkArch').innerHTML=dkArc.map(a=>`<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center"><button type="button" class="link-btn" data-arch="${esc(a.at)}">Download</button><span style="color:#CFC7BE">${esc(whenL(a.at))} · before “${esc(a.why||'wipe')}” by ${esc(a.by||'?')} · ${a.lines} lines, ${a.nights} nights</span></div>`).join('')||'<span style="color:#8F857C">No backups yet. One is made automatically the first time anything wipes DKP data.</span>';
+ // The newest 3; the rest behind "Show all", in a scrolling box.
+ const arcRow=a=>`<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center"><button type="button" class="link-btn" data-arch="${esc(a.at)}">Download</button><span style="color:#CFC7BE">${esc(whenL(a.at))} · before “${esc(a.why||'wipe')}” by ${esc(a.by||'?')} · ${a.lines} lines, ${a.nights} nights</span></div>`;
+ const arcs=dkArc.slice().sort((a,b)=>b.at.localeCompare(a.at));
+ $('dkArch').innerHTML=!arcs.length?'<span style="color:#8F857C">No backups yet. One is made automatically the first time anything wipes DKP data.</span>'
+  :arcs.slice(0,3).map(arcRow).join('')+(arcs.length>3?(dkArcAll?`<div style="display:flex;flex-direction:column;gap:6px;max-height:260px;overflow:auto;border-top:1px solid #362D2A;padding-top:6px">${arcs.slice(3).map(arcRow).join('')}</div><button type="button" class="link-btn" data-arch-all style="align-self:flex-start">Show fewer</button>`
+  :`<button type="button" class="link-btn" data-arch-all style="align-self:flex-start">Show all ${arcs.length} backups</button>`):'');
 }
 $('dkCsvAudit').addEventListener('click',()=>csvDl(`mystic-dragons-dkp-paper-trail-${today()}.csv`,[['When (UTC)','Who','Action','What happened','Details'],
  ...dkAud.map(a=>{const {at,by,action,summary,...rest}=a;return [at,by||'Site',action,summary||'',Object.keys(rest).length?JSON.stringify(rest):'']})]));
-$('dkArch').addEventListener('click',async e=>{const b=e.target.closest('[data-arch]');if(!b)return;
+$('dkArch').addEventListener('click',async e=>{if(e.target.closest('[data-arch-all]')){dkArcAll=!dkArcAll;drawAudit();return}const b=e.target.closest('[data-arch]');if(!b)return;
  try{const a=await oapi('dkp-archives',{at:b.dataset.arch});const nb=Object.fromEntries(a.nights.map(n=>[n.id,n])),nm=k=>(data?.characters||[]).find(c=>c.key===k)?.name||k;
   csvDl(`mystic-dragons-dkp-backup-${a.at.slice(0,16).replace(':','')}.csv`,[['When (UTC)','Raid night','Group','Person','Character','Type','Item','Note','Change','Status','Entered by'],
    ...a.tx.sort((x,y)=>x.at.localeCompare(y.at)||(x.ord||0)-(y.ord||0)).map(t=>[t.at,nb[t.night]?.date||'',nb[t.night]?.group||'',nm(t.person),nm(t.char||''),KIND[t.kind]||t.kind,t.item||'',['start','decay','bench'].includes(t.kind)?'':(t.note||''),t.delta,t.status==='draft'?'Draft':'Approved',t.by||''])])}catch(err){$('msg').textContent=err.message}});
@@ -620,10 +682,44 @@ $('dkAdj').addEventListener('submit',e=>{e.preventDefault();dkDo('dkp-adjust',{c
 $('dkLink').addEventListener('submit',e=>{e.preventDefault();dkDo('dkp-link',{alt:charKey($('dkLAlt').value),main:charKey($('dkLMain').value)||'x'},'Linked. That alt now shares its main’s DKP.',()=>{$('dkLAlt').value='';$('dkLMain').value=''})});
 $('dkLinks').addEventListener('click',e=>{const b=e.target.closest('[data-dk-unlink]');if(b)dkDo('dkp-link',{alt:b.dataset.dkUnlink},'Unlinked.')});
 $('dkSet').addEventListener('submit',e=>{e.preventDefault();const body={};document.querySelectorAll('[data-set]').forEach(i=>{body[i.dataset.set]=i.value});dkDo('dkp-settings',body,'Settings saved. They apply to changes added from now on.')});
-$('dkDrafts').addEventListener('click',e=>{const b=e.target.closest('[data-dk-rm]');if(b)confirmBtn(b,'Sure?',()=>dkDo('dkp-tx-delete',{id:b.dataset.dkRm},'Draft change removed.'))});
+$('dkPendNights').addEventListener('click',e=>{const n=e.target.closest('[data-dk-night]');if(n){dkNightSel=n.dataset.dkNight;dkNightEdit=n.dataset.dkNight;dkView='nights';drawDkViews()}});
+$('dkDrafts').addEventListener('click',e=>{
+ const b=e.target.closest('[data-dk-rm]');if(b)return confirmBtn(b,'Sure?',()=>dkDo('dkp-tx-delete',{id:b.dataset.dkRm},'Draft change removed.'));
+ const n=e.target.closest('[data-dk-night]');if(n){dkNightSel=n.dataset.dkNight;dkNightEdit=n.dataset.dkNight;dkView='nights';drawDkViews();return}
+ const ed=e.target.closest('[data-dk-ed]');if(!ed)return;
+ // Edit in place: the row turns into an amount box and a reason (or item) box.
+ const t=dk.drafts.find(x=>x.id===ed.dataset.dkEd);if(!t)return;document.querySelectorAll('#dkDrafts tr[data-editor]').forEach(x=>x.remove());
+ const tr=document.createElement('tr');tr.dataset.editor='1';ed.closest('tr').after(tr);
+ const amt=t.kind==='adjust'?t.delta:Math.abs(t.delta),txt=t.kind==='award'?(t.item||''):(t.note||'');
+ tr.innerHTML=`<td colspan="7" style="background:#211C17"><div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><strong>${esc(t.name)}</strong><span style="color:#8F857C">${esc(KIND[t.kind]||t.kind)}</span>
+  <input class="md-in" type="number" data-e="amt" value="${esc(amt)}" style="max-width:100px" aria-label="Amount">
+  <input class="md-in" data-e="txt" value="${esc(txt)}" maxlength="120" style="flex:1;min-width:180px" aria-label="${t.kind==='award'?'Item':'Reason'}">
+  <button type="button" class="rs-btn rs-btn-p" data-e="save">SAVE</button><button type="button" class="rs-btn" data-e="cancel">CANCEL</button></div>
+  <p style="font-size:13px;color:#8F857C;margin-top:4px">${t.kind==='adjust'?'Positive adds DKP, negative takes it away.':t.kind==='award'?'What they paid, and the item.':'Always takes DKP away.'}</p></td>`;
+ tr.querySelector('[data-e="cancel"]').onclick=()=>tr.remove();
+ tr.querySelector('[data-e="save"]').onclick=()=>dkDo('dkp-tx-edit',{id:t.id,amount:tr.querySelector('[data-e="amt"]').value,text:tr.querySelector('[data-e="txt"]').value},'Draft change updated.');
+ tr.querySelector('[data-e="amt"]').focus()});
+$('dkQType').addEventListener('change',()=>{const k=$('dkQType').value;$('dkQText').placeholder=k==='award'?'Item':'Reason';
+ $('dkQHelp').textContent=k==='award'?'Loot won without the addon: what they paid, and the item.':k==='adjust'?'A bonus is a positive amount, like 5. To take DKP away, use a negative amount, or pick Fine or Decay.':'Always takes DKP away, whatever sign you type.'});
+$('dkQuick').addEventListener('submit',e=>{e.preventDefault();const k=$('dkQType').value,ch=charKey($('dkQChar').value);
+ if(!ch){$('msg').textContent='Pick a character from the list.';return}
+ const amt=k==='adjust'?$('dkQAmt').value:String(-Math.abs(parseInt($('dkQAmt').value,10)||0));
+ const done=()=>['dkQChar','dkQAmt','dkQText'].forEach(i=>$(i).value='');
+ if(k==='award')dkDo('dkp-award',{char:ch,item:$('dkQText').value,amount:Math.abs(parseInt($('dkQAmt').value,10)||0)},'Loot added as a draft.',done);
+ else dkDo('dkp-adjust',{char:ch,amount:amt,note:$('dkQText').value,type:k},'Added as a draft.',done)});
 $('dkReset').addEventListener('click',e=>confirmBtn(e.target,'REALLY DELETE EVERYTHING?',()=>dkDo('dkp-reset',{confirm:$('dkResetTxt').value.trim()},d=>`All DKP data deleted (${d.removed} records).`,()=>{$('dkResetTxt').value=''})));
 $('dkDemoRow').style.display=/^dev--|localhost/.test(location.hostname)?'flex':'none';
-$('dkDemo').addEventListener('click',e=>confirmBtn(e.target,'REPLACE ALL DKP WITH EXAMPLES?',()=>dkDo('dkp-demo',{},d=>`Example data added: 5 weeks for ${d.raiders} raiders. ${d.vanished} stops coming after week 1 and ${d.vacation} misses weeks 2–4, so watch for their missed-week decay in the drafts. The last night is still a draft too.`)));
+$('dkDemo').addEventListener('click',e=>confirmBtn(e.target,'REPLACE ALL DKP WITH EXAMPLES?',async()=>{
+ if(dkBusy)return;dkBusy=true;
+ try{let d={done:false},part=0;
+  let tries=0;
+  while(!d.done&&part<20){$('msg').textContent=`Building example data… ${d.built||0} of ${d.nights||12} nights`;
+   try{d=await oapi('dkp-demo',{part});part++;tries=0}catch(x){if(++tries>2)throw x;await new Promise(r=>setTimeout(r,3000))}}
+  if(!d.done)throw new Error(`Only ${d.built||0} of ${d.nights||12} nights got built. Reload the page and try again.`);
+  $('msg').textContent=`Example data added: 5 weeks for ${d.raiders} raiders. ${d.vanished} stops coming after week 1 and ${d.vacation} misses weeks 2–4, so watch for their missed-week decay in the drafts. The last night is still a draft too.`;
+ }catch(x){$('msg').textContent=x.message}finally{dkBusy=false}
+ await loadDkp()}));
+$('dkReview').addEventListener('click',()=>{dkView='pending';drawDkViews();$('dkViews').scrollIntoView({behavior:'smooth',block:'start'})});
 $('dkApprove').addEventListener('click',e=>confirmBtn(e.target,'APPROVE? THIS MAKES IT OFFICIAL',()=>dkDo('dkp-approve',{},d=>`Sheet approved: ${d.changes} changes, ${d.people} people. `+(d.backup?.ok||d.backup?.unchanged?'Backed up to GitHub.':d.backup?.error?'GitHub backup failed: '+d.backup.error:'GitHub backups aren’t set up yet.'))));
 
 /* ---------- events ---------- */
@@ -695,7 +791,7 @@ function drawSignups(){
  drawEvents();
  $('tally').innerHTML=[...D.map(d=>[evLab(d),all.filter(c=>c.signup.dec9===d).length]),['Total',all.length]].map(([l,n])=>`<div class="md-card"><span class="md-lab">${esc(l.toUpperCase())}</span><strong style="font:700 clamp(26px,3.6vw,36px)/1.05 Cinzel,serif;color:#F7F2EC">${n}</strong></div>`).join('');
  $('sFilter').innerHTML=['all',...D].map(d=>`<button type="button" data-f="${d}" style='${G.chipStyle(sF===d)};min-height:38px'>${d==='all'?'ALL':esc(evLab(d)).toUpperCase()}</button>`).join('');
- const list=all.filter(c=>sF==='all'||c.signup.dec9===sF).sort((a,b)=>D.indexOf(a.signup.dec9)-D.indexOf(b.signup.dec9)||a.name.localeCompare(b.name));
+ const list=all.filter(c=>sF==='all'||c.signup.dec9===sF).sort((a,b)=>String(b.signup.at||'').localeCompare(String(a.signup.at||''))||a.name.localeCompare(b.name)); // newest saves first
  $('sRows').innerHTML=list.map(c=>{const sg=c.signup;return `<tr><td data-l="Character"><strong>${esc(c.name)}</strong></td><td data-l="Discord">${esc(sg.discord||'—')}</td><td data-l="Class">${G.dot(c.cls)}${esc(c.cls)}</td><td data-l="Lvl" class="n">${esc(c.level)}</td><td data-l="Answer">${esc(evLab(sg.dec9))}</td><td data-l="Attunement / later">${esc(sg.attune||[sg.later,sg.eta].filter(Boolean).join(' · ')||'—')}</td><td data-l="Notes" style="max-width:280px;white-space:pre-wrap">${esc(sg.notes||'')}</td><td data-l="Saved" style="white-space:nowrap;color:#8F857C">${esc(when(sg.at))}</td><td><button type="button" class="link-btn" data-rm="${esc(c.key)}">Remove</button></td></tr>`}).join('')||'<tr><td colspan="9" style="color:#8F857C">No signups.</td></tr>';
 }
 $('sFilter').addEventListener('click',e=>{const b=e.target.closest('[data-f]');if(!b)return;sF=b.dataset.f;drawSignups()});

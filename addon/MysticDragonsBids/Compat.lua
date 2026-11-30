@@ -14,7 +14,7 @@ local _, ns = ...
 local C = {}
 ns.C = C
 
-C.VERSION = "0.5.1"
+C.VERSION = "0.5.4"
 C.PREFIX = "MDBids"
 
 local function has(f) return type(f) == "function" end

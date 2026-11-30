@@ -486,7 +486,7 @@ async function officerRoute(s, route, body, reqUrl = '') {
         approved: st.approved[p] || 0, draft: balances[p] || 0
       })).sort((a, b) => b.draft - a.draft || a.name.localeCompare(b.name));
       // Every change, approved and draft, in order, for the officer views.
-      const tx = (await DKP.allTx(s)).map(t => ({ id: t.id, at: t.at, person: t.person, delta: t.delta, kind: t.kind, status: t.status, night: t.night || '', item: t.item || '', note: t.note || '', undo: t.undo || '', source: t.source || 'manual', entered: t.entered || t.at, by: t.by || '', char: t.char || '', charName: byKey[t.char]?.name || '' }));
+      const tx = (await DKP.allTx(s)).map(t => ({ id: t.id, at: t.at, person: t.person, delta: t.delta, kind: t.kind, bids: t.bids || undefined, status: t.status, night: t.night || '', item: t.item || '', note: t.note || '', undo: t.undo || '', source: t.source || 'manual', entered: t.entered || t.at, by: t.by || '', char: t.char || '', charName: byKey[t.char]?.name || '' }));
       return json({ settings: cfg, approvedAt: st.approvedAt || null, approvedBy: st.approvedBy || '', people, nights, tx,
         drafts: drafts.map(t => ({ ...t, name: pname(t.person), charName: byKey[t.char]?.name || '' })),
         links: chars.filter(x => x.alt_of).map(x => ({ key: x.key, name: x.name, main: x.alt_of, mainName: pname(x.alt_of) })) });
@@ -560,7 +560,7 @@ async function officerRoute(s, route, body, reqUrl = '') {
         const head = Object.fromEntries((m2 || m1)[1].split(',').map(x => x.split('=')));
         body.lm = head.lm; body.group = head.g || '';
         const aw = (m2 || m1)[2];
-        body.rows = aw ? aw.split(';').map(r => { const [seq, at, itemId, item, winner, price, kind, from] = r.split('='); return { seq, at, itemId, item, winner, price, kind, lm: from }; }) : [];
+        body.rows = aw ? aw.split(';').map(r => { const [seq, at, itemId, item, winner, price, kind, from, bids] = r.split('='); return { seq, at, itemId, item, winner, price, kind, lm: from, bids }; }) : [];
         body.nights = m2 && m2[3] ? m2[3].split(';').map(r => { const [id, date, startAt, endAt, how, group, start, end] = r.split('='); return { id, date, startAt, endAt, how, group, start: (start || '').split('/').filter(Boolean), end: (end || '').split('/').filter(Boolean) }; }) : [];
       }
       const lm = clean(body.lm, 40) || 'addon';
@@ -627,7 +627,14 @@ async function officerRoute(s, route, body, reqUrl = '') {
         const night = same.find(n => all.some(t => t.night === n.id && t.person === person)) || same[0];
         const when = new Date(at * 1000).toISOString();
         const kindNote = { live: 'live auction', roll: 'rolled off' }[r.kind] || '';
-        await DKP.addTx(s, { at: when, person, char: ch.key, delta: -price, kind: 'award', item, itemId: num(r.itemId, 0, 1e7) || undefined,
+        // Who bid what on it (from the addon): "Name:30/Name:pass/...", kept as a record.
+        // Each entry: a bid ("30"), "pass", a roll in a roll-off ("r57"), or a bid and a roll ("20r57").
+        const bids = String(r.bids || '').split('/').map(x => {
+          const [n, a = ''] = x.split(':'); if (!n) return null;
+          const m = a.match(/^(pass|\d+)?(?:r(\d+))?$/); if (!m || (!m[1] && !m[2])) return null;
+          return { name: clean(n, 40), amount: m[1] === 'pass' ? 'pass' : m[1] ? num(m[1], 0, 10000) : null, ...(m[2] ? { roll: num(m[2], 1, 100) } : {}) };
+        }).filter(Boolean).slice(0, 60);
+        await DKP.addTx(s, { at: when, person, char: ch.key, delta: -price, kind: 'award', item, itemId: num(r.itemId, 0, 1e7) || undefined, ...(bids.length ? { bids } : {}),
           night: night?.id, note: kindNote || undefined, by: `${who} (from ${lm}'s addon)`, source: 'addon', ext });
         have.add(ext); out.added++;
       }
@@ -668,6 +675,24 @@ async function officerRoute(s, route, body, reqUrl = '') {
         + `,raids=${raidTimes.join('/')}`;
       return json({ text: `MDKP1:${head}#${body2}#${sum}`, people: people.length, approvedAt: st.approvedAt || null });
     }
+    if (route === 'officer/dkp-tx-edit') {
+      // Change a draft's amount and its note (or item, for loot) before it's approved. Attendance lines are fixed
+      // through the night's attendance instead, so their points always match who was there.
+      const t = await s.get(`dkp/tx/${clean(body.id, 80)}`, { type: 'json' });
+      if (!t) return json({ error: 'That change isn’t there anymore.' }, 404);
+      if (t.status !== 'draft') return json({ error: 'Approved changes can’t be edited. Add an adjustment instead.' }, 400);
+      if (!['award', 'adjust', 'decay', 'fine'].includes(t.kind)) return json({ error: 'Change attendance under Raid nights → Edit attendance.' }, 400);
+      const amt = num(body.amount, t.kind === 'adjust' ? -1000 : 0, 1000);
+      if (amt === null) return json({ error: 'Enter a whole number.' }, 400);
+      const text = clean(body.text, 120);
+      if (!text) return json({ error: t.kind === 'award' ? 'Enter the item name.' : 'Add a short reason.' }, 400);
+      // Loot, decay and fines always take away; an adjustment keeps the sign you typed.
+      const delta = t.kind === 'adjust' ? amt : -Math.abs(amt);
+      const next = { ...t, delta, ...(t.kind === 'award' ? { item: text } : { note: text }), source: t.source === 'manual' ? 'manual' : 'edit', editedBy: who, edited: new Date().toISOString() };
+      await s.setJSON(`dkp/tx/${t.id}`, next);
+      await DKP.audit(s, 'edit', who, `Edited draft: ${byKey[t.person]?.name || t.person} ${t.delta > 0 ? '+' : ''}${t.delta} → ${delta > 0 ? '+' : ''}${delta} (${text})`, { before: t, after: next });
+      return json({ ok: true });
+    }
     if (route === 'officer/dkp-tx-delete') {
       const t = await s.get(`dkp/tx/${clean(body.id, 80)}`, { type: 'json' });
       if (!t) return json({ error: 'Already gone.' }, 404);
@@ -705,19 +730,22 @@ async function officerRoute(s, route, body, reqUrl = '') {
       return json({ ok: true });
     }
     if (route === 'officer/dkp-demo') {
-      // Example data, only on preview sites (never the live site).
+      // Example data, only on preview sites (never the live site). Built in parts: the page calls part 0, 1, 2... until done.
       if (!/^dev--|localhost/.test(new URL(reqUrl).hostname)) return json({ error: 'Example data only works on the preview site.' }, 403);
+      const part = num(body.part, 0, 20) || 0;
       const signs = await Promise.all(chars.map(x => s.get(`signup/dec9/${x.key}`, { type: 'json' })));
-      const raiders = chars.filter((x, i) => signs[i] && signs[i].dec9 !== 'No');
+      const raiders = chars.filter((x, i) => signs[i] && signs[i].dec9 !== 'No').sort((a, b) => a.key.localeCompare(b.key));
       if (raiders.length < 3) return json({ error: 'Need at least 3 people signed up for Dec 9 to build examples from.' }, 400);
       // One build at a time: a second click while the first is running doubled everything.
       const busy = await s.get('dkp/demo-lock', { type: 'json' });
-      if (busy && Date.now() - busy.at < 180e3) return json({ error: 'Example data is already being built. Give it a minute, then hit Refresh.' }, 409);
+      if (part === 0 && busy && Date.now() - busy.at < 120e3) return json({ error: 'Example data is already being built. Give it a minute, then hit Refresh.' }, 409);
       await s.setJSON('dkp/demo-lock', { at: Date.now() });
       let r;
-      try { r = await DKP.seedDemo(s, raiders, byKey, who); } finally { await s.delete('dkp/demo-lock'); }
-      await DKP.audit(s, 'demo', who, `Filled with example data (${r.nights} nights; ${r.vanished} stops coming after week 1, ${r.vacation} misses weeks 2–4)`);
-      await log(s, 'dkp-demo', `${r.nights} example nights`, 'officer', { by: who });
+      try { r = await DKP.seedDemo(s, raiders, byKey, who, part); } finally { if (r?.done) await s.delete('dkp/demo-lock'); }
+      if (r.done) {
+        await DKP.audit(s, 'demo', who, `Filled with example data (${r.nights} nights; ${r.vanished} stops coming after week 1, ${r.vacation} misses weeks 2–4)`);
+        await log(s, 'dkp-demo', `${r.nights} example nights`, 'officer', { by: who });
+      }
       return json({ ok: true, ...r });
     }
     if (route === 'officer/dkp-backup') {

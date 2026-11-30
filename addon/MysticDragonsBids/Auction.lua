@@ -117,6 +117,75 @@ local function inGroup(name)
     return (not ok) or list[C.Key(name)] ~= nil
 end
 
+-- Roll-offs: while an item is being rolled for, the addon reads /roll results from chat, shows them in the
+-- loot master window (and fills in the leader), and saves them with the item. Only rolls of 1-100 count, only a
+-- person's first roll, and in a tie roll-off only the tied people's rolls.
+local function startRoll(it)
+    it.state, it.rolls = "roll", {}
+    A.rollIdx = it.idx
+end
+local rollPattern
+local function rollPat()
+    if rollPattern then return rollPattern end
+    local fmt = RANDOM_ROLL_RESULT or "%s rolls %d (%d-%d)"
+    fmt = fmt:gsub("([%(%)%.%+%-%*%?%[%]%^%$])", "%%%1"):gsub("%%s", "(.+)"):gsub("%%d", "(%%d+)")
+    rollPattern = "^" .. fmt .. "$"
+    return rollPattern
+end
+function A.OnSystem(msg)
+    local s = A.session
+    if not (s and A.rollIdx and type(msg) == "string") or C.IsSecret(msg) then return end
+    local it = s.items[A.rollIdx]
+    if not it or it.state ~= "roll" then return end
+    local name, roll, low, high = msg:match(rollPat())
+    roll, low, high = tonumber(roll), tonumber(low), tonumber(high)
+    if not (name and roll) or low ~= 1 or high ~= 100 then return end
+    name = C.Norm(name)
+    local key = C.Key(name)
+    if it.tiedNames and #it.tiedNames > 0 then
+        local ok = false
+        for _, t in ipairs(it.tiedNames) do if C.Key(t) == key or (C.Key(t) or ""):match("^(%S+)") == key then ok = true; name = t end end
+        if not ok then return end
+        key = C.Key(name)
+    end
+    it.rolls = it.rolls or {}
+    if it.rolls[key] then return end -- first roll only
+    it.rolls[key] = { name = name, roll = roll }
+    local person = D.PersonOf(name) or key
+    it.trail = it.trail or {}
+    local t = it.trail[person] or { name = name }
+    t.roll = roll; it.trail[person] = t
+    if ns.UI and ns.UI.Refresh then ns.UI.Refresh() end
+end
+-- Rolls so far, highest first: { {name, roll}, ... }
+function A.Rolls(idx)
+    local it = A.session and A.session.items[idx]
+    local out = {}
+    for _, r in pairs((it and it.rolls) or {}) do out[#out + 1] = r end
+    table.sort(out, function(a, b) return a.roll > b.roll end)
+    return out
+end
+
+-- Every bid and pass on an item, kept even when a tie clears the bids, so the site has a record of who bid what.
+local function note(it, person, name, amount)
+    it.trail = it.trail or {}
+    local cur = it.trail[person]
+    if amount == "pass" then if not cur then it.trail[person] = { name = name, pass = true } end return end
+    if not cur or cur.pass or amount > (cur.amount or 0) then it.trail[person] = { name = name, amount = amount } end
+end
+local function trailText(it)
+    local list = {}
+    for _, b in pairs(it.trail or {}) do list[#list + 1] = b end
+    table.sort(list, function(a, b) if a.pass ~= b.pass then return not a.pass end return (a.amount or 0) > (b.amount or 0) end)
+    local out = {}
+    for _, b in ipairs(list) do
+        local v = b.pass and "pass" or (b.amount and tostring(b.amount) or "")
+        if b.roll then v = (v == "pass" and "" or v) .. "r" .. b.roll end
+        out[#out + 1] = (C.Norm(b.name) or "?"):gsub("[/:=;#,|]", " ") .. ":" .. v
+    end
+    return table.concat(out, "/")
+end
+
 -- A bid or pass from anyone (addon popup, whisper, or the loot master's own popup).
 -- amount = number, or "pass". via = "addon" | "whisper" | "self". Returns ok, message.
 function A.Bid(sender, sid, idx, amount, via)
@@ -146,6 +215,7 @@ function A.Bid(sender, sid, idx, amount, via)
         if why then return no(why) end
         if amount > can then return no(C.Norm(sender) .. " only has " .. can .. " DKP to spend.") end
         it.high = { person = person, name = C.Norm(sender), amount = amount, voice = via == "manual" }
+        note(it, person, C.Norm(sender), amount)
         table.insert(it.history, 1, it.high)
         it.going = 0
         local msg = "LH:" .. s.sid .. ":" .. idx .. ":" .. amount .. ":" .. it.high.name
@@ -157,6 +227,7 @@ function A.Bid(sender, sid, idx, amount, via)
     end
     if amount == "pass" then
         it.bids[person], it.passes[person] = nil, sender
+        note(it, person, C.Norm(sender), "pass")
         if via == "addon" then M.Send("OK:" .. s.sid .. ":" .. idx .. ":pass", "WHISPER", sender)
         elseif via == "whisper" then reply(sender, "Passed on " .. linkOf(it) .. ".") end
     else
@@ -170,6 +241,7 @@ function A.Bid(sender, sid, idx, amount, via)
         if amount > can then return no("You only have " .. can .. " DKP to spend.") end
         it.passes[person] = nil
         it.bids[person] = { name = C.Norm(sender), amount = amount, at = C.Now(), via = via }
+        note(it, person, C.Norm(sender), amount)
         if via == "addon" then M.Send("OK:" .. s.sid .. ":" .. idx .. ":" .. amount, "WHISPER", sender)
         elseif via == "whisper" then reply(sender, "Got your bid of " .. amount .. " on " .. linkOf(it) .. ". You have " .. can .. " to spend.") end
     end
@@ -278,7 +350,7 @@ local function finish(it, winner, price, kind)
     it.state, it.winner, it.price = "done", winner, price
     if winner ~= "-" then
         give(it, winner)
-        local r = D.AddResult({ itemId = it.itemId, itemName = it.name or linkOf(it), winner = winner, price = price, kind = kind, test = A.session.test })
+        local r = D.AddResult({ itemId = it.itemId, itemName = it.name or linkOf(it), winner = winner, price = price, kind = kind, test = A.session.test, bids = trailText(it) })
         it.result = r
         M.ShareAward(r)
         dropOverBids(winner)
@@ -303,7 +375,7 @@ function A.Award(idx)
     if #ranked == 0 and it.state == "tie" then
         -- The tied people didn't rebid: they roll for it.
         announce("No rebids on " .. linkOf(it) .. ". " .. table.concat(it.tiedNames, " and ") .. ": roll for it!")
-        it.state = "roll"
+        startRoll(it)
         if ns.UI and ns.UI.Refresh then ns.UI.Refresh() end
         return "roll"
     end
@@ -320,7 +392,7 @@ function A.Award(idx)
             for _, r in ipairs(tied) do names[#names + 1] = r.name end
             it.tiedNames, it.bids = names, {}
             announce("Tie on " .. linkOf(it) .. " at " .. top .. ", and that's everything " .. table.concat(names, " and ") .. " have. Roll for it!")
-            it.state = "roll"
+            startRoll(it)
             if ns.UI and ns.UI.Refresh then ns.UI.Refresh() end
             return "roll"
         end
@@ -355,7 +427,7 @@ function A.RollOff(idx)
     local it = item(idx); if not it or it.state == "done" then return end
     A.Flush()
     announce("No bids on " .. linkOf(it) .. ". Roll it off!")
-    it.state = "roll"
+    startRoll(it)
     if ns.UI and ns.UI.Refresh then ns.UI.Refresh() end
     return "roll"
 end
@@ -446,7 +518,7 @@ function A.Sold(idx)
     A.Flush()
     if not it.high then
         announce("No bids on " .. linkOf(it) .. ". Roll it off!")
-        it.state = "roll"
+        startRoll(it)
         if ns.UI and ns.UI.Refresh then ns.UI.Refresh() end
         return "roll"
     end

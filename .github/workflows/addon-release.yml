@@ -4,6 +4,9 @@ name: Release addon to CurseForge
 on:
   push:
     tags: ['addon-v*']
+    # Also when the addon's version changes on dev or main (the script skips the upload if the version didn't change).
+    branches: [dev, main]
+    paths: ['addon/MysticDragonsBids/MysticDragonsBids.toc']
   workflow_dispatch:
 jobs:
   release:
@@ -18,4 +21,5 @@ jobs:
       - name: Build the zip and upload it
         env:
           CF_API_KEY: ${{ secrets.CF_API_KEY }}
+          PREV_SHA: ${{ github.event.before }}
         run: node addon/release.mjs

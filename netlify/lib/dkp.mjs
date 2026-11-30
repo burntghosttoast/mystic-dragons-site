@@ -4,7 +4,8 @@
 //
 //   dkp/settings     { cap, start, attendStart, attendEnd, decay }
 //   dkp/state        { approved: {person: balance}, approvedAt, approvedBy, started: {person: true} }
-//   dkp/tx/<id>      { id, at, entered, source, person, delta, kind, status: draft|approved, night?, char?, item?, note?, by }
+//   dkp/tx/<id>      { id, at, entered, source, person, delta, kind, status: draft|approved, night?, char?, item?, note?, by }  (drafts)
+//   dkp/ledger       [ every approved change, same shape ]  (one file, so reading the history is one read, not hundreds)
 //                    source: manual (officer form), edit (changed after the night was entered), example; later addon/bot
 //   dkp/nights/<id>  { id, date, group, by, at }
 //   dkp/sheets/<at>  snapshot of balances at each approval
@@ -29,7 +30,8 @@ export async function auditAll(s) {
 // Everything, in one object: used for backups before a wipe.
 export async function snapshot(s) {
   const out = { settings: await s.get('dkp/settings', { type: 'json' }), state: await s.get('dkp/state', { type: 'json' }) };
-  for (const k of ['tx', 'nights', 'sheets']) {
+  out.tx = await allTx(s); // the ledger plus drafts
+  for (const k of ['nights', 'sheets']) {
     const { blobs } = await s.list({ prefix: `dkp/${k}/` });
     out[k] = (await Promise.all(blobs.map(b => s.get(b.key, { type: 'json' })))).filter(Boolean);
   }
@@ -45,9 +47,15 @@ export async function state(s) {
   return { approved: {}, started: {}, ...((await s.get('dkp/state', { type: 'json' })) || {}) };
 }
 
+// Approved changes live together in dkp/ledger; drafts are one file each (they get edited and removed).
+// Older data may still have approved changes as single files: those are read too, and folded into the ledger
+// at the next approval.
 export async function allTx(s, status) {
+  const ledger = status === 'draft' ? [] : ((await s.get('dkp/ledger', { type: 'json' })) || []);
   const { blobs } = await s.list({ prefix: 'dkp/tx/' });
-  const list = (await Promise.all(blobs.map(b => s.get(b.key, { type: 'json' })))).filter(Boolean);
+  const singles = (await Promise.all(blobs.map(b => s.get(b.key, { type: 'json' })))).filter(Boolean);
+  const seen = new Set(ledger.map(t => t.id));
+  const list = [...ledger, ...singles.filter(t => !seen.has(t.id))];
   return list.filter(t => !status || t.status === status).sort((a, b) => a.at.localeCompare(b.at) || (a.ord || 0) - (b.ord || 0) || a.id.localeCompare(b.id));
 }
 
@@ -171,7 +179,18 @@ export async function draftSheet(s) {
 export async function approve(s, by, when) {
   const { cfg, st, drafts, balances } = await draftSheet(s);
   const at = when || stamp();
-  for (const t of drafts) { if (t.kind === 'start') st.started[t.person] = true; await s.setJSON(`dkp/tx/${t.id}`, { ...t, status: 'approved', approvedAt: at }); }
+  for (const t of drafts) if (t.kind === 'start') st.started[t.person] = true;
+  // Approved changes go into the ledger (one file), then their single files are removed.
+  // The ledger is written first, so a cut-off request never loses anything.
+  const ledger = (await s.get('dkp/ledger', { type: 'json' })) || [];
+  const inLedger = new Set(ledger.map(t => t.id));
+  const { blobs } = await s.list({ prefix: 'dkp/tx/' });
+  const singles = (await Promise.all(blobs.map(b => s.get(b.key, { type: 'json' })))).filter(Boolean);
+  const oldApproved = singles.filter(t => t.status === 'approved' && !inLedger.has(t.id));
+  const nowApproved = drafts.map(t => ({ ...t, status: 'approved', approvedAt: at }));
+  await s.setJSON('dkp/ledger', [...ledger, ...oldApproved, ...nowApproved]);
+  const gone = [...oldApproved, ...drafts].map(t => `dkp/tx/${t.id}`);
+  for (let i = 0; i < gone.length; i += 25) await Promise.all(gone.slice(i, i + 25).map(k => s.delete(k)));
   const next = { ...st, approved: balances, approvedAt: at, approvedBy: by };
   await s.setJSON('dkp/state', next);
   await s.setJSON(`dkp/sheets/${at}`, { at, by, balances, changes: drafts.length, cap: cfg.cap });
@@ -262,18 +281,22 @@ export async function resetAll(s, by = '', why = 'Start over') {
     for (const b of blobs) { await s.delete(b.key); n++; }
   }
   // Remember when: the next sheet is dated from the reset, so addons replace any sheet they had from before it.
+  await s.delete('dkp/ledger');
   await s.setJSON('dkp/state', { approved: {}, started: {}, resetAt: at });
   return n;
 }
 
 // Example data for trying the officer tools: six November raid nights (Mon/Wed),
 // the last one left as drafts to review. Uses the given characters as raiders.
-export async function seedDemo(s, raiders, charsByKey, by) {
-  await resetAll(s, by, 'Fill with example data');
+// Built a few nights per call (part 0, 1, 2...), because one request can't do all of it before Netlify cuts it off.
+// Part 0 clears everything first. Returns done: true after the last night.
+export const DEMO_PER_PART = 1;
+export async function seedDemo(s, raiders, charsByKey, by, part = 0) {
+  if (part === 0) await resetAll(s, by, 'Fill with example data');
   SRC = 'example';
-  try { return await seedDemoInner(s, raiders, charsByKey, by); } finally { SRC = 'manual'; }
+  try { return await seedDemoInner(s, raiders, charsByKey, by, part); } finally { SRC = 'manual'; }
 }
-async function seedDemoInner(s, raiders, charsByKey, by) {
+async function seedDemoInner(s, raiders, charsByKey, by, part) {
   let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const pickN = (arr, n) => arr.slice().sort(() => rnd() - 0.5).slice(0, n);
   const ITEMS = ['Band of Accuria', 'Onyxia Tooth Pendant', 'Cenarion Boots', 'Felheart Gloves', 'Giantstalker’s Belt', 'Lawbringer Bracers',
@@ -295,7 +318,9 @@ async function seedDemoInner(s, raiders, charsByKey, by) {
   const profile = new Map(raiders.map(c => { const r = rnd(); return [c.key, r < 0.55 ? 'regular' : 'some']; }));
   const cfg = await settings(s);
   const spend = {};
-  for (let n = 0; n < nights.length; n++) {
+  const first = part * DEMO_PER_PART, last = Math.min(nights.length, first + DEMO_PER_PART);
+  for (let n = first; n < last; n++) {
+    seed = 1000 + n * 7919; // each night has its own dice, so it comes out the same whichever call builds it
     const [date, kind, week] = nights[n], at = `${date}T23:30:00.000Z`;
     const shows = c => c.key === vanished ? week === 1 : c.key === vacation ? (week === 1 || week === 5) && kind === 'raid'
       : kind === 'optional' ? rnd() < 0.4 : kind === 'other' ? rnd() < 0.5 : profile.get(c.key) === 'regular' ? rnd() > 0.05 : rnd() < 0.65;
@@ -304,7 +329,8 @@ async function seedDemoInner(s, raiders, charsByKey, by) {
     const bench = kind === 'raid' && missing.length && rnd() < 0.4 ? [missing[0].key] : [];
     const start = here.map(c => c.key), end = here.filter(() => rnd() > 0.15).map(c => c.key);
     const group = kind === 'optional' ? 'Bonus night' : kind === 'other' ? 'Guild meeting' : '';
-    await recordNight(s, { date, group, kind, pts: kind === 'optional' ? { start: 3, end: 0 } : null, start, end, bench, by, at }, charsByKey);
+    const rec = await recordNight(s, { date, group, kind, pts: kind === 'optional' ? { start: 3, end: 0 } : null, start, end, bench, by, at }, charsByKey);
+    if (rec.duplicate) continue; // this night was already built (a retried request)
     // Loot on raid nights: 2–4 items to people who were there at the start, within what they can spend.
     if (kind === 'raid') {
       const { st } = await draftSheet(s);
@@ -317,7 +343,10 @@ async function seedDemoInner(s, raiders, charsByKey, by) {
         const p = personOf(who), max = Math.min(avail[p], 45);
         const bid = 5 + Math.floor(rnd() * (max - 4));
         avail[p] -= bid; spend[p] = (spend[p] || 0) + bid;
-        await addTx(s, { at: `${date}T23:45:00.000Z`, ord: Math.floor(rnd() * 100), person: p, char: who.key, delta: -bid, kind: 'award', item, by });
+        // A few made-up losing bids and passes, so the bid record shows up in the example.
+        const others = pickN(here.filter(c => c !== who), Math.min(3, here.length - 1));
+        const bids = [{ name: who.name, amount: bid }, ...others.map(c => rnd() < 0.3 ? { name: c.name, amount: 'pass' } : { name: c.name, amount: Math.max(1, bid - 1 - Math.floor(rnd() * 8)) })];
+        await addTx(s, { at: `${date}T23:45:00.000Z`, ord: Math.floor(rnd() * 100), person: p, char: who.key, delta: -bid, kind: 'award', item, bids, by });
       }
     }
     if (n === 4) { const c = here[here.length - 1]; if (c) await addTx(s, { at: `${date}T23:50:00.000Z`, person: personOf(c), char: c.key, delta: 3, kind: 'adjust', note: 'Bonus: brought feasts for the raid', by }); }
@@ -325,5 +354,5 @@ async function seedDemoInner(s, raiders, charsByKey, by) {
     if (n === nights.length - 1) break; // the last night stays as drafts to review
     await approve(s, by, new Date(new Date(date + 'T12:00:00Z').getTime() + 29 * 3600e3).toISOString());
   }
-  return { nights: nights.length, raiders: raiders.length, vanished: charsByKey[vanished]?.name || '', vacation: charsByKey[vacation]?.name || '' };
+  return { done: last >= nights.length, built: last, nights: nights.length, raiders: raiders.length, vanished: charsByKey[vanished]?.name || '', vacation: charsByKey[vacation]?.name || '' };
 }

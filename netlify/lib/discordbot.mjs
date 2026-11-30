@@ -234,6 +234,17 @@ export async function handleDiscord(req, s, ctx, d) {
   const handle = d.clean(user.username || user.global_name || '', 40);
   const id = i.data?.custom_id || '';
   const later = job => { if (ctx?.waitUntil) ctx.waitUntil(job.catch(() => {})); };
+  // For anything slower than Discord's 3-second limit: answer "working on it" right away (only the clicker sees it),
+  // do the work, then replace that answer with the result.
+  const slow = work => {
+    later((async () => {
+      let content;
+      try { content = await work(); } catch (e) { content = 'Something went wrong: ' + (e.message || e); }
+      await fetch(`${API}/webhooks/${i.application_id}/${i.token}/messages/@original`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ content, components: [], allowed_mentions: { parse: [] } }) });
+    })());
+    return json({ type: 5, data: { flags: EPHEMERAL } });
+  };
 
   const linked = async () => {
     const l = await s.get(`dlink/${uid}`, { type: 'json' });
@@ -346,8 +357,8 @@ export async function handleDiscord(req, s, ctx, d) {
       const up = await EV.upcoming(s);
       if (!up.length) return reply('There are no upcoming events. Make one with /event or on the site’s officer page.');
       if (up.length > 1) return reply('Which event’s signup message should I post here?', [select('post:ev', 'Pick an event', up.slice(0, 25).map(e => ({ label: e.title.slice(0, 100), description: EV.whenLabel(e).slice(0, 100), value: e.id })))]);
-      const r = await postBoard(s, up[0], i.channel_id);
-      return reply(r.error || `Posted the signup message for **${up[0].title}**. It updates on its own whenever someone signs up here or on the website.`);
+      return slow(async () => { const r = await postBoard(s, up[0], i.channel_id);
+        return r.error || `Posted the signup message for **${up[0].title}**. It updates on its own whenever someone signs up here or on the website.`; });
     }
     if (name === 'event') return eventModal();
     if (name === 'signup') {
@@ -453,8 +464,7 @@ export async function handleDiscord(req, s, ctx, d) {
     if (!canManage()) return reply('Only officers can post signup messages.');
     const ev = await EV.getEvent(s, id === 'post:ev' ? d.clean(i.data.values?.[0], 80) : id.slice(5));
     if (!ev) return reply('That event isn’t there anymore.');
-    const r = await postBoard(s, ev, i.channel_id);
-    return respond(i, r.error || `Posted the signup message for **${ev.title}** here.`);
+    return slow(async () => { const r = await postBoard(s, ev, i.channel_id); return r.error || `Posted the signup message for **${ev.title}** here.`; });
   }
   // Optional: also put the event on Discord's own Events list (a calendar entry with an Interested button).
   // It links back to the signup message and the site; the class and role signups stay there.
@@ -462,8 +472,7 @@ export async function handleDiscord(req, s, ctx, d) {
     if (!canManage()) return reply('Only officers can do that.');
     const ev = await EV.getEvent(s, id.slice(4));
     if (!ev) return reply('That event isn’t there anymore.');
-    const r = await syncDiscordEvent(s, ev, '');
-    return reply(r.error || `Added **${ev.title}** to Discord’s Events list: ${r.url}`);
+    return slow(async () => { const r = await syncDiscordEvent(s, ev, ''); return r.error || `Added **${ev.title}** to Discord’s Events list: ${r.url}`; });
   }
   if (id === 'ev:new') {
     if (!canManage()) return reply('Only officers can make events.');
