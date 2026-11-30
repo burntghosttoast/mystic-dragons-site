@@ -64,16 +64,33 @@ function A.Start(items, opts)
 end
 
 -- Loot window opened. If I'm the loot master, open bidding on everything at or above the quality setting.
-local warnedNotGuild
+-- Yes to the not-a-guild-group question: start, and don't ask again until I leave this group.
+function A.StartAnyway()
+    A.allowGroup = true
+    local items = A.pendingItems
+    A.pendingItems = nil
+    if items and #items > 0 and not (A.session and not A.session.ended) then A.Start(items)
+    else A.OnLootReady() end
+end
+function A.LeftGroup() A.allowGroup, A.askedGroup, A.pendingItems = nil, nil, nil end
 function A.OnLootReady()
     if not C.IsMasterLooter() or not C.InGroup() then return end
     if D.db.opts.off then return end
-    -- Only in guild groups: at least half the group in the guild. Pugs and other groups are left alone.
-    if D.db.opts.guildOnly ~= false and C.GuildShare() < 0.5 then
-        if not warnedNotGuild then warnedNotGuild = true; ns.Print("Not a guild group, so DKP bidding stays off. (/mdkp guild off turns this check off.)") end
+    -- Mostly not guildies (a pug, or a raid with lots of guests): ask before starting, once per group.
+    if D.db.opts.guildOnly ~= false and not A.allowGroup and C.GuildShare() < 0.5 then
+        A.pendingItems = nil
+        local items = {}
+        for slot = 1, C.NumLootItems() do
+            local link, quality = C.LootSlot(slot)
+            if link and (quality or 0) >= (D.db.opts.minQuality or 4) then items[#items + 1] = { link = link, itemId = C.ItemIdFromLink(link), slot = slot } end
+        end
+        if #items == 0 or A.askedGroup then return end
+        A.askedGroup, A.pendingItems = true, items
+        if not C.AskYesNo("Less than half this group is in the guild. Start DKP bidding anyway?", "Start bidding", "Not now", A.StartAnyway) then
+            ns.Print("Less than half this group is in the guild, so DKP bidding didn't start. Type /mdkp start to start it anyway.")
+        end
         return
     end
-    warnedNotGuild = nil
     local items, seen = {}, {}
     for slot = 1, C.NumLootItems() do
         local link, quality = C.LootSlot(slot)

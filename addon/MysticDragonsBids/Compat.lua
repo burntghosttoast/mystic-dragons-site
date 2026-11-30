@@ -14,7 +14,7 @@ local _, ns = ...
 local C = {}
 ns.C = C
 
-C.VERSION = "0.4.1"
+C.VERSION = "0.4.2"
 C.PREFIX = "MDBids"
 
 local function has(f) return type(f) == "function" end
@@ -224,6 +224,15 @@ function C.PutInTrade(bag, slot)
     return false
 end
 function C.IsTradeDone(msgType, msg) return ERR_TRADE_COMPLETE and (msg == ERR_TRADE_COMPLETE or msgType == ERR_TRADE_COMPLETE) end
+
+-- A yes/no box in the middle of the screen. Returns false if the game has no popup to show.
+function C.AskYesNo(text, yes, no, onYes)
+    if not (StaticPopupDialogs and has(StaticPopup_Show)) then return false end
+    StaticPopupDialogs.MDBIDS_ASK = { text = text, button1 = yes, button2 = no, OnAccept = function() onYes() end,
+        timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3 }
+    StaticPopup_Show("MDBIDS_ASK")
+    return true
+end
 
 -- What /mdkp check reports: every game call this addon uses, and whether this patch has it.
 function C.Check()

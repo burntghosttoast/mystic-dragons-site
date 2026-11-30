@@ -10,7 +10,8 @@
 --   /mdkp check        what works on this patch (send this to whoever maintains the addon)
 --   /mdkp clear        forget results the site already has
 --   /mdkp off | on    stop or restart bidding starting from loot windows (loot master)
---   /mdkp guild on|off  only run in guild groups (default on)
+--   /mdkp guild on|off  ask before starting when most of the group isn't in the guild (default on)
+--   /mdkp start       start bidding anyway in a group that's mostly not guildies
 --   /mdkp trades      items waiting to be traded to winners (/mdkp trades clear empties it)
 --   /mdkp quality blue|purple  lowest item quality that opens bidding (blue is handy for dungeon tests)
 --   /mdkp keep <days>  how long to keep old results on this PC (default 120, about a raid tier)
@@ -118,12 +119,15 @@ SlashCmdList.MDBIDS = function(input)
             ns.Print("Keeping " .. D.db.opts.keepDays .. " days of results. Older ones drop off when the next sheet arrives.")
         elseif rest ~= "" then ns.Print("Pick a number of days between 14 and 730, like /mdkp keep 120.")
         else ns.Print("Keeping " .. (D.db.opts.keepDays or 120) .. " days of results (" .. #D.db.results .. " saved now). Change it with /mdkp keep <days>.") end
+    elseif cmd == "start" then
+        A.allowGroup = true
+        if A.pendingItems then A.StartAnyway() else ns.Print("OK, bidding can start in this group. Open the loot window again.") end
     elseif cmd == "off" or cmd == "on" then
         D.db.opts.off = (cmd == "off")
         ns.Print(cmd == "off" and "DKP bidding is off: loot windows won't start it. /mdkp on turns it back on." or "DKP bidding is on.")
     elseif cmd == "guild" then
         if rest == "off" then D.db.opts.guildOnly = false elseif rest == "on" then D.db.opts.guildOnly = true end
-        ns.Print(D.db.opts.guildOnly == false and "Bidding works in any group, guild or not. /mdkp guild on to limit it to guild groups." or "Bidding only runs in guild groups (at least half the group in the guild) and only from guild loot masters.")
+        ns.Print(D.db.opts.guildOnly == false and "Bidding starts in any group without asking. /mdkp guild on to be asked when most of the group isn't in the guild." or "When less than half the group is in the guild, you'll be asked before bidding starts.")
     elseif cmd == "trades" then
         if rest == "clear" then ns.T.Clear() else ns.T.Show() end
     elseif cmd == "quality" then
@@ -131,7 +135,7 @@ SlashCmdList.MDBIDS = function(input)
         if q then D.db.opts.minQuality = q end
         local names = { [2] = "green", [3] = "blue", [4] = "purple", [5] = "orange" }
         ns.Print("Bidding opens for " .. names[D.db.opts.minQuality or 4] .. " items and better." .. ((D.db.opts.minQuality or 4) < 4 and " Set it back with /mdkp quality purple before raid." or ""))
-    else ns.Print("Commands: /mdkp, /mdkp import, /mdkp export, /mdkp test, /mdkp test group, /mdkp history, /mdkp balances, /mdkp show, /mdkp check, /mdkp clear, /mdkp keep, /mdkp quality, /mdkp trades, /mdkp off, /mdkp guild") end
+    else ns.Print("Commands: /mdkp, /mdkp import, /mdkp export, /mdkp test, /mdkp test group, /mdkp history, /mdkp balances, /mdkp show, /mdkp check, /mdkp clear, /mdkp keep, /mdkp quality, /mdkp trades, /mdkp off, /mdkp guild, /mdkp start") end
 end
 
 local f = CreateFrame("Frame")
@@ -142,6 +146,7 @@ f:RegisterEvent("CHAT_MSG_WHISPER")
 f:RegisterEvent("LOOT_READY")
 f:RegisterEvent("GET_ITEM_INFO_RECEIVED")
 f:RegisterEvent("TRADE_SHOW")
+f:RegisterEvent("GROUP_LEFT")
 f:RegisterEvent("TRADE_CLOSED")
 f:RegisterEvent("UI_INFO_MESSAGE")
 f:SetScript("OnEvent", function(_, event, ...)
@@ -169,6 +174,7 @@ f:SetScript("OnEvent", function(_, event, ...)
             if A.OnWhisper(sender, msg) and lineID then hold[lineID] = true end
         elseif event == "LOOT_READY" then
             A.OnLootReady()
+        elseif event == "GROUP_LEFT" then A.LeftGroup()
         elseif event == "TRADE_SHOW" then ns.T.OnTradeShow()
         elseif event == "TRADE_CLOSED" then ns.T.OnTradeClosed()
         elseif event == "UI_INFO_MESSAGE" then
