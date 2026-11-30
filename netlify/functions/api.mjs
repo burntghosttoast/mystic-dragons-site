@@ -770,6 +770,8 @@ async function officerRoute(s, route, body, reqUrl = '') {
       return json({ ok: true });
     }
     if (route === 'officer/dkp-reset') {
+      // Wiping all DKP is only possible from the preview site, so nobody can do it by accident on the live one.
+      if (!/^dev--|localhost/.test(new URL(reqUrl).hostname)) return json({ error: 'Start over only works on the preview site.' }, 403);
       if (body.confirm !== 'RESET') return json({ error: 'Type RESET to confirm.' }, 400);
       const n = await DKP.resetAll(s, who, 'Start over');
       await DKP.audit(s, 'reset', who, `Start over: deleted ${n} records (backup saved first)`);

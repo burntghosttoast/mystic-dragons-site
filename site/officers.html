@@ -318,7 +318,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 <p style="font-size: 14px; color: #8F857C">A full copy of all DKP data is saved automatically right before anything wipes it. Each one downloads as a ledger spreadsheet.</p>
 <div id="dkArch" style="display: flex; flex-direction: column; gap: 6px"></div>
 </div>
-<div class="md-card" style="gap: 8px; border-color: #5A2A27">
+<div class="md-card" id="dkStartOver" style="gap: 8px; border-color: #5A2A27; display: none">
 <span class="md-lab" style="color: #D96A5F">START OVER</span>
 <p style="font-size: 15px; color: #CFC7BE">Deletes every raid night, award, adjustment, sheet and balance. Settings and alt links stay, and a backup is saved first. Use it to clear test data before raids start.</p>
 <div style="display: flex; flex-wrap: wrap; gap: 8px"><input class="md-in" id="dkResetTxt" placeholder="Type RESET" style="max-width: 200px"><button type="button" id="dkReset" class="rs-btn">DELETE ALL DKP DATA</button></div>
@@ -710,6 +710,8 @@ $('dkQuick').addEventListener('submit',e=>{e.preventDefault();const k=$('dkQType
  else dkDo('dkp-adjust',{char:ch,amount:amt,note:$('dkQText').value,type:k},'Added as a draft.',done)});
 $('dkReset').addEventListener('click',e=>confirmBtn(e.target,'REALLY DELETE EVERYTHING?',()=>dkDo('dkp-reset',{confirm:$('dkResetTxt').value.trim()},d=>`All DKP data deleted (${d.removed} records).`,()=>{$('dkResetTxt').value=''})));
 $('dkDemoRow').style.display=/^dev--|localhost/.test(location.hostname)?'flex':'none';
+// Start over (and example data) only on the preview site.
+$('dkStartOver').style.display=/^dev--|localhost/.test(location.hostname)?'flex':'none';
 $('dkDemo').addEventListener('click',e=>confirmBtn(e.target,'REPLACE ALL DKP WITH EXAMPLES?',async()=>{
  if(dkBusy)return;dkBusy=true;
  try{let d={done:false},part=0;
