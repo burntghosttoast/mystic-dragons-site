@@ -132,8 +132,13 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 <div style="display: flex; align-items: center; gap: 10px"><h2 id="evDlgTitle" style="font-size: 26px; flex: 1">New event</h2><button type="button" id="evX" class="link-btn" style="font-size: 22px" aria-label="Close">×</button></div>
 <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px">
 <label style="display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: #AEA49A; grid-column: 1 / -1">Title<input class="md-in" id="evTitle" maxlength="100" placeholder="MC raid night / Guild meeting / Awards night"></label>
-<label style="display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: #AEA49A">Type<select class="md-in" id="evType"><option value="raid">Raid night (counts for DKP)</option><option value="other">Other (no DKP)</option></select></label>
+<label style="display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: #AEA49A">Type<select class="md-in" id="evType"><option value="raid">Raid night (DKP, counts for attendance)</option><option value="optional">Optional raid (DKP, missing it is fine)</option><option value="other">Not a raid (no DKP)</option></select></label>
 <label style="display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: #AEA49A">Date<input class="md-in" id="evDate" type="date"></label>
+<div id="evPts" hidden style="grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 10px; align-items: end; font-size: 14px; color: #AEA49A">
+<label style="display: flex; flex-direction: column; gap: 4px">Points at start<input class="md-in" id="evPtsS" type="number" min="0" max="50" style="width: 110px"></label>
+<label style="display: flex; flex-direction: column; gap: 4px">Points at end<input class="md-in" id="evPtsE" type="number" min="0" max="50" style="width: 110px"></label>
+<span style="flex: 1; min-width: 200px; padding-bottom: 8px">Use 0 for a night that earns nothing. Optional nights never count against anyone’s missed weeks.</span>
+</div>
 <label style="display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: #AEA49A">Starts (ET)<input class="md-in" id="evStart" type="time" value="21:00"></label>
 <label style="display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: #AEA49A">Ends (ET)<input class="md-in" id="evEnd" type="time" value="23:00"></label>
 </div>
@@ -228,6 +233,8 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center">
 <input class="md-in" type="date" id="dkDate" style="width: auto">
 <input class="md-in" type="text" id="dkGroup" maxlength="40" placeholder="Group (optional), like Group A" style="max-width: 260px">
+<select class="md-in" id="dkKind" style="width: auto"><option value="raid">Raid night</option><option value="optional">Optional raid</option></select>
+<span id="dkPtsBox" hidden><input class="md-in" type="number" id="dkPtsS" min="0" max="50" title="Points at start" style="width: 80px"><input class="md-in" type="number" id="dkPtsE" min="0" max="50" title="Points at end" style="width: 80px"></span>
 <input class="md-in" type="search" id="dkQ" placeholder="Filter names" style="max-width: 200px">
 <button type="button" id="dkFill" class="rs-btn">TICK SIGNED-UP YES / PROBABLY</button>
 <button type="button" id="dkClear" class="rs-btn">CLEAR</button>
@@ -359,7 +366,7 @@ async function act(path,key,done){try{await oapi(path,{key});$('msg').textConten
 /* ---------- DKP ---------- */
 let dk=null;const tick={start:new Set(),end:new Set(),bench:new Set()};
 const KIND={start:'Starting DKP','attend-start':'Raid start','attend-end':'Raid end',bench:'Bench',award:'Loot',adjust:'Adjustment',decay:'Decay',fine:'Fine','attend-fix':'Attendance fix'};
-const SETL=[['cap','DKP cap'],['start','Starting DKP (first raid night)'],['attendStart','Points at raid start'],['attendEnd','Points at raid end']];
+const SETL=[['cap','DKP cap'],['start','Starting DKP (first raid night)'],['attendStart','Points at raid start'],['attendEnd','Points at raid end'],['missFree','Weeks someone can miss before decay'],['missDecay','Decay per missed week after that']];
 const charKey=v=>{v=String(v||'').trim().toLowerCase();const c=data.characters.find(x=>x.name.toLowerCase()===v);return c?c.key:''};
 async function loadDkp(){
  try{dk=await oapi('dkp-data');drawDkp()}catch(e){$('msg').textContent=e.message}
@@ -407,8 +414,10 @@ function dkCompute(){
   if(t.kind==='award'){p.spent-=got;p.items.push(t)}else if(t.kind==='decay')p.decay-=got;else if(t.kind==='adjust'||t.kind==='fine')p.adj+=got;else p.earned+=got;
   if(t.n&&['attend-start','attend-end','bench','attend-fix'].includes(t.kind)){const c=(p.nc[t.n]=p.nc[t.n]||{}),k=t.kind==='attend-fix'?t.undo:t.kind;c[k]=(c[k]||0)+(t.kind==='attend-fix'?-1:1)}
  }
- Object.values(P).forEach(p=>{for(const n of nights){const c=p.nc[n.id];if(!c)continue;if(c['attend-start']>0||c.bench>0){p.present.add(nk(n.id));p.nids.add(n.id);if(!p.first)p.first=nk(n.id)}if(c['attend-end']>0||c.bench>0)p.full.add(nk(n.id))}});
- const order=[...new Set(nights.map(n=>nk(n.id)))],idOrder=nights.map(n=>n.id);
+ // Optional nights earn DKP but don't count toward attendance.
+ const regular=nights.filter(n=>n.kind!=='optional');
+ Object.values(P).forEach(p=>{for(const n of regular){const c=p.nc[n.id];if(!c)continue;if(c['attend-start']>0||c.bench>0){p.present.add(nk(n.id));p.nids.add(n.id);if(!p.first)p.first=nk(n.id)}if(c['attend-end']>0||c.bench>0)p.full.add(nk(n.id))}});
+ const order=[...new Set(regular.map(n=>nk(n.id)))],idOrder=nights.map(n=>n.id);
  Object.values(P).forEach(p=>{const i=order.indexOf(p.first);p.held=i<0?0:order.length-i;p.att=p.held?Math.min(1,p.present.size/p.held):0;p.last=[...p.nids].sort((a,b)=>idOrder.indexOf(b)-idOrder.indexOf(a))[0]||''});
  S={P,nights,byNight:Object.fromEntries(nights.map(n=>[n.id,n]))};
 }
@@ -473,7 +482,7 @@ $('dkPerson').addEventListener('click',e=>{const b=e.target.closest('[data-prefi
 function drawNights(){
  const ns=S.nights.slice().reverse();
  if(!dkNightSel||!S.byNight[dkNightSel])dkNightSel=ns[0]?.id||'';
- $('dkNList').innerHTML=ns.map(n=>`<button type="button" data-ng="${esc(n.id)}" style='${G.chipStyle(dkNightSel===n.id)};min-height:36px;text-transform:none;letter-spacing:.02em'>${esc(dayL(n.date))}${n.group?' · '+esc(n.group):''}</button>`).join('')||'<p style="color:#8F857C">No raid nights yet.</p>';
+ $('dkNList').innerHTML=ns.map(n=>`<button type="button" data-ng="${esc(n.id)}" style='${G.chipStyle(dkNightSel===n.id)};min-height:36px;text-transform:none;letter-spacing:.02em'>${esc(dayL(n.date))}${n.group?' · '+esc(n.group):''}${n.kind==='optional'?' · optional':''}</button>`).join('')||'<p style="color:#8F857C">No raid nights yet.</p>';
  const n=S.byNight[dkNightSel];if(!n){$('dkNight1').innerHTML='';return}
  const lines=dk.tx.filter(t=>t.n===n.id),who=new Map();
  lines.forEach(t=>{if(!['start','attend-start','attend-end','bench','attend-fix'].includes(t.kind))return;const e=who.get(t.person)||{s:0,e:0,b:0,pts:0,st:0,ed:null};if(t.source==='edit')e.ed=t;const k=t.kind==='attend-fix'?t.undo:t.kind,d=t.kind==='attend-fix'?-1:1;if(k==='attend-start')e.s+=d;if(k==='attend-end')e.e+=d;if(k==='bench')e.b+=d;if(t.kind==='start')e.st+=t.delta;else e.pts+=t.delta;who.set(t.person,e)});
@@ -584,11 +593,16 @@ let dkBusy=false;
 const dkDo=async(path,body,done,after)=>{if(dkBusy)return;dkBusy=true;$('msg').textContent='Working…';try{const d=await oapi(path,body);$('msg').textContent=typeof done==='function'?done(d):done;if(after)after();await loadDkp()}catch(e){$('msg').textContent=e.message}finally{dkBusy=false}};
 // Picking a date that's already entered loads that night into the boxes, and saving edits it.
 let dkFormNight='';
+function nightKind(kind,pts){$('dkKind').value=kind;$('dkPtsBox').hidden=kind!=='optional';
+ $('dkPtsS').value=pts?pts.start:(dk?.settings?.attendStart??5);$('dkPtsE').value=pts?pts.end:(dk?.settings?.attendEnd??5)}
+function kindFromEvent(){const ev=(data.events||[]).find(e=>e.date===$('dkDate').value&&e.type==='raid');nightKind(ev&&ev.optional?'optional':'raid',ev&&ev.pts)}
+$('dkKind').addEventListener('change',()=>nightKind($('dkKind').value,null));
 function syncNightForm(){
  if(!S)return;const d=$('dkDate').value,g=$('dkGroup').value.trim().toLowerCase();
  const n=S.nights.find(x=>x.date===d&&(x.group||'').toLowerCase()===g);
- if(!n){if(dkFormNight){Object.values(tick).forEach(x=>x.clear())}dkFormNight='';$('dkNightMode').hidden=true;$('dkNightGo').textContent='SAVE RAID NIGHT';drawDkRows();return}
- dkFormNight=n.id;Object.values(tick).forEach(x=>x.clear());
+ $('dkKind').disabled=!!n;
+ if(!n){if(dkFormNight){Object.values(tick).forEach(x=>x.clear())}dkFormNight='';kindFromEvent();$('dkNightMode').hidden=true;$('dkNightGo').textContent='SAVE RAID NIGHT';drawDkRows();return}
+ dkFormNight=n.id;nightKind(n.kind||'raid',n.pts);Object.values(tick).forEach(x=>x.clear());
  const c={};dk.tx.filter(t=>t.n===n.id&&['attend-start','attend-end','bench','attend-fix'].includes(t.kind)).forEach(t=>{const k=t.kind==='attend-fix'?t.undo:t.kind,e=(c[t.person]=c[t.person]||{char:t.char||t.person});e[k]=(e[k]||0)+(t.kind==='attend-fix'?-1:1)});
  for(const e of Object.values(c)){if(e['attend-start']>0)tick.start.add(e.char);if(e['attend-end']>0)tick.end.add(e.char);if(e.bench>0)tick.bench.add(e.char)}
  $('dkNightMode').hidden=false;$('dkNightMode').textContent=`${dayL(n.date)}${n.group?' · '+n.group:''} is already entered, so the boxes show what’s recorded for it. Saving changes that night (the same as Edit attendance under Raid nights), and anything you change is marked as changed later. For a second raid on the same date, type a group name.`;
@@ -597,7 +611,7 @@ function syncNightForm(){
 ['dkDate','dkGroup'].forEach(id=>$(id).addEventListener('input',syncNightForm));
 $('dkNight').addEventListener('submit',e=>{e.preventDefault();
  if(dkFormNight)return dkDo('dkp-night-edit',{night:dkFormNight,start:[...tick.start],end:[...tick.end],bench:[...tick.bench]},d=>d.changes?`Saved ${d.changes} change${d.changes===1?'':'s'} to that night as drafts.`:'Nothing changed.',()=>{dkFormNight='';syncNightForm()});
- dkDo('dkp-night',{date:$('dkDate').value,group:$('dkGroup').value,start:[...tick.start],end:[...tick.end],bench:[...tick.bench]},d=>`Raid night saved for ${d.people} ${d.people===1?'person':'people'}. It’s a draft until you approve the sheet.`,()=>{Object.values(tick).forEach(x=>x.clear());$('dkGroup').value=''})});
+ dkDo('dkp-night',{date:$('dkDate').value,group:$('dkGroup').value,kind:$('dkKind').value,ptsStart:$('dkPtsS').value,ptsEnd:$('dkPtsE').value,start:[...tick.start],end:[...tick.end],bench:[...tick.bench]},d=>`Raid night saved for ${d.people} ${d.people===1?'person':'people'}. It’s a draft until you approve the sheet.`,()=>{Object.values(tick).forEach(x=>x.clear());$('dkGroup').value=''})});
 $('dkAward').addEventListener('submit',e=>{e.preventDefault();dkDo('dkp-award',{char:charKey($('dkAChar').value),item:$('dkAItem').value,amount:$('dkAAmt').value},'Award added as a draft.',()=>{['dkAChar','dkAItem','dkAAmt'].forEach(i=>$(i).value='')})});
 $('dkAdj').addEventListener('submit',e=>{e.preventDefault();dkDo('dkp-adjust',{char:charKey($('dkJChar').value),amount:$('dkJAmt').value,note:$('dkJNote').value,type:$('dkJType').value},'Adjustment added as a draft.',()=>{['dkJChar','dkJAmt','dkJNote'].forEach(i=>$(i).value='')})});
 $('dkLink').addEventListener('submit',e=>{e.preventDefault();dkDo('dkp-link',{alt:charKey($('dkLAlt').value),main:charKey($('dkLMain').value)||'x'},'Linked. That alt now shares its main’s DKP.',()=>{$('dkLAlt').value='';$('dkLMain').value=''})});
@@ -620,7 +634,7 @@ function drawEvents(){
  const cur=evNow()?.id;
  const card=e=>{const on=e.id===cur,c=e.counts,L=EVL[e.type]||EVL.raid;
   return `<div data-evs="${esc(e.id)}" role="button" tabindex="0" style="cursor:pointer;display:flex;flex-direction:column;gap:6px;padding:14px 16px;border-radius:6px;background:${on?'#211C17':'#181415'};border:1px solid ${on?'#CDB07C':'#362D2A'}${e.date<t?';opacity:.65':''}">
-   <span style="font-family:'Barlow Condensed',sans-serif;font-weight:600;font-size:13px;letter-spacing:.16em;color:${e.type==='raid'?'#A3BC6E':'#8FA8D9'}">${e.type==='raid'?'RAID NIGHT · DKP':'OTHER · NO DKP'}</span>
+   <span style="font-family:'Barlow Condensed',sans-serif;font-weight:600;font-size:13px;letter-spacing:.16em;color:${e.type!=='raid'?'#8FA8D9':e.optional?'#CDB07C':'#A3BC6E'}">${e.type!=='raid'?'NOT A RAID · NO DKP':e.optional?`OPTIONAL RAID · ${e.pts?e.pts.start+e.pts.end:0} DKP`:'RAID NIGHT · DKP'}</span>
    <span style="font-size:18px;color:#F1ECE6;font-weight:600">${esc(e.title)}</span>
    <span style="font-size:14px;color:#AEA49A">${esc(e.when)}</span>
    ${c?`<span style="font-size:14px;color:#CFC7BE">${c.yes} ${esc(L.Yes.toLowerCase())} · ${c.maybe} ${esc(L.Probably.toLowerCase())}</span>`:''}
@@ -644,7 +658,7 @@ function openEvent(mode){
  evMode=mode;const e=mode==='new'?{title:'',type:'raid',date:'',start:'21:00',end:'23:00',note:'',channel:'',discord:'',board:false}:evNow();
  $('evDlgTitle').textContent=mode==='new'?'New event':`Edit: ${e.title}`;
  $('evSave').textContent=mode==='new'?'CREATE EVENT':'SAVE CHANGES';
- $('evTitle').value=e.title;$('evType').value=e.type;$('evDate').value=e.date;$('evStart').value=e.start;$('evEnd').value=e.end;$('evNote').value=e.note||'';
+ $('evTitle').value=e.title;$('evType').value=e.optional?'optional':e.type;$('evPtsS').value=e.pts?e.pts.start:(dk?.settings?.attendStart??5);$('evPtsE').value=e.pts?e.pts.end:(dk?.settings?.attendEnd??5);$('evPts').hidden=!e.optional;$('evDate').value=e.date;$('evStart').value=e.start;$('evEnd').value=e.end;$('evNote').value=e.note||'';
  $('evDiscord').checked=!!e.discord;$('evWhere').value=e.channel||'';$('evPostCh').value='';
  $('evPostCh').options[0].textContent=e.board?'leave the existing post':'don’t post it';
  $('evDel').hidden=mode==='new';
@@ -656,10 +670,11 @@ $('evCards').addEventListener('click',async e=>{
  const ed=e.target.closest('[data-eved]');
  if(ed){if(ed.dataset.eved!==evNow()?.id){evCur=ed.dataset.eved;await load()}openEvent('edit');return}
  const c=e.target.closest('[data-evs]');if(c&&c.dataset.evs!==evNow()?.id){evCur=c.dataset.evs;await load()}});
+$('evType').addEventListener('change',()=>{$('evPts').hidden=$('evType').value!=='optional'});
 $('evX').addEventListener('click',()=>$('evDlg').close());$('evCancel').addEventListener('click',()=>$('evDlg').close());
 $('evSave').addEventListener('click',async()=>{
  const b=$('evSave');b.disabled=true;$('evOut').textContent='Saving…';
- try{const d=await oapi('event-save',{id:evMode==='new'?'':evNow().id,title:$('evTitle').value,type:$('evType').value,date:$('evDate').value,start:$('evStart').value,end:$('evEnd').value,note:$('evNote').value,discord:$('evDiscord').checked,channel:$('evDiscord').checked?$('evWhere').value:undefined});
+ try{const d=await oapi('event-save',{id:evMode==='new'?'':evNow().id,title:$('evTitle').value,type:$('evType').value,ptsStart:$('evPtsS').value,ptsEnd:$('evPtsE').value,date:$('evDate').value,start:$('evStart').value,end:$('evEnd').value,note:$('evNote').value,discord:$('evDiscord').checked,channel:$('evDiscord').checked?$('evWhere').value:undefined});
   const notes=[];
   if(d.discordError)notes.push('Discord event: '+d.discordError);
   if($('evPostCh').value){try{await oapi('event-post',{id:d.event.id,channel:$('evPostCh').value})}catch(x){notes.push('Signup post: '+x.message)}}

@@ -114,7 +114,7 @@ export async function buildSummary(s, ev) {
     title: `${ev.title} signups` + (when ? ` · ${when}` : ''),
     url: `https://mysticdragons.org/signup?event=${encodeURIComponent(ev.id)}`,
     color: 0xA3BC6E,
-    description: `${whenLabel(ev)}${ev.type === 'raid' ? '' : ' · not a raid night, no DKP'}\n**${yes.length}** ${label(ev, 'Yes').toLowerCase()} · **${maybe.length}** ${label(ev, 'Probably').toLowerCase()} · **${unsure.length}** not sure\n${chars.length - rows.length} of ${chars.length} members haven’t signed up${ev.type === 'raid' ? ` · ${at60} are level 60` : ''}`,
+    description: `${whenLabel(ev)}${ev.type !== 'raid' ? ' · not a raid night, no DKP' : ev.optional ? ' · optional raid, skipping it is fine' : ''}\n**${yes.length}** ${label(ev, 'Yes').toLowerCase()} · **${maybe.length}** ${label(ev, 'Probably').toLowerCase()} · **${unsure.length}** not sure\n${chars.length - rows.length} of ${chars.length} members haven’t signed up${ev.type === 'raid' ? ` · ${at60} are level 60` : ''}`,
     fields,
     footer: { text: `Bold = ${label(ev, 'Yes').toLowerCase()}, italic = ${label(ev, 'Probably').toLowerCase()}. Icons after “also” are other specs they’ll play; (+N) is how many more could fill that role. Sign up or change your answer at mysticdragons.org/signup` }
   };

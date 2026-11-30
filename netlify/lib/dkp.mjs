@@ -12,7 +12,7 @@
 //   dkparchive/<at>      full copy of all DKP data, saved right before any wipe
 // A character's person is its main: char.alt_of when set, otherwise its own key.
 
-export const DEFAULTS = { cap: 100, start: 20, attendStart: 5, attendEnd: 5, decay: 5 };
+export const DEFAULTS = { cap: 100, start: 20, attendStart: 5, attendEnd: 5, decay: 5, missFree: 2, missDecay: 10 };
 const rid = () => Math.random().toString(36).slice(2, 8);
 const stamp = (t = Date.now()) => new Date(t).toISOString();
 
@@ -72,14 +72,19 @@ export async function addTx(s, t) {
 
 // Attendance for one raid night. Each person counts once even if several of their
 // characters are listed. Bench gets both start and end points.
-export async function recordNight(s, { date, group, start = [], end = [], bench = [], by, at: when }, charsByKey) {
+// kind: 'raid' (a regular raid night; missing a week of these can cost DKP) or 'optional' (an extra night:
+// earns pts.start / pts.end, which can be lower or 0, and never counts against anyone).
+const nightPts = (night, cfg) => night && night.kind === 'optional' && night.pts ? night.pts : { start: cfg.attendStart, end: cfg.attendEnd };
+export async function recordNight(s, { date, group, kind = 'raid', pts = null, start = [], end = [], bench = [], by, at: when }, charsByKey) {
   const cfg = await settings(s), st = await state(s);
   const drafts = await allTx(s, 'draft');
   const startedDraft = new Set(drafts.filter(t => t.kind === 'start').map(t => t.person));
   // Same date and group already entered: refuse rather than double-count.
   const { blobs: existing } = await s.list({ prefix: `dkp/nights/${date}-` });
   for (const b of existing) { const n = await s.get(b.key, { type: 'json' }); if (n && (n.group || '') === (group || '')) return { duplicate: n }; }
-  const night = { id: `${date}-${rid()}`, date, group: group || '', by, at: when || stamp() };
+  const night = { id: `${date}-${rid()}`, date, group: group || '', kind: kind === 'optional' ? 'optional' : 'raid', by, at: when || stamp() };
+  if (night.kind === 'optional') night.pts = { start: Math.max(0, pts?.start ?? cfg.attendStart), end: Math.max(0, pts?.end ?? cfg.attendEnd) };
+  const P = nightPts(night, cfg);
   await s.setJSON(`dkp/nights/${night.id}`, night);
   const people = new Map();
   const mark = (keys, field) => keys.forEach(k => { const c = charsByKey[k]; if (!c) return; const p = personOf(c); const e = people.get(p) || { char: c.key }; e[field] = true; people.set(p, e); });
@@ -90,9 +95,9 @@ export async function recordNight(s, { date, group, start = [], end = [], bench 
   for (const [person, e] of people) {
     const o = n * 3; n++;
     if (!st.started[person] && !startedDraft.has(person)) await addTx(s, { at, ord: o, person, delta: cfg.start, kind: 'start', night: night.id, char: e.char, note: 'Starting DKP', by });
-    if (e.bench) { await addTx(s, { at, ord: o + 1, person, delta: cfg.attendStart + cfg.attendEnd, kind: 'bench', night: night.id, char: e.char, note: 'Benched', by }); continue; }
-    if (e.start) await addTx(s, { at, ord: o + 1, person, delta: cfg.attendStart, kind: 'attend-start', night: night.id, char: e.char, by });
-    if (e.end) await addTx(s, { at, ord: o + 2, person, delta: cfg.attendEnd, kind: 'attend-end', night: night.id, char: e.char, by });
+    if (e.bench) { await addTx(s, { at, ord: o + 1, person, delta: P.start + P.end, kind: 'bench', night: night.id, char: e.char, note: 'Benched', by }); continue; }
+    if (e.start) await addTx(s, { at, ord: o + 1, person, delta: P.start, kind: 'attend-start', night: night.id, char: e.char, by });
+    if (e.end) await addTx(s, { at, ord: o + 2, person, delta: P.end, kind: 'attend-end', night: night.id, char: e.char, by });
   }
   return { night, people: people.size };
 }
@@ -111,7 +116,8 @@ export async function editNight(s, nightId, { start = [], end = [], bench = [], 
   const mark = (keys, field) => keys.forEach(k => { const c = charsByKey[k]; if (!c) return; const p = personOf(c); const e = want.get(p) || { char: c.key }; e[field] = true; want.set(p, e); });
   mark(start, 'start'); mark(end, 'end'); mark(bench, 'bench');
   const people = new Set([...want.keys(), ...mine.filter(t => ATT.includes(t.kind) || t.kind === 'attend-fix' || t.kind === 'start').map(t => t.person)]);
-  const amount = { 'attend-start': cfg.attendStart, 'attend-end': cfg.attendEnd, bench: cfg.attendStart + cfg.attendEnd };
+  const P = nightPts(night, cfg);
+  const amount = { 'attend-start': P.start, 'attend-end': P.end, bench: P.start + P.end };
   const at = night.at; let ord = 1000 + mine.reduce((m, t) => Math.max(m, t.ord || 0), 0);
   const changes = [];
   for (const person of people) {
@@ -177,6 +183,60 @@ export async function addDecay(s, by = 'Weekly decay', force = false, when) {
   return n;
 }
 
+// Missed weeks. Weeks run Tuesday to Monday (reset to reset). Only weeks that had a regular raid night
+// count, so holiday weeks and weeks with only optional nights are skipped: they neither add to nor break
+// a streak. Being at any night that week (optional ones and bench included) counts as showing up.
+// After missFree missed weeks in a row, each further missed week drafts -missDecay for an officer to approve.
+// Each one is drafted once; if an officer deletes the draft it stays deleted.
+const dayNum = d => Math.floor(Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) / 86400000);
+const isoOf = n => new Date(n * 86400000).toISOString().slice(0, 10);
+const weekOf = d => { const n = dayNum(d); return n - ((new Date(n * 86400000).getUTCDay() - 2 + 7) % 7); }; // that week's Tuesday
+export async function missedWeeks(s, by = 'Site', today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' })) {
+  const cfg = await settings(s);
+  if (!(cfg.missDecay > 0)) return [];
+  const { blobs: nb } = await s.list({ prefix: 'dkp/nights/' });
+  const nights = (await Promise.all(nb.map(b => s.get(b.key, { type: 'json' })))).filter(Boolean);
+  const done = weekOf(today); // only weeks that have fully ended
+  const nightWeek = {};
+  for (const n of nights) nightWeek[n.id] = weekOf(n.date);
+  const weeks = [...new Set(nights.filter(n => n.kind !== 'optional').map(n => nightWeek[n.id]))].filter(w => w < done).sort((a, b) => a - b);
+  if (!weeks.length) return [];
+  // Who was there, by week: count each night's attendance lines, minus any taken back.
+  const all = await allTx(s);
+  const there = {}; // person -> Set(week)
+  const per = {};
+  for (const t of all) {
+    if (!t.night || !(t.night in nightWeek)) continue;
+    const k = t.kind === 'attend-fix' ? t.undo : t.kind;
+    if (!['attend-start', 'attend-end', 'bench'].includes(k)) continue;
+    const key = `${t.person}|${t.night}`;
+    per[key] = (per[key] || 0) + (t.kind === 'attend-fix' ? (t.delta < 0 ? -1 : 1) : 1);
+  }
+  for (const [key, c] of Object.entries(per)) if (c > 0) { const [p, n] = key.split('|'); (there[p] = there[p] || new Set()).add(nightWeek[n]); }
+  const made = [];
+  const { balances } = await draftSheet(s);
+  for (const [person, seen] of Object.entries(there)) {
+    const first = Math.min(...seen);
+    let streak = 0;
+    for (const w of weeks) {
+      if (w < first) continue;
+      if (seen.has(w)) { streak = 0; continue; }
+      streak++;
+      if (streak <= cfg.missFree) continue;
+      const mark = `dkp/missed/${person}/${isoOf(w)}`;
+      if (await s.get(mark)) continue;
+      if (!((balances[person] || 0) > 0)) continue; // nothing left to take
+      balances[person] = Math.max(0, balances[person] - cfg.missDecay);
+      const end = isoOf(w + 6);
+      const t = await addTx(s, { at: `${end}T23:59:00.000Z`, person, delta: -cfg.missDecay, kind: 'decay', week: isoOf(w),
+        note: `Missed ${streak} weeks of raids in a row (week of ${isoOf(w)})`, by, source: 'auto' });
+      await s.set(mark, t.id);
+      made.push(t);
+    }
+  }
+  return made;
+}
+
 // Wipes all DKP history and balances (settings and alt links stay). For clearing test data.
 export async function resetAll(s, by = '', why = 'Start over') {
   const snap = await snapshot(s), at = stamp();
@@ -185,7 +245,7 @@ export async function resetAll(s, by = '', why = 'Start over') {
     await audit(s, 'backup', by, `Backed up ${snap.tx.length} lines and ${snap.nights.length} raid nights before: ${why}`, { archive: at });
   }
   let n = 0;
-  for (const prefix of ['dkp/tx/', 'dkp/nights/', 'dkp/sheets/']) {
+  for (const prefix of ['dkp/tx/', 'dkp/nights/', 'dkp/sheets/', 'dkp/missed/']) {
     const { blobs } = await s.list({ prefix });
     for (const b of blobs) { await s.delete(b.key); n++; }
   }

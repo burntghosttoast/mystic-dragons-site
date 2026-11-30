@@ -110,7 +110,7 @@ async function signupLine(s, ev) {
   const m = d.match(/\*\*(\d+)\*\* [^·]+ · \*\*(\d+)\*\* /);
   return m ? `${m[1]} signed up, ${m[2]} ${EV.label(ev, 'Probably').toLowerCase()}.` : '';
 }
-const eventText = (ev, line) => [ev.note, ev.type === 'raid' ? '' : 'Not a raid night (no DKP).',
+const eventText = (ev, line) => [ev.note, ev.type !== 'raid' ? 'Not a raid night (no DKP).' : ev.optional ? 'Optional raid night: earns DKP, and skipping it is fine.' : '',
   `Sign up or change your answer: https://mysticdragons.org/signup?event=${encodeURIComponent(ev.id)} (or /signup here).`, line].filter(Boolean).join('\n\n').slice(0, 1000);
 
 export async function voiceChannels(s) {
@@ -188,7 +188,7 @@ const eventModal = () => json({ type: 9, data: { custom_id: 'ev:new', title: 'Ne
   { type: 1, components: [{ type: 4, custom_id: 'title', label: 'Title', style: 1, max_length: 100, required: true, placeholder: 'MC raid night / Guild meeting / Awards night' }] },
   { type: 1, components: [{ type: 4, custom_id: 'date', label: 'Date', style: 1, max_length: 20, required: true, placeholder: '12/16' }] },
   { type: 1, components: [{ type: 4, custom_id: 'start', label: 'Start and end (Eastern)', style: 1, max_length: 30, required: false, placeholder: '9pm-11pm' }] },
-  { type: 1, components: [{ type: 4, custom_id: 'type', label: 'Type: raid (counts for DKP) or other', style: 1, max_length: 10, required: true, value: 'raid' }] },
+  { type: 1, components: [{ type: 4, custom_id: 'type', label: 'Type: raid, optional or other', style: 1, max_length: 10, required: true, value: 'raid' }] },
   { type: 1, components: [{ type: 4, custom_id: 'note', label: 'Note (optional)', style: 2, max_length: 600, required: false }] }
 ] } });
 function parseDate(v) {
@@ -458,14 +458,15 @@ export async function handleDiscord(req, s, ctx, d) {
     const val = k => d.clean((i.data.components || []).flatMap(r => r.components || []).find(x => x.custom_id === k)?.value, 200);
     const [t1, t2] = val('start').split(/\s*(?:-|–|to)\s*/i);
     const date = parseDate(val('date')), start = parseTime(t1) || '21:00', end = parseTime(t2) || addHours(start, 2);
-    const type = /raid/i.test(val('type')) ? 'raid' : 'other';
+    const optional = /opt/i.test(val('type'));
+    const type = optional || /raid/i.test(val('type')) ? 'raid' : 'other';
     if (!val('title')) return reply('Give it a title.');
     if (!date) return reply(`I couldn’t read the date “${val('date')}”. Try 12/16 or 2026-12-16.`);
-    const ev = { id: EV.newId(val('title'), date), title: val('title').slice(0, 100), type, date, start, end, note: val('note').slice(0, 600), created: new Date().toISOString(), by: handle + ' (Discord)' };
+    const cfg = optional ? await DKP.settings(s) : null;
+    const ev = { id: EV.newId(val('title'), date), title: val('title').slice(0, 100), type, ...(optional ? { optional: true, pts: { start: cfg.attendStart, end: cfg.attendEnd } } : {}), date, start, end, note: val('note').slice(0, 600), created: new Date().toISOString(), by: handle + ' (Discord)' };
     await EV.saveEvent(s, ev);
     await d.log(s, 'event', ev.title, 'discord:' + uid, { date, type, via: 'Discord' });
-    const de = await syncDiscordEvent(s, ev, '');
-    return reply(`Made **${ev.title}** · ${EV.whenLabel(ev)}${type === 'raid' ? ' · raid night (counts for DKP)' : ' · not a raid night (no DKP)'}.\n${de.ok ? `Discord event: ${de.url}` : `Couldn’t make the Discord event: ${de.error}`}\nPost its signup message here?`,
+    return reply(`Made **${ev.title}** · ${EV.whenLabel(ev)}${type !== 'raid' ? ' · not a raid night (no DKP)' : optional ? ' · optional raid (earns DKP, skipping is fine; change its points on the site)' : ' · raid night (counts for DKP)'}.\nPost its signup message here?`,
       [{ type: 1, components: [btn('post:' + ev.id, 'Post the signup message here', 3)] }]);
   }
   if (id === 'su:switch') return nameModal();

@@ -86,7 +86,7 @@ async function moveSignup(s, fromKey, toKey) {
     if (sign) await s.delete(`signup/${ev.id}/${fromKey}`);
   }
 }
-const evPublic = e => ({ id: e.id, title: e.title, type: e.type, date: e.date, start: e.start, end: e.end, note: e.note || '', extras: !!e.extras,
+const evPublic = e => ({ id: e.id, title: e.title, type: e.type, optional: !!e.optional, pts: e.pts || null, date: e.date, start: e.start, end: e.end, note: e.note || '', extras: !!e.extras,
   when: EV.whenLabel(e), discord: e.discord?.id ? `https://discord.com/events/${e.discord.guild}/${e.discord.id}` : '', board: !!e.board, channel: e.channel || '' });
 const signPublic = sg => sg ? { answer: EV.answerOf(sg), dec9: EV.answerOf(sg), attune: sg.attune || '', later: sg.later || '', eta: sg.eta || '', discord: sg.discord || '' } : null;
 
@@ -476,6 +476,8 @@ async function officerRoute(s, route, body, reqUrl = '') {
     const pname = p => byKey[p]?.name || p;
     const num = (v, lo, hi) => { const n = Math.round(Number(v)); return Number.isFinite(n) && n >= lo && n <= hi ? n : null; };
     if (route === 'officer/dkp-data') {
+      const missed = await DKP.missedWeeks(s, 'Site');
+      if (missed.length) await DKP.audit(s, 'missed-weeks', 'Site', `Drafted ${missed.length} missed-week decay${missed.length === 1 ? '' : 's'}: ` + missed.map(t => `${pname(t.person)} ${t.delta} (week of ${t.week})`).join(', '), { lines: missed.map(t => ({ person: t.person, delta: t.delta, week: t.week })) });
       const { cfg, st, drafts, balances } = await DKP.draftSheet(s);
       const { blobs: nb } = await s.list({ prefix: 'dkp/nights/' });
       const nights = (await Promise.all(nb.map(b => s.get(b.key, { type: 'json' })))).filter(Boolean).sort((a, b) => b.at.localeCompare(a.at));
@@ -492,7 +494,8 @@ async function officerRoute(s, route, body, reqUrl = '') {
     if (route === 'officer/dkp-night') {
       const date = /^\d{4}-\d{2}-\d{2}$/.test(body.date || '') ? body.date : new Date().toISOString().slice(0, 10);
       const list = k => (Array.isArray(body[k]) ? body[k] : []).map(x => clean(x, 40)).filter(x => byKey[x]);
-      const r = await DKP.recordNight(s, { date, group: clean(body.group, 40), start: list('start'), end: list('end'), bench: list('bench'), by: who }, byKey);
+      const pts = body.kind === 'optional' ? { start: Math.min(50, Math.max(0, parseInt(body.ptsStart, 10) || 0)), end: Math.min(50, Math.max(0, parseInt(body.ptsEnd, 10) || 0)) } : null;
+      const r = await DKP.recordNight(s, { date, group: clean(body.group, 40), kind: body.kind === 'optional' ? 'optional' : 'raid', pts, start: list('start'), end: list('end'), bench: list('bench'), by: who }, byKey);
       if (r.people) { const n = k => byKey[k]?.name || k; await DKP.audit(s, 'night', who, `Raid night ${date}${r.night.group ? ' (' + r.night.group + ')' : ''} entered for ${r.people} ${r.people === 1 ? 'person' : 'people'}`, { night: r.night.id, date, group: r.night.group, start: list('start').map(n), end: list('end').map(n), bench: list('bench').map(n) }); }
       if (r.duplicate) return json({ error: `That night (${date}${r.duplicate.group ? ', ' + r.duplicate.group : ''}) is already entered. To change who was there, open it under Raid nights and press Edit attendance. If it was a second raid that night, give it a group name.` }, 409);
       if (!r.people) return json({ error: 'Tick at least one person.' }, 400);
@@ -671,7 +674,7 @@ async function officerRoute(s, route, body, reqUrl = '') {
     }
     if (route === 'officer/dkp-settings') {
       const cur = await DKP.settings(s), next = { ...cur };
-      for (const [k, lo, hi] of [['cap', 1, 10000], ['start', 0, 1000], ['attendStart', 0, 100], ['attendEnd', 0, 100], ['decay', 0, 100]]) {
+      for (const [k, lo, hi] of [['cap', 1, 10000], ['start', 0, 1000], ['attendStart', 0, 100], ['attendEnd', 0, 100], ['decay', 0, 100], ['missFree', 0, 52], ['missDecay', 0, 100]]) {
         if (body[k] !== undefined) { const n = num(body[k], lo, hi); if (n === null) return json({ error: `Check the ${k} number.` }, 400); next[k] = n; }
       }
       await s.setJSON('dkp/settings', next);
@@ -695,7 +698,9 @@ async function officerRoute(s, route, body, reqUrl = '') {
     if (end <= start) return json({ error: 'The end time has to be after the start.' }, 400);
     const old = body.id ? await EV.getEvent(s, clean(body.id, 80)) : null;
     const ev = { ...(old || { id: EV.newId(title, date), created: new Date().toISOString(), by: who }), title, date, start, end,
-      type: body.type === 'other' ? 'other' : 'raid', note: clean(body.note, 600) };
+      type: body.type === 'other' ? 'other' : 'raid', optional: body.type === 'optional', note: clean(body.note, 600) };
+    if (ev.optional) ev.pts = { start: Math.min(50, Math.max(0, parseInt(body.ptsStart, 10) || 0)), end: Math.min(50, Math.max(0, parseInt(body.ptsEnd, 10) || 0)) };
+    else delete ev.pts;
     delete ev.builtIn;
     await EV.saveEvent(s, ev);
     await log(s, old ? 'event-edit' : 'event', ev.title, 'officer', { by: who, date, type: ev.type });
