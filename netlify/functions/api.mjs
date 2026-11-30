@@ -761,7 +761,8 @@ async function officerRoute(s, route, body, reqUrl = '') {
       return json({ archives: list.sort((a, b) => b.at.localeCompare(a.at)) });
     }
     if (route === 'officer/dkp-archive-delete') {
-      // Delete one backup (for example, ones made while trying out example data). The paper trail notes it.
+      // Delete one backup (for example, ones made while trying out example data). Preview site only; the paper trail notes it.
+      if (!/^dev--|localhost/.test(new URL(reqUrl).hostname)) return json({ error: 'Backups can only be deleted on the preview site.' }, 403);
       const at = clean(body.at, 40), a = await s.get(`dkparchive/${at}`, { type: 'json' });
       if (!a) return json({ error: 'That backup is already gone.' }, 404);
       await s.delete(`dkparchive/${at}`);
