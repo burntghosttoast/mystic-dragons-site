@@ -16,6 +16,15 @@ const version = field('Version');
 const iface = field('Interface');
 const dry = process.argv.includes('--dry');
 if (!version) throw new Error('No ## Version in the .toc');
+// On a push, only upload when the version in the .toc actually changed.
+const prev = process.env.PREV_SHA;
+if (prev && !/^0+$/.test(prev)) {
+  try {
+    const old = execSync(`git show ${prev}:addon/MysticDragonsBids/MysticDragonsBids.toc`, { encoding: 'utf8' });
+    const oldVersion = (old.match(/^## Version:\s*(.+)$/m) || [])[1]?.trim();
+    if (oldVersion === version) { console.log(`Version is still ${version}: nothing to upload.`); process.exit(0); }
+  } catch (_) {}
+}
 
 // The zip has the MysticDragonsBids folder at the top, like every WoW addon.
 const zip = join(here, `MysticDragonsBids-${version}.zip`);
