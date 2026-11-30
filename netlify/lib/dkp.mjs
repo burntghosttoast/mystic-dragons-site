@@ -261,7 +261,8 @@ export async function resetAll(s, by = '', why = 'Start over') {
     const { blobs } = await s.list({ prefix });
     for (const b of blobs) { await s.delete(b.key); n++; }
   }
-  await s.delete('dkp/state');
+  // Remember when: the next sheet is dated from the reset, so addons replace any sheet they had from before it.
+  await s.setJSON('dkp/state', { approved: {}, started: {}, resetAt: at });
   return n;
 }
 
