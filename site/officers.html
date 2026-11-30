@@ -558,13 +558,19 @@ $('dkCsvTx').addEventListener('click',()=>{if(!S)return;
   ...dk.tx.map(t=>{const n=S.byNight[t.n];return [t.at,n?n.date:'',n?.group||'',S.P[t.person]?.name||t.person,t.charName||'',KIND[t.kind]||t.kind,t.item||'',['start','decay','bench'].includes(t.kind)?'':(t.note||''),t.delta,t.status==='draft'?'Draft':'Approved',t.by||'',SRCL[t.source]||t.source||'',t.entered||'']})])});
 let dkAud=[],dkArc=[];
 function whenL(t){return new Date(t).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}
+let dkArcAll=false;
 function drawAudit(){
  $('dkAudit').innerHTML=dkAud.slice().reverse().slice(0,60).map(a=>`<tr><td data-l="When" style="white-space:nowrap;color:#AEA49A">${esc(whenL(a.at))}</td><td data-l="Who">${esc(a.by||'Site')}</td><td data-l="What happened">${esc(a.summary||a.action)}</td></tr>`).join('')||'<tr><td colspan="3" style="color:#8F857C">Nothing yet.</td></tr>';
- $('dkArch').innerHTML=dkArc.map(a=>`<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center"><button type="button" class="link-btn" data-arch="${esc(a.at)}">Download</button><span style="color:#CFC7BE">${esc(whenL(a.at))} · before “${esc(a.why||'wipe')}” by ${esc(a.by||'?')} · ${a.lines} lines, ${a.nights} nights</span></div>`).join('')||'<span style="color:#8F857C">No backups yet. One is made automatically the first time anything wipes DKP data.</span>';
+ // The newest 3; the rest behind "Show all", in a scrolling box.
+ const arcRow=a=>`<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center"><button type="button" class="link-btn" data-arch="${esc(a.at)}">Download</button><span style="color:#CFC7BE">${esc(whenL(a.at))} · before “${esc(a.why||'wipe')}” by ${esc(a.by||'?')} · ${a.lines} lines, ${a.nights} nights</span></div>`;
+ const arcs=dkArc.slice().sort((a,b)=>b.at.localeCompare(a.at));
+ $('dkArch').innerHTML=!arcs.length?'<span style="color:#8F857C">No backups yet. One is made automatically the first time anything wipes DKP data.</span>'
+  :arcs.slice(0,3).map(arcRow).join('')+(arcs.length>3?(dkArcAll?`<div style="display:flex;flex-direction:column;gap:6px;max-height:260px;overflow:auto;border-top:1px solid #362D2A;padding-top:6px">${arcs.slice(3).map(arcRow).join('')}</div><button type="button" class="link-btn" data-arch-all style="align-self:flex-start">Show fewer</button>`
+  :`<button type="button" class="link-btn" data-arch-all style="align-self:flex-start">Show all ${arcs.length} backups</button>`):'');
 }
 $('dkCsvAudit').addEventListener('click',()=>csvDl(`mystic-dragons-dkp-paper-trail-${today()}.csv`,[['When (UTC)','Who','Action','What happened','Details'],
  ...dkAud.map(a=>{const {at,by,action,summary,...rest}=a;return [at,by||'Site',action,summary||'',Object.keys(rest).length?JSON.stringify(rest):'']})]));
-$('dkArch').addEventListener('click',async e=>{const b=e.target.closest('[data-arch]');if(!b)return;
+$('dkArch').addEventListener('click',async e=>{if(e.target.closest('[data-arch-all]')){dkArcAll=!dkArcAll;drawAudit();return}const b=e.target.closest('[data-arch]');if(!b)return;
  try{const a=await oapi('dkp-archives',{at:b.dataset.arch});const nb=Object.fromEntries(a.nights.map(n=>[n.id,n])),nm=k=>(data?.characters||[]).find(c=>c.key===k)?.name||k;
   csvDl(`mystic-dragons-dkp-backup-${a.at.slice(0,16).replace(':','')}.csv`,[['When (UTC)','Raid night','Group','Person','Character','Type','Item','Note','Change','Status','Entered by'],
    ...a.tx.sort((x,y)=>x.at.localeCompare(y.at)||(x.ord||0)-(y.ord||0)).map(t=>[t.at,nb[t.night]?.date||'',nb[t.night]?.group||'',nm(t.person),nm(t.char||''),KIND[t.kind]||t.kind,t.item||'',['start','decay','bench'].includes(t.kind)?'':(t.note||''),t.delta,t.status==='draft'?'Draft':'Approved',t.by||''])])}catch(err){$('msg').textContent=err.message}});
