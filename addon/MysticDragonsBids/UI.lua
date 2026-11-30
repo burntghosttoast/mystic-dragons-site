@@ -116,6 +116,10 @@ local function buildLM()
     lm.endb = button(lm, "End bidding", 110, function() A.End() end); lm.endb:SetPoint("BOTTOMRIGHT", -14, 14)
     lm.hist = button(lm, "History", 80, function() UI.ShowHistory() end); lm.hist:SetPoint("RIGHT", lm.endb, "LEFT", -6, 0)
     lm.bals = button(lm, "Balances", 80, function() UI.ShowBalances() end); lm.bals:SetPoint("RIGHT", lm.hist, "LEFT", -6, 0)
+    -- Attendance: status and the Start / End of night button, top right.
+    lm.night = button(lm, "Start of night", 120, function() if ns.N.Open() then ns.N.End("marked") else ns.N.Start() end end)
+    lm.night:SetPoint("TOPRIGHT", -36, -8)
+    lm.nightText = lm:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall"); lm.nightText:SetPoint("RIGHT", lm.night, "LEFT", -8, 0)
     lm.note = lm:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall"); lm.note:SetPoint("BOTTOM", 0, 18)
     lm.note:SetText("Live auction sets an item aside. When the rest is done, press it again to run that auction.")
     local t = 0
@@ -159,6 +163,11 @@ local function drawLM()
             r.who:SetShown(live and it.state == "roll"); r.whoGo:SetShown(live and it.state == "roll")
             r.undo:SetShown(it.state == "done" and it.winner ~= "-")
         end
+    end
+    if ns.N then
+        local text, open = ns.N.Status()
+        lm.nightText:SetText((open and GREEN or GOLD) .. text .. "|r")
+        lm.night:SetText(open and "End of night" or "Start of night")
     end
     local n = #A.replies
     lm.replies:SetText(n > 0 and (GOLD .. n .. " whisper repl" .. (n == 1 and "y" or "ies") .. " waiting. Any click sends them.|r") or "")

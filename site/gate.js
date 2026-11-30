@@ -3,7 +3,7 @@
 // This is a tidy-up, not security: the data behind these pages is still reachable by anyone determined.
 // Loaded in <head> on every page (before the body draws) so nothing flashes.
 (function () {
-  var GUILD = ['/crafters', '/signup', '/roster', '/character', '/dkp'];
+  var GUILD = ['/crafters', '/events', '/signup', '/roster', '/character', '/dkp'];
   var claimed = false;
   try { var me = JSON.parse(localStorage.getItem('md-guild-v2') || 'null'); claimed = !!(me && me.keys && me.keys.length); } catch (_) {}
   var path = location.pathname.replace(/\.html$/, '').replace(/\/$/, '') || '/';
@@ -37,7 +37,7 @@
       var sub = document.querySelector('nav[aria-label="Forever pages"]');
       var bar = sub && sub.closest('header + div');
       if (!bar) return;
-      var L = [['/signup', 'Events'], ['/roster', 'Roster'], ['/crafters', 'Crafters'], ['/dkp', 'Your DKP']];
+      var L = [['/events', 'Events'], ['/roster', 'Roster'], ['/crafters', 'Crafters'], ['/dkp', 'Your DKP']];
       // Guild pages sit in the same row as the Forever menu, after a divider, in gold: one bar instead of two.
       var row = sub.parentNode;
       var g = document.createElement('div'); g.className = 'md-guildbar';

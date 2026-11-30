@@ -14,7 +14,7 @@ local _, ns = ...
 local C = {}
 ns.C = C
 
-C.VERSION = "0.4.0"
+C.VERSION = "0.5.1"
 C.PREFIX = "MDBids"
 
 local function has(f) return type(f) == "function" end
@@ -113,6 +113,18 @@ function C.GuildRankOf(name)
     return nil
 end
 function C.MyGuildRank() return C.GuildRankOf(C.PlayerName() or "") end
+-- How much of my group is in my guild (0 to 1). Unknown names count as not in the guild.
+function C.GuildShare()
+    if not (has(GetNumGuildMembers) and has(GetGuildRosterInfo)) then return 0 end
+    local guild = {}
+    for i = 1, GetNumGuildMembers() do
+        local n = GetGuildRosterInfo(i)
+        if n and not C.IsSecret(n) then guild[C.Key(n)] = true end
+    end
+    local total, in_ = 0, 0
+    for key in pairs((C.GroupNames())) do total = total + 1; if guild[key] then in_ = in_ + 1 end end
+    return total > 0 and in_ / total or 0
+end
 
 -- Item info. Returns name, link, quality, icon; nil until the game has the item cached.
 function C.ItemInfo(item)
@@ -176,6 +188,20 @@ function C.SendChat(text, channel, target)
 end
 
 function C.Now() return has(GetServerTime) and GetServerTime() or time() end
+-- A unix time as a US Eastern date, "2026-12-09" (fixed UTC-5: close enough for which raid night it is).
+function C.DateET(t)
+    local z = math.floor(((t or C.Now()) - 5 * 3600) / 86400) + 719468
+    local era = math.floor(z / 146097)
+    local doe = z - era * 146097
+    local yoe = math.floor((doe - math.floor(doe / 1460) + math.floor(doe / 36524) - math.floor(doe / 146096)) / 365)
+    local y = yoe + era * 400
+    local doy = doe - (365 * yoe + math.floor(yoe / 4) - math.floor(yoe / 100))
+    local mp = math.floor((5 * doy + 2) / 153)
+    local d = doy - math.floor((153 * mp + 2) / 5) + 1
+    local m = mp < 10 and mp + 3 or mp - 9
+    if m <= 2 then y = y + 1 end
+    return string.format("%04d-%02d-%02d", y, m, d)
+end
 function C.After(sec, fn) if C_Timer and has(C_Timer.After) then C_Timer.After(sec, fn) end end
 
 -- Trading: who's in the trade window, finding an item in your bags, putting it in the trade.
@@ -212,6 +238,17 @@ function C.PutInTrade(bag, slot)
     return false
 end
 function C.IsTradeDone(msgType, msg) return ERR_TRADE_COMPLETE and (msg == ERR_TRADE_COMPLETE or msgType == ERR_TRADE_COMPLETE) end
+
+-- A yes/no box in the middle of the screen. Returns false if the game has no popup to show.
+function C.AskYesNo(text, yes, no, onYes, onNo, which)
+    if not (StaticPopupDialogs and has(StaticPopup_Show)) then return false end
+    which = which or "MDBIDS_ASK"
+    StaticPopupDialogs[which] = { text = text, button1 = yes, button2 = no, OnAccept = function() onYes() end,
+        OnCancel = function(_, _, reason) if onNo and reason == "clicked" then onNo() end end,
+        timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3 }
+    StaticPopup_Show(which)
+    return true
+end
 
 -- What /mdkp check reports: every game call this addon uses, and whether this patch has it.
 function C.Check()

@@ -87,7 +87,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 <a href="/crafters" style="color: #AEA49A; text-decoration: none; padding: 8px 14px; border-bottom: 2px solid transparent">Crafters</a>
 <a href="/addons" style="color: #AEA49A; text-decoration: none; padding: 8px 14px; border-bottom: 2px solid transparent">Addons</a>
 <a href="/forever-faq" style="color: #AEA49A; text-decoration: none; padding: 8px 14px; border-bottom: 2px solid transparent">FAQ</a>
-<a href="/signup" style="color: #AEA49A; text-decoration: none; padding: 8px 14px; border-bottom: 2px solid transparent">Sign Up</a>
+<a href="/events" style="color: #AEA49A; text-decoration: none; padding: 8px 14px; border-bottom: 2px solid transparent">Sign Up</a>
 <a href="/roster" style="color: #AEA49A; text-decoration: none; padding: 8px 14px; border-bottom: 2px solid transparent">Roster</a>
 </nav>
 </div>
@@ -158,7 +158,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 
 <h3 id="sTitle" style="font-size: 22px; margin-top: 10px; border-top: 1px solid #362D2A; padding-top: 18px"></h3>
 <div class="rs-tally" id="tally"></div>
-<div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center"><div style="display: flex; flex-wrap: wrap; gap: 8px" id="sFilter"></div><button type="button" id="botSetup" class="rs-btn" style="margin-left: auto">SET UP DISCORD BOT</button><button type="button" id="postNow" class="rs-btn">POST SUMMARY TO DISCORD NOW</button></div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center"><div style="display: flex; flex-wrap: wrap; gap: 8px" id="sFilter"></div><button type="button" id="botSetup" class="rs-btn" style="margin-left: auto">SET UP DISCORD BOT</button><button type="button" id="postNow" class="rs-btn">POST A REMINDER NOW</button></div>
 <p id="botOut" hidden style="font-size: 15px; color: #CFC7BE"></p>
 
 <div class="rs-wrap"><table class="rs-table"><thead><tr><th>Character</th><th>Discord</th><th>Class</th><th class="n">Lvl</th><th id="ansHead">Answer</th><th>Attunement / later</th><th>Notes</th><th>Saved</th><th></th></tr></thead><tbody id="sRows"></tbody></table></div>
@@ -183,7 +183,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 <p id="dkAddonMsg" style="font-size: 14px; color: #CFC7BE" hidden></p>
 <div id="dkAddonBox" hidden><div style="display: flex; flex-direction: column; gap: 8px">
 <p style="font-size: 14px; color: #8F857C">In game, the loot master types <code>/mdkp export</code>, presses Ctrl+C, and pastes here. Pasting the same results twice is fine: ones already on the site are skipped.</p>
-<textarea id="dkAddonText" class="md-in" rows="4" placeholder="MDKPR1:..." style="font-family: monospace; font-size: 13px"></textarea>
+<textarea id="dkAddonText" class="md-in" rows="4" placeholder="MDKPR2:..." style="font-family: monospace; font-size: 13px"></textarea>
 <div id="dkAddonPrev"></div>
 <div><button type="button" id="dkAddonGo" class="rs-btn rs-btn-p" hidden>ADD THESE AS DRAFTS</button></div>
 </div></div>
@@ -298,7 +298,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 <span class="md-lab" style="color: #D96A5F">START OVER</span>
 <p style="font-size: 15px; color: #CFC7BE">Deletes every raid night, award, adjustment, sheet and balance. Settings and alt links stay, and a backup is saved first. Use it to clear test data before raids start.</p>
 <div style="display: flex; flex-wrap: wrap; gap: 8px"><input class="md-in" id="dkResetTxt" placeholder="Type RESET" style="max-width: 200px"><button type="button" id="dkReset" class="rs-btn">DELETE ALL DKP DATA</button></div>
-<div id="dkDemoRow" hidden style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center; border-top: 1px solid #362D2A; padding-top: 10px; margin-top: 4px"><button type="button" id="dkDemo" class="rs-btn">FILL WITH EXAMPLE DATA</button><span style="font-size: 14px; color: #8F857C">Preview site only. Replaces everything with six made-up November raid nights.</span></div>
+<div id="dkDemoRow" style="display: none; flex-wrap: wrap; gap: 8px; align-items: center; border-top: 1px solid #362D2A; padding-top: 10px; margin-top: 4px"><button type="button" id="dkDemo" class="rs-btn">FILL WITH EXAMPLE DATA</button><span style="font-size: 14px; color: #8F857C">Preview site only. Replaces everything with 5 made-up weeks of raids (Oct 21 to Nov 20), including an optional night, a guild meeting, a bonus, a fine and two people who earn missed-week decay.</span></div>
 </div>
 </div>
 </div>
@@ -366,7 +366,7 @@ async function act(path,key,done){try{await oapi(path,{key});$('msg').textConten
 /* ---------- DKP ---------- */
 let dk=null;const tick={start:new Set(),end:new Set(),bench:new Set()};
 const KIND={start:'Starting DKP','attend-start':'Raid start','attend-end':'Raid end',bench:'Bench',award:'Loot',adjust:'Adjustment',decay:'Decay',fine:'Fine','attend-fix':'Attendance fix'};
-const SETL=[['cap','DKP cap'],['start','Starting DKP (first raid night)'],['attendStart','Points at raid start'],['attendEnd','Points at raid end'],['missFree','Weeks someone can miss before decay'],['missDecay','Decay per missed week after that']];
+const SETL=[['cap','DKP cap'],['start','Starting DKP (first raid night)'],['attendStart','Points at raid start'],['attendEnd','Points at raid end'],['missFree','Weeks someone can miss before decay'],['missDecay','Decay per missed week after that'],['newWait','Weeks new raiders wait before spending (0 = right away)']];
 const charKey=v=>{v=String(v||'').trim().toLowerCase();const c=data.characters.find(x=>x.name.toLowerCase()===v);return c?c.key:''};
 async function loadDkp(){
  try{dk=await oapi('dkp-data');drawDkp()}catch(e){$('msg').textContent=e.message}
@@ -571,7 +571,7 @@ $('dkGit').addEventListener('click',()=>dkDo('dkp-backup',{},d=>d.unchanged?'Not
 
 // In-game addon: sheet out, results in. Same checksum as the addon (Data.lua): (sum*31 + byte) % 1000003 over the UTF-8 bytes.
 const mdSum=t=>{let s=0;for(const b of new TextEncoder().encode(t))s=(s*31+b)%1000003;return String(s)};
-let addonRows=null,addonLm='';
+let addonRows=null,addonLm='',addonNights=[],addonText='';
 $('dkAddonCopy').addEventListener('click',async()=>{
  try{const d=await oapi('dkp-addon-sheet');
   try{await navigator.clipboard.writeText(d.text);$('dkAddonMsg').textContent=`Copied: ${d.people} ${d.people===1?'person':'people'}, approved ${d.approvedAt?when(d.approvedAt):'(nothing approved yet)'}. In game: /mdkp import, then Ctrl+V. It spreads to everyone online with the addon.`}
@@ -581,15 +581,16 @@ $('dkAddonPaste').addEventListener('click',()=>{$('dkAddonBox').hidden=!$('dkAdd
 $('dkAddonText').addEventListener('input',()=>{
  const t=$('dkAddonText').value.replace(/\s*\n\s*/g,'').trim();addonRows=null;$('dkAddonGo').hidden=true;
  if(!t){$('dkAddonPrev').innerHTML='';return}
- const m=t.match(/^MDKPR1:([^#]*)#(.*)#(\d+)$/);
+ const m1=t.match(/^MDKPR1:([^#]*)#(.*)#(\d+)$/),m2=t.match(/^MDKPR2:([^#]*)#([^#]*)#([^#]*)#(\d+)$/),m=m2||m1;
  if(!m){$('dkAddonPrev').innerHTML='<p style="color:#D96A5F">That isn’t an export from the addon. In game: /mdkp export, Ctrl+C.</p>';return}
- if(mdSum(m[2])!==m[3]){$('dkAddonPrev').innerHTML='<p style="color:#D96A5F">The paste got cut off or changed. Copy it again in game.</p>';return}
- const head=Object.fromEntries(m[1].split(',').map(x=>x.split('=')));addonLm=head.lm||'';
+ if(mdSum(m2?m2[2]+'#'+m2[3]:m1[2])!==(m2?m2[4]:m1[3])){$('dkAddonPrev').innerHTML='<p style="color:#D96A5F">The paste got cut off or changed. Copy it again in game.</p>';return}
+ const head=Object.fromEntries(m[1].split(',').map(x=>x.split('=')));addonLm=head.lm||'';addonText=t;
  addonRows=m[2]?m[2].split(';').map(r=>{const [seq,at,itemId,item,winner,price,kind]=r.split('=');return{seq,at,itemId,item,winner,price,kind}}):[];
+ addonNights=m2&&m2[3]?m2[3].split(';').map(r=>{const [id,date,startAt,endAt,how,group,start,end]=r.split('=');return{date,endAt:+endAt,how,start:(start||'').split('/').filter(Boolean),end:(end||'').split('/').filter(Boolean)}}):[];
  const known=new Set((data?.characters||[]).map(c=>c.name.toLowerCase()));
- $('dkAddonPrev').innerHTML=`<p style="font-size:14px;color:#CFC7BE">${addonRows.length} result${addonRows.length===1?'':'s'} from ${esc(addonLm)}’s addon (version ${esc(head.v||'?')}):</p><div class="rs-wrap"><table class="rs-table"><thead><tr><th>When</th><th>Item</th><th>Winner</th><th class="n">DKP</th></tr></thead><tbody>${addonRows.map(r=>`<tr><td data-l="When" style="color:#AEA49A">${esc(whenL(new Date(r.at*1000).toISOString()))}</td><td data-l="Item">${esc(r.item)}${r.kind&&r.kind!=='bid'?` <span style="color:#8F857C">(${r.kind==='live'?'live auction':r.kind==='roll'?'rolled off':esc(r.kind)})</span>`:''}</td><td data-l="Winner">${esc(r.winner)}${known.has(String(r.winner).toLowerCase())?'':' <span style="color:#D96A5F">not on the site</span>'}</td><td data-l="DKP" class="n">${esc(r.price)}</td></tr>`).join('')}</tbody></table></div>`;
- $('dkAddonGo').hidden=!addonRows.length});
-$('dkAddonGo').addEventListener('click',()=>{if(!addonRows)return;dkDo('dkp-addon-import',{lm:addonLm,rows:addonRows},d=>`Added ${d.added} award${d.added===1?'':'s'} as drafts${d.skipped?`, skipped ${d.skipped} already on the site`:''}.`+(d.problems.length?' '+d.problems.join(' '):''),()=>{$('dkAddonText').value='';$('dkAddonPrev').innerHTML='';$('dkAddonGo').hidden=true;addonRows=null})});
+ $('dkAddonPrev').innerHTML=(addonNights.length?`<p style="font-size:14px;color:#CFC7BE">Attendance: ${addonNights.map(n=>`${esc(dayL(n.date))}, ${n.start.length} at the start, ${n.endAt?n.end.length+' at the end'+(n.how&&n.how!=='marked'?` (${esc({logout:'ended when the loot master logged out',left:'ended when the loot master left the raid',recovered:'recovered from raiders’ addons'}[n.how]||n.how)})`:''):'not ended yet'}`).join(' · ')}</p>`:'')+`<p style="font-size:14px;color:#CFC7BE">${addonRows.length} result${addonRows.length===1?'':'s'} from ${esc(addonLm)}’s addon (version ${esc(head.v||'?')}):</p><div class="rs-wrap"><table class="rs-table"><thead><tr><th>When</th><th>Item</th><th>Winner</th><th class="n">DKP</th></tr></thead><tbody>${addonRows.map(r=>`<tr><td data-l="When" style="color:#AEA49A">${esc(whenL(new Date(r.at*1000).toISOString()))}</td><td data-l="Item">${esc(r.item)}${r.kind&&r.kind!=='bid'?` <span style="color:#8F857C">(${r.kind==='live'?'live auction':r.kind==='roll'?'rolled off':esc(r.kind)})</span>`:''}</td><td data-l="Winner">${esc(r.winner)}${known.has(String(r.winner).toLowerCase())?'':' <span style="color:#D96A5F">not on the site</span>'}</td><td data-l="DKP" class="n">${esc(r.price)}</td></tr>`).join('')}</tbody></table></div>`;
+ $('dkAddonGo').hidden=!addonRows.length&&!addonNights.length});
+$('dkAddonGo').addEventListener('click',()=>{if(!addonRows)return;dkDo('dkp-addon-import',{text:addonText},d=>`${d.nights?`Added ${d.nights} night${d.nights===1?'':'s'} of attendance and `:'Added '}${d.added} award${d.added===1?'':'s'} as drafts${d.skipped?`, skipped ${d.skipped} already on the site`:''}.`+(d.problems.length?' '+d.problems.join(' '):''),()=>{$('dkAddonText').value='';$('dkAddonPrev').innerHTML='';$('dkAddonGo').hidden=true;addonRows=null})});
 
 let dkBusy=false;
 const dkDo=async(path,body,done,after)=>{if(dkBusy)return;dkBusy=true;$('msg').textContent='Working…';try{const d=await oapi(path,body);$('msg').textContent=typeof done==='function'?done(d):done;if(after)after();await loadDkp()}catch(e){$('msg').textContent=e.message}finally{dkBusy=false}};
@@ -621,8 +622,8 @@ $('dkLinks').addEventListener('click',e=>{const b=e.target.closest('[data-dk-unl
 $('dkSet').addEventListener('submit',e=>{e.preventDefault();const body={};document.querySelectorAll('[data-set]').forEach(i=>{body[i.dataset.set]=i.value});dkDo('dkp-settings',body,'Settings saved. They apply to changes added from now on.')});
 $('dkDrafts').addEventListener('click',e=>{const b=e.target.closest('[data-dk-rm]');if(b)confirmBtn(b,'Sure?',()=>dkDo('dkp-tx-delete',{id:b.dataset.dkRm},'Draft change removed.'))});
 $('dkReset').addEventListener('click',e=>confirmBtn(e.target,'REALLY DELETE EVERYTHING?',()=>dkDo('dkp-reset',{confirm:$('dkResetTxt').value.trim()},d=>`All DKP data deleted (${d.removed} records).`,()=>{$('dkResetTxt').value=''})));
-$('dkDemoRow').hidden=!/^dev--|localhost/.test(location.hostname);
-$('dkDemo').addEventListener('click',e=>confirmBtn(e.target,'REPLACE ALL DKP WITH EXAMPLES?',()=>dkDo('dkp-demo',{},d=>`Example data added: ${d.nights} raid nights for ${d.raiders} raiders. The last night is still a draft to review.`)));
+$('dkDemoRow').style.display=/^dev--|localhost/.test(location.hostname)?'flex':'none';
+$('dkDemo').addEventListener('click',e=>confirmBtn(e.target,'REPLACE ALL DKP WITH EXAMPLES?',()=>dkDo('dkp-demo',{},d=>`Example data added: 5 weeks for ${d.raiders} raiders. ${d.vanished} stops coming after week 1 and ${d.vacation} misses weeks 2–4, so watch for their missed-week decay in the drafts. The last night is still a draft too.`)));
 $('dkApprove').addEventListener('click',e=>confirmBtn(e.target,'APPROVE? THIS MAKES IT OFFICIAL',()=>dkDo('dkp-approve',{},d=>`Sheet approved: ${d.changes} changes, ${d.people} people. `+(d.backup?.ok||d.backup?.unchanged?'Backed up to GitHub.':d.backup?.error?'GitHub backup failed: '+d.backup.error:'GitHub backups aren’t set up yet.'))));
 
 /* ---------- events ---------- */
@@ -740,7 +741,7 @@ $('botSetup').addEventListener('click',async()=>{
  try{const d=await oapi('discord-setup');$('botOut').hidden=false;$('botOut').innerHTML=`Bot commands are set up. <a href="${esc(d.invite)}" target="_blank" rel="noopener">Invite the bot to the server</a>, then type <b>/signup-post</b> in the channel where the signup message should live.${d.board?' A signup message is already posted; running /signup-post again moves it.':''}`}
  catch(e){$('msg').textContent=e.message}
 });
-$('postNow').addEventListener('click',()=>confirmBtn($('postNow'),'POST IT?',async()=>{try{await oapi('post-summary');$('msg').textContent='Posted to Discord.'}catch(e){$('msg').textContent=e.message}}));
+$('postNow').addEventListener('click',()=>confirmBtn($('postNow'),'POST IT?',async()=>{try{await oapi('post-summary',{event:evNow()?.id});$('msg').textContent='Posted a signup reminder to Discord.'}catch(e){$('msg').textContent=e.message}}));
 async function load(){
  try{data=await oapi('data',{event:evCur});evCur=data.event?.id||evCur;$('app').hidden=false;$('whoLine').textContent='Logged in as '+(sess.who||'Officer')+'.';drawTabs();drawSignups();drawChars();drawLog();if(tab==='board')loadBoard();if(tab==='dkp')loadDkp()}
  catch(e){if(!$('login').hidden)return;$('msg').textContent=e.message}

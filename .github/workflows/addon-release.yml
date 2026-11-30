@@ -1,0 +1,21 @@
+# Uploads the addon to CurseForge (project 1842342).
+# Runs when a tag like addon-v0.4.3 is pushed (tags don't trigger a Netlify deploy), or by hand from the Actions tab.
+name: Release addon to CurseForge
+on:
+  push:
+    tags: ['addon-v*']
+  workflow_dispatch:
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Build the zip and upload it
+        env:
+          CF_API_KEY: ${{ secrets.CF_API_KEY }}
+        run: node addon/release.mjs

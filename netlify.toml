@@ -4,8 +4,15 @@
 
 [[redirects]]
   from = "/signup-beta"
-  to = "/signup"
+  to = "/events"
   status = 301
+
+# The Events page used to live at /signup (older Discord posts and bookmarks link there).
+[[redirects]]
+  from = "/signup"
+  to = "/events"
+  status = 301
+  force = true
 
 [functions]
   node_bundler = "esbuild"

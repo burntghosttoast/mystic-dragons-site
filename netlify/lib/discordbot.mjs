@@ -55,7 +55,7 @@ export async function registerCommands() {
 
 const boardButtons = ev => [{ type: 1, components: [
   { type: 2, style: 3, custom_id: 'su:start:' + ev.id, label: 'Sign up / change my answer' },
-  { type: 2, style: 5, url: 'https://mysticdragons.org/signup?event=' + encodeURIComponent(ev.id), label: 'Sign up on the website' },
+  { type: 2, style: 5, url: 'https://mysticdragons.org/events?event=' + encodeURIComponent(ev.id), label: 'Sign up on the website' },
   ...(ev.discord?.id ? [{ type: 2, style: 5, url: `https://discord.com/events/${ev.discord.guild}/${ev.discord.id}`, label: 'Discord event' }] : [])
 ] }];
 
@@ -70,13 +70,16 @@ export async function postBoard(s, ev, channel) {
   return { ok: true };
 }
 
-// A reminder: a fresh copy of the signup message, posted where the event's signup message lives,
-// so it lands at the bottom of the channel. It has the same signup buttons and keeps itself up to date.
+// A reminder: a fresh copy of the signup message, with the same signup buttons, that keeps itself up to date.
+// It goes where the event's signup message lives; for an event without one, where the most recent signup message went.
 export async function postReminder(s, ev) {
-  if (!process.env.DISCORD_BOT_TOKEN || !ev.board) return { ok: false, error: 'no signup message' };
-  const r = await dapi(`/channels/${ev.board.channel}/messages`, 'POST', { embeds: [await buildSummary(s, ev)], components: boardButtons(ev) });
-  if (!r.ok) return { ok: false, error: `Discord said ${r.status}` };
-  ev.reminder = { channel: ev.board.channel, message: (await r.json()).id, at: new Date().toISOString() };
+  if (!process.env.DISCORD_BOT_TOKEN) return { ok: false, error: 'The Discord bot isn’t set up.' };
+  const latest = (await EV.allEvents(s)).filter(e => e.board).sort((a, b) => (b.board.at || '').localeCompare(a.board.at || ''))[0];
+  const channel = ev.board?.channel || latest?.board.channel || (await s.get('meta/discord-board', { type: 'json' }))?.channel;
+  if (!channel) return { ok: false, error: 'Post a signup message in Discord first (from an event’s Edit window), so the bot knows which channel to use.' };
+  const r = await dapi(`/channels/${channel}/messages`, 'POST', { embeds: [await buildSummary(s, ev)], components: boardButtons(ev) });
+  if (!r.ok) return { ok: false, error: `I couldn’t post (Discord said ${r.status}). Make sure the bot can view and send messages in that channel.` };
+  ev.reminder = { channel, message: (await r.json()).id, at: new Date().toISOString() };
   await EV.saveEvent(s, ev);
   return { ok: true };
 }
@@ -111,7 +114,7 @@ async function signupLine(s, ev) {
   return m ? `${m[1]} signed up, ${m[2]} ${EV.label(ev, 'Probably').toLowerCase()}.` : '';
 }
 const eventText = (ev, line) => [ev.note, ev.type !== 'raid' ? 'Not a raid night (no DKP).' : ev.optional ? 'Optional raid night: earns DKP, and skipping it is fine.' : '',
-  `Sign up or change your answer: https://mysticdragons.org/signup?event=${encodeURIComponent(ev.id)} (or /signup here).`, line].filter(Boolean).join('\n\n').slice(0, 1000);
+  `Sign up or change your answer: https://mysticdragons.org/events?event=${encodeURIComponent(ev.id)} (or /signup here).`, line].filter(Boolean).join('\n\n').slice(0, 1000);
 
 export async function voiceChannels(s) {
   const id = await guildId(s);
@@ -138,7 +141,7 @@ export async function syncDiscordEvent(s, ev, channel) {
     name: ev.title.slice(0, 100), privacy_level: 2,
     scheduled_start_time: easternIso(ev.date, ev.start), scheduled_end_time: easternIso(ev.date, ev.end),
     description: eventText(ev, await signupLine(s, ev)),
-    ...(ev.channel ? { entity_type: 2, channel_id: ev.channel, entity_metadata: null } : { entity_type: 3, channel_id: null, entity_metadata: { location: 'mysticdragons.org/signup' } })
+    ...(ev.channel ? { entity_type: 2, channel_id: ev.channel, entity_metadata: null } : { entity_type: 3, channel_id: null, entity_metadata: { location: 'mysticdragons.org/events' } })
   };
   let r = ev.discord?.id ? await dapi(`/guilds/${ev.discord.guild}/scheduled-events/${ev.discord.id}`, 'PATCH', body) : null;
   if (!r || r.status === 404) r = await dapi(`/guilds/${id}/scheduled-events`, 'POST', body);

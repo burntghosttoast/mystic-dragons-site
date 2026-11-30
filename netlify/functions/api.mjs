@@ -3,8 +3,8 @@
 // - Characters are claimed per browser (random device id); no logins.
 // - Raid signups and a change log live in Netlify Blobs (store "guild").
 import { getStore } from '@netlify/blobs';
-import { postSummary, DEFAULT_CODES } from '../lib/summary.mjs';
-import { handleDiscord, refreshBoard, registerCommands, voiceChannels, syncDiscordEvent, postBoard, deleteDiscordEvent, textChannels } from '../lib/discordbot.mjs';
+import { DEFAULT_CODES } from '../lib/summary.mjs';
+import { handleDiscord, refreshBoard, postReminder, registerCommands, voiceChannels, syncDiscordEvent, postBoard, deleteDiscordEvent, textChannels } from '../lib/discordbot.mjs';
 import * as EV from '../lib/events.mjs';
 import { backup as dkpBackup } from '../lib/dkpbackup.mjs';
 import * as DKP from '../lib/dkp.mjs';
@@ -523,14 +523,16 @@ async function officerRoute(s, route, body, reqUrl = '') {
         // Points earned since then don't count until the sheet is approved; starting DKP counts right away.
         const { cfg, st, drafts } = await DKP.draftSheet(s);
         const have = DKP.apply(st.approved, drafts.filter(t => t.delta < 0 || t.kind === 'start'), cfg.cap)[DKP.personOf(ch)] || 0;
-        // New raiders can't spend on their first raid night. The exception is the guild's very first raid night, when everyone is new.
+        // New raiders can't spend during their first week of raids (weeks run Tuesday to Monday).
+        // The exception is the guild's very first week, when everyone is new.
         const person = DKP.personOf(ch), all = await DKP.allTx(s);
         const nightDate = id => id ? (id.match(/^\d{4}-\d{2}-\d{2}/) || [''])[0] : '';
         const firstNight = all.find(t => t.kind === 'start' && t.person === person);
-        const awardDate = nightDate(clean(body.night, 60)) || new Date(Date.now() - 5 * 3600e3).toISOString().slice(0, 10);
+        const awardDate = nightDate(clean(body.night, 60)) || DKP.todayET();
         const guildFirst = all.filter(t => t.night).map(t => nightDate(t.night)).sort()[0];
-        if (firstNight && nightDate(firstNight.night) === awardDate && awardDate !== guildFirst)
-          return json({ error: `This is ${byKey[person]?.name || ch.name}’s first raid night, and new raiders can’t spend DKP until their second raid.` }, 400);
+        const from = firstNight ? DKP.spendFrom(nightDate(firstNight.night), cfg.newWait) : '';
+        if (from && awardDate < from && !(guildFirst && awardDate < DKP.weekAfter(guildFirst)))
+          return json({ error: `${byKey[person]?.name || ch.name} is still new, and new raiders can’t spend DKP until ${from} (change this under Settings).` }, 400);
         if (amt > have) return json({ error: `${byKey[DKP.personOf(ch)]?.name || ch.name} only has ${have} DKP to spend. Points from raids since the last approved sheet don’t count yet.` }, 400);
       }
       // Adjustment types: plain adjustment (either way), decay (for going MIA / leaving early) or a fine. Decay and fines only take away.
@@ -547,14 +549,19 @@ async function officerRoute(s, route, body, reqUrl = '') {
       // Results pasted from the in-game addon (/mdkp export). The page checks the paste; here each row
       // becomes a draft loot line, matched to its raid night by date. Rows already imported are skipped.
       // Either rows the page already checked, or the raw export text (the companion app sends that).
+      // MDKPR1:head#awards#check, or MDKPR2:head#awards#nights#check (nights = attendance the addon took).
       if (typeof body.text === 'string') {
-        const m = body.text.replace(/\s*\n\s*/g, '').trim().match(/^MDKPR1:([^#]*)#(.*)#(\d+)$/);
-        if (!m) return json({ error: 'That isn’t an export from the addon.' }, 400);
-        let sum = 0; for (const b of Buffer.from(m[2], 'utf8')) sum = (sum * 31 + b) % 1000003;
-        if (String(sum) !== m[3]) return json({ error: 'The export got cut off or changed.' }, 400);
-        const head = Object.fromEntries(m[1].split(',').map(x => x.split('=')));
-        body.lm = head.lm;
-        body.rows = m[2] ? m[2].split(';').map(r => { const [seq, at, itemId, item, winner, price, kind] = r.split('='); return { seq, at, itemId, item, winner, price, kind }; }) : [];
+        const t = body.text.replace(/\s*\n\s*/g, '').trim();
+        const m1 = t.match(/^MDKPR1:([^#]*)#(.*)#(\d+)$/), m2 = t.match(/^MDKPR2:([^#]*)#([^#]*)#([^#]*)#(\d+)$/);
+        if (!m1 && !m2) return json({ error: 'That isn’t an export from the addon.' }, 400);
+        const summed = m2 ? `${m2[2]}#${m2[3]}` : m1[2], want = m2 ? m2[4] : m1[3];
+        let sum = 0; for (const b of Buffer.from(summed, 'utf8')) sum = (sum * 31 + b) % 1000003;
+        if (String(sum) !== want) return json({ error: 'The export got cut off or changed.' }, 400);
+        const head = Object.fromEntries((m2 || m1)[1].split(',').map(x => x.split('=')));
+        body.lm = head.lm; body.group = head.g || '';
+        const aw = (m2 || m1)[2];
+        body.rows = aw ? aw.split(';').map(r => { const [seq, at, itemId, item, winner, price, kind, from] = r.split('='); return { seq, at, itemId, item, winner, price, kind, lm: from }; }) : [];
+        body.nights = m2 && m2[3] ? m2[3].split(';').map(r => { const [id, date, startAt, endAt, how, group, start, end] = r.split('='); return { id, date, startAt, endAt, how, group, start: (start || '').split('/').filter(Boolean), end: (end || '').split('/').filter(Boolean) }; }) : [];
       }
       const lm = clean(body.lm, 40) || 'addon';
       const rows = (Array.isArray(body.rows) ? body.rows : []).slice(-1000);
@@ -563,12 +570,53 @@ async function officerRoute(s, route, body, reqUrl = '') {
       const { blobs: nb } = await s.list({ prefix: 'dkp/nights/' });
       const nights = (await Promise.all(nb.map(b => s.get(b.key, { type: 'json' })))).filter(Boolean);
       const byName = Object.fromEntries(chars.map(c => [c.name.toLowerCase(), c]));
-      const out = { added: 0, skipped: 0, problems: [] };
+      const out = { added: 0, skipped: 0, nights: 0, problems: [] };
+      // Attendance first, so tonight's loot lands on tonight's night.
+      for (const n of (Array.isArray(body.nights) ? body.nights : []).slice(-60)) {
+        const startAt = num(n.startAt, 0, 4e9), endAt = num(n.endAt, 0, 4e9) || 0;
+        const date = /^\d{4}-\d{2}-\d{2}$/.test(n.date || '') ? n.date : null;
+        if (!startAt || !date) { out.problems.push('A night from the addon couldn’t be read.'); continue; }
+        const ext = `${lm}|night|${startAt}`;
+        const keys = list => { const ks = [], miss = []; for (const nm of list) { const c = byName[clean(nm, 40).toLowerCase()]; c ? ks.push(c.key) : miss.push(clean(nm, 40)); } return [ks, miss]; };
+        const [start, m1] = keys(n.start), [end, m2] = keys(n.end);
+        const missing = [...new Set([...m1, ...m2])];
+        if (missing.length) out.problems.push(`Not on the site, so left out of ${date}’s attendance: ${missing.join(', ')}.`);
+        const sig = JSON.stringify([start, end, endAt]);
+        const mine = nights.find(x => x.ext === ext);
+        if (mine) {
+          if (mine.sig === sig) continue;
+          // The night was sent before it ended (or more people turned up in a recovery): update it.
+          await DKP.editNight(s, mine.id, { start, end: endAt ? end : [], bench: [], keepBench: true, by: `${who} (from ${lm}'s addon)` }, byKey);
+          await s.setJSON(`dkp/nights/${mine.id}`, { ...(await s.get(`dkp/nights/${mine.id}`, { type: 'json' })), sig, endAt, how: clean(n.how, 12) });
+          out.nights++;
+          continue;
+        }
+        // Night type and points come from that day's event, if there is one.
+        const evs = (await EV.allEvents(s)).filter(e => e.date === date);
+        const ev = evs.find(e => e.type === 'raid') || evs[0];
+        const kind = !ev ? 'raid' : ev.type !== 'raid' ? 'other' : ev.optional ? 'optional' : 'raid';
+        // Two raids the same night (say two 10s): the second loot master's night is labeled with their name.
+        let group = clean(n.group || body.group, 40);
+        if (nights.some(x => x.date === date && (x.group || '') === group)) {
+          const handEntered = nights.find(x => x.date === date && (x.group || '') === group && !x.ext);
+          if (handEntered && !group) { out.problems.push(`${date} was already entered by hand, so the addon’s attendance for it wasn’t added. Check it under Raid nights.`); continue; }
+          group = `${lm}’s group`;
+        }
+        const r = await DKP.recordNight(s, { date, group, kind, pts: ev?.pts || null, start, end: endAt ? end : [], bench: [], by: `${who} (from ${lm}'s addon)`, at: new Date(startAt * 1000).toISOString() }, byKey);
+        if (r.duplicate) { out.problems.push(`${date}${group ? ' (' + group + ')' : ''} is already entered.`); continue; }
+        if (!r.night) continue;
+        const saved = { ...r.night, ext, sig, lm, endAt, how: clean(n.how, 12) };
+        await s.setJSON(`dkp/nights/${r.night.id}`, saved);
+        nights.push(saved);
+        if (!endAt) out.problems.push(`${date}’s night has no end yet, so only start points were given. It updates when the addon sends the end.`);
+        out.nights++;
+      }
       for (const r of rows) {
         const seq = num(r.seq, 0, 1e9), at = num(r.at, 0, 4e9), price = num(r.price, 0, 10000);
         const item = clean(r.item, 80), winner = clean(r.winner, 40);
         if (seq === null || at === null || price === null || !item || !winner) { out.problems.push(`A row couldn't be read: ${JSON.stringify(r).slice(0, 80)}`); continue; }
-        const ext = `${lm}|${seq}|${at}`;
+        const from = clean(r.lm, 40) || lm; // an award another loot master gave, passed along by this addon
+        const ext = `${from}|${seq}|${at}`;
         if (have.has(ext)) { out.skipped++; continue; }
         const ch = byName[winner.toLowerCase()];
         if (!ch) { out.problems.push(`${winner} (won ${item}) isn't a character on the site. Add them, then paste again.`); continue; }
@@ -583,22 +631,41 @@ async function officerRoute(s, route, body, reqUrl = '') {
           night: night?.id, note: kindNote || undefined, by: `${who} (from ${lm}'s addon)`, source: 'addon', ext });
         have.add(ext); out.added++;
       }
-      if (out.added) await DKP.audit(s, 'addon-import', who, `Imported ${out.added} loot award${out.added === 1 ? '' : 's'} from ${lm}'s addon`, { lm, added: out.added, skipped: out.skipped });
+      if (out.added || out.nights) await DKP.audit(s, 'addon-import', who, `Imported ${out.added} loot award${out.added === 1 ? '' : 's'}${out.nights ? ` and ${out.nights} night${out.nights === 1 ? '' : 's'} of attendance` : ''} from ${lm}'s addon`, { lm, added: out.added, skipped: out.skipped, nights: out.nights });
       return json({ ok: true, ...out });
     }
     if (route === 'officer/dkp-addon-sheet') {
       // The approved sheet for the addon: approved balances only (points since the last approval don't count yet).
       const { cfg, st } = await DKP.draftSheet(s);
       const safe = v => String(v || '').replace(/[=;#,/:\n|]/g, ' ').trim();
+      // Each person: name=balance=alts=date they can start spending (blank once they can).
+      // New raiders can't spend during their first week of raids; the guild's own first week is the exception (until=).
+      const allT = await DKP.allTx(s), drafts = allT.filter(t => t.status === 'draft');
+      const nightDate = id => id ? (id.match(/^\d{4}-\d{2}-\d{2}/) || [''])[0] : '';
+      const today = DKP.todayET();
+      const firstOf = {};
+      for (const t of allT) if (t.kind === 'start' && t.night) firstOf[t.person] = nightDate(t.night);
       const people = Object.entries(st.approved || {}).map(([p, bal]) => {
         const main = byKey[p]; if (!main) return null;
         const alts = chars.filter(c => c.alt_of === p).map(c => safe(c.name)).filter(Boolean);
-        return `${safe(main.name)}=${Math.max(0, Math.round(bal))}=${alts.join('/')}`;
+        const from = firstOf[p] ? DKP.spendFrom(firstOf[p], cfg.newWait) : '';
+        return `${safe(main.name)}=${Math.max(0, Math.round(bal))}=${alts.join('/')}=${from > today ? from : ''}`;
       }).filter(Boolean);
       const { blobs: nb } = await s.list({ prefix: 'dkp/nights/' });
+      const guildFirst = nb.map(b => nightDate(b.key.slice('dkp/nights/'.length))).filter(Boolean).sort()[0];
       const body2 = people.join(';');
       let sum = 0; for (const b of Buffer.from(body2, 'utf8')) sum = (sum * 31 + b) % 1000003;
-      const head = `at=${st.approvedAt || new Date(0).toISOString()},by=${safe(st.approvedBy)},start=${cfg.start},first=${nb.length ? 0 : 1}`;
+      // Raid events from yesterday through the next week, as start-end in unix seconds (US Eastern, daylight time included),
+      // so the addon can ask for the end of night when the raid is scheduled to end.
+      const etUnix = (date, hm) => { const g = new Date(`${date}T${hm}:00Z`); const off = new Date(g.toLocaleString('en-US', { timeZone: 'America/New_York' })) - new Date(g.toLocaleString('en-US', { timeZone: 'UTC' })); return Math.round((g.getTime() - off) / 1000); };
+      const soon = new Date(Date.now() + 10 * 864e5).toISOString().slice(0, 10), back = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
+      const raidTimes = (await EV.allEvents(s)).filter(e => e.type === 'raid' && e.date >= back && e.date <= soon)
+        .map(e => `${etUnix(e.date, e.start)}-${etUnix(e.date, e.end)}`).slice(0, 12);
+      // drafts= / since= let the addon warn that there are changes nobody has approved yet.
+      const since = drafts.map(t => (t.entered || t.at || '').slice(0, 10)).filter(Boolean).sort()[0] || '';
+      const head = `at=${st.approvedAt || new Date(0).toISOString()},by=${safe(st.approvedBy)},start=${cfg.start},first=${nb.length ? 0 : 1}`
+        + `,until=${guildFirst ? DKP.weekAfter(guildFirst) : ''},wait=${cfg.newWait},drafts=${drafts.length},since=${since}`
+        + `,raids=${raidTimes.join('/')}`;
       return json({ text: `MDKP1:${head}#${body2}#${sum}`, people: people.length, approvedAt: st.approvedAt || null });
     }
     if (route === 'officer/dkp-tx-delete') {
@@ -649,7 +716,7 @@ async function officerRoute(s, route, body, reqUrl = '') {
       await s.setJSON('dkp/demo-lock', { at: Date.now() });
       let r;
       try { r = await DKP.seedDemo(s, raiders, byKey, who); } finally { await s.delete('dkp/demo-lock'); }
-      await DKP.audit(s, 'demo', who, `Filled with example data (${r.nights} nights)`);
+      await DKP.audit(s, 'demo', who, `Filled with example data (${r.nights} nights; ${r.vanished} stops coming after week 1, ${r.vacation} misses weeks 2–4)`);
       await log(s, 'dkp-demo', `${r.nights} example nights`, 'officer', { by: who });
       return json({ ok: true, ...r });
     }
@@ -674,7 +741,7 @@ async function officerRoute(s, route, body, reqUrl = '') {
     }
     if (route === 'officer/dkp-settings') {
       const cur = await DKP.settings(s), next = { ...cur };
-      for (const [k, lo, hi] of [['cap', 1, 10000], ['start', 0, 1000], ['attendStart', 0, 100], ['attendEnd', 0, 100], ['decay', 0, 100], ['missFree', 0, 52], ['missDecay', 0, 100]]) {
+      for (const [k, lo, hi] of [['cap', 1, 10000], ['start', 0, 1000], ['attendStart', 0, 100], ['attendEnd', 0, 100], ['decay', 0, 100], ['missFree', 0, 52], ['missDecay', 0, 100], ['newWait', 0, 8]]) {
         if (body[k] !== undefined) { const n = num(body[k], lo, hi); if (n === null) return json({ error: `Check the ${k} number.` }, 400); next[k] = n; }
       }
       await s.setJSON('dkp/settings', next);
@@ -738,7 +805,7 @@ async function officerRoute(s, route, body, reqUrl = '') {
     return json({ ok: true, invite: r.invite, board: !!board });
   }
   if (route === 'officer/post-summary') {
-    const r = await postSummary(s, { reason: '' });
+    const r = await postReminder(s, await EV.pickEvent(s, clean(body.event, 80)));
     if (r.ok) await log(s, 'officer-post-summary', 'Discord', 'officer', { by: who });
     return r.ok ? json({ ok: true }) : json({ error: r.error }, 400);
   }

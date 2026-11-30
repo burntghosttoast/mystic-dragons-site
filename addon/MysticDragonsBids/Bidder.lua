@@ -74,6 +74,8 @@ function B.OnMessage(sender, kind, msg)
         local sid, list = msg:match("^O:([^:]+):(.*)$")
         if not sid then return end
         if C.Key(sender) == C.Key(me()) and ns.A.IsMine() then return end -- my own session is already open locally
+        -- Only open bidding from a loot master in my guild.
+        if ns.D.db.opts.guildOnly ~= false and C.Key(sender) ~= C.Key(me()) and C.MyGuildRank() and not C.GuildRankOf(sender) then return end
         local items = {}
         for idx, id in list:gmatch("(%d+)=(%d+)") do items[tonumber(idx)] = { itemId = tonumber(id) } end
         B.Open(sender, sid, items)
