@@ -126,8 +126,7 @@ SlashCmdList.MDBIDS = function(input)
         else ns.Print((ns.N.Status()) .. ". /mdkp night start, /mdkp night end, /mdkp night reopen.") end
     elseif cmd == "group" then
         -- Labels tonight's open night right away; usually the start-of-night box asks instead.
-        local open = ns.N.Open()
-        if open and rest ~= "" then open.group = rest; D.RefreshExport(); ns.Print("Tonight's raid is now labeled " .. rest .. ".") return end
+        if ns.N.Open() and rest ~= "" then ns.N.SetGroup(rest) return end
         D.db.opts.group = rest ~= "" and rest or nil
         ns.Print(D.db.opts.group and ("Your raid nights are labeled \"" .. rest .. "\" on the site (handy when two raids run the same night). /mdkp group with nothing after it clears it.") or "Group label cleared.")
     elseif cmd == "start" then

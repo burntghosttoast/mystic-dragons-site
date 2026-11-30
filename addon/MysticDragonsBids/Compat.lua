@@ -14,7 +14,7 @@ local _, ns = ...
 local C = {}
 ns.C = C
 
-C.VERSION = "0.5.6"
+C.VERSION = "0.5.7"
 C.PREFIX = "MDBids"
 
 local function has(f) return type(f) == "function" end
@@ -240,12 +240,12 @@ end
 function C.IsTradeDone(msgType, msg) return ERR_TRADE_COMPLETE and (msg == ERR_TRADE_COMPLETE or msgType == ERR_TRADE_COMPLETE) end
 
 -- A yes/no box in the middle of the screen. Returns false if the game has no popup to show.
-function C.AskYesNo(text, yes, no, onYes, onNo, which)
+function C.AskYesNo(text, yes, no, onYes, onNo, which, timeout)
     if not (StaticPopupDialogs and has(StaticPopup_Show)) then return false end
     which = which or "MDBIDS_ASK"
     StaticPopupDialogs[which] = { text = text, button1 = yes, button2 = no, OnAccept = function() onYes() end,
         OnCancel = function(_, _, reason) if onNo and reason == "clicked" then onNo() end end,
-        timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3 }
+        timeout = timeout or 0, whileDead = true, hideOnEscape = true, preferredIndex = 3 }
     StaticPopup_Show(which)
     return true
 end

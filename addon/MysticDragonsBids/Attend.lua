@@ -75,10 +75,30 @@ function N.GuessGroup()
 end
 
 -- Start of night, asking which group it is when the guild runs more than one (no typing needed).
+-- Relabel tonight's open night (the guess was wrong, or plans changed).
+function N.SetGroup(g)
+    local n = N.Open()
+    if not n or not g then return end
+    n.group = g; D.RefreshExport()
+    ns.Print("Tonight's raid is now labeled " .. g .. ".")
+    if ns.UI and ns.UI.Refresh then ns.UI.Refresh() end
+end
+
 function N.StartFlow(group)
     local s = D.db.sheet
     local groups = (s and s.groups) or {}
-    group = group or D.db.opts.group or N.GuessGroup()
+    local picked = group or D.db.opts.group
+    group = picked or N.GuessGroup()
+    if group and not picked and #groups >= 2 then
+        -- A guess: start with it, then offer a one-click switch (closes on its own after 20 seconds, keeping the guess).
+        N.Start(group)
+        local other
+        for _, g in ipairs(groups) do if g ~= group then other = other or g end end
+        local shown = C.AskYesNo("Attendance taken for " .. group .. ".", "Keep " .. group, "It's " .. other,
+            function() end, function() N.SetGroup(other) end, "MDBIDS_GROUP", 20)
+        if not shown or #groups > 2 then ns.Print("Started as " .. group .. ". Wrong group? /mdkp group <name>.") end
+        return
+    end
     if group or #groups < 2 then return N.Start(group) end
     local shown = C.AskYesNo("Which group is this raid?", groups[1], groups[2],
         function() N.Start(groups[1]) end, function() N.Start(groups[2]) end, "MDBIDS_GROUP")
@@ -136,7 +156,7 @@ function N.Check(fromLoot)
         local guess = N.GuessGroup()
         local shown = C.AskYesNo((fromLoot and "Loot's up, but tonight's attendance hasn't been taken. " or "Raid night starting? ") ..
             "Take attendance for the start of the night" .. (guess and (" (" .. guess .. ")") or "") .. " now?", "Take attendance", "Later",
-            function() asking = false; N.StartFlow(guess) end,
+            function() asking = false; N.StartFlow() end, -- guesses again, then offers the switch
             function() asking = false; D.db.snoozeStart = C.Now() + START_SNOOZE; ns.Print("OK. I'll ask again in 15 minutes, or use /mdkp night start.") end, "MDBIDS_NIGHT")
         if not shown then asking = false; ns.Print("Tonight's attendance hasn't been taken. Type /mdkp night start.") end
     elseif now >= N.EndsAt(open) and now - open.startAt >= 30 * 60 and (D.db.snoozeEnd or 0) <= now then
