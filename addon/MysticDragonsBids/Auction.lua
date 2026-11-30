@@ -117,6 +117,22 @@ local function inGroup(name)
     return (not ok) or list[C.Key(name)] ~= nil
 end
 
+-- Every bid and pass on an item, kept even when a tie clears the bids, so the site has a record of who bid what.
+local function note(it, person, name, amount)
+    it.trail = it.trail or {}
+    local cur = it.trail[person]
+    if amount == "pass" then if not cur then it.trail[person] = { name = name, pass = true } end return end
+    if not cur or cur.pass or amount > (cur.amount or 0) then it.trail[person] = { name = name, amount = amount } end
+end
+local function trailText(it)
+    local list = {}
+    for _, b in pairs(it.trail or {}) do list[#list + 1] = b end
+    table.sort(list, function(a, b) if a.pass ~= b.pass then return not a.pass end return (a.amount or 0) > (b.amount or 0) end)
+    local out = {}
+    for _, b in ipairs(list) do out[#out + 1] = (C.Norm(b.name) or "?"):gsub("[/:=;#,|]", " ") .. ":" .. (b.pass and "pass" or b.amount) end
+    return table.concat(out, "/")
+end
+
 -- A bid or pass from anyone (addon popup, whisper, or the loot master's own popup).
 -- amount = number, or "pass". via = "addon" | "whisper" | "self". Returns ok, message.
 function A.Bid(sender, sid, idx, amount, via)
@@ -146,6 +162,7 @@ function A.Bid(sender, sid, idx, amount, via)
         if why then return no(why) end
         if amount > can then return no(C.Norm(sender) .. " only has " .. can .. " DKP to spend.") end
         it.high = { person = person, name = C.Norm(sender), amount = amount, voice = via == "manual" }
+        note(it, person, C.Norm(sender), amount)
         table.insert(it.history, 1, it.high)
         it.going = 0
         local msg = "LH:" .. s.sid .. ":" .. idx .. ":" .. amount .. ":" .. it.high.name
@@ -157,6 +174,7 @@ function A.Bid(sender, sid, idx, amount, via)
     end
     if amount == "pass" then
         it.bids[person], it.passes[person] = nil, sender
+        note(it, person, C.Norm(sender), "pass")
         if via == "addon" then M.Send("OK:" .. s.sid .. ":" .. idx .. ":pass", "WHISPER", sender)
         elseif via == "whisper" then reply(sender, "Passed on " .. linkOf(it) .. ".") end
     else
@@ -170,6 +188,7 @@ function A.Bid(sender, sid, idx, amount, via)
         if amount > can then return no("You only have " .. can .. " DKP to spend.") end
         it.passes[person] = nil
         it.bids[person] = { name = C.Norm(sender), amount = amount, at = C.Now(), via = via }
+        note(it, person, C.Norm(sender), amount)
         if via == "addon" then M.Send("OK:" .. s.sid .. ":" .. idx .. ":" .. amount, "WHISPER", sender)
         elseif via == "whisper" then reply(sender, "Got your bid of " .. amount .. " on " .. linkOf(it) .. ". You have " .. can .. " to spend.") end
     end
@@ -278,7 +297,7 @@ local function finish(it, winner, price, kind)
     it.state, it.winner, it.price = "done", winner, price
     if winner ~= "-" then
         give(it, winner)
-        local r = D.AddResult({ itemId = it.itemId, itemName = it.name or linkOf(it), winner = winner, price = price, kind = kind, test = A.session.test })
+        local r = D.AddResult({ itemId = it.itemId, itemName = it.name or linkOf(it), winner = winner, price = price, kind = kind, test = A.session.test, bids = trailText(it) })
         it.result = r
         M.ShareAward(r)
         dropOverBids(winner)

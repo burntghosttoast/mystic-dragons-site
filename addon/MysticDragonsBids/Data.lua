@@ -223,7 +223,7 @@ function D.ExportString()
     local rows, since = {}, C.Now() - 30 * 86400
     for _, r in ipairs(D.db.results) do
         if not r.undone and not r.test and (r.at or 0) > since then
-            rows[#rows + 1] = table.concat({ r.seq, r.at, r.itemId or 0, clean(r.itemName), clean(r.winner), r.price or 0, r.kind or "bid" }, "=")
+            rows[#rows + 1] = table.concat({ r.seq, r.at, r.itemId or 0, clean(r.itemName), clean(r.winner), r.price or 0, r.kind or "bid", "", (tostring(r.bids or ""):gsub("[=;#,\n|]", " ")) }, "=")
         end
     end
     -- Officers also pass along other loot masters' awards they heard, as a backup copy (the site skips duplicates).

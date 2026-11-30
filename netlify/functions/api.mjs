@@ -486,7 +486,7 @@ async function officerRoute(s, route, body, reqUrl = '') {
         approved: st.approved[p] || 0, draft: balances[p] || 0
       })).sort((a, b) => b.draft - a.draft || a.name.localeCompare(b.name));
       // Every change, approved and draft, in order, for the officer views.
-      const tx = (await DKP.allTx(s)).map(t => ({ id: t.id, at: t.at, person: t.person, delta: t.delta, kind: t.kind, status: t.status, night: t.night || '', item: t.item || '', note: t.note || '', undo: t.undo || '', source: t.source || 'manual', entered: t.entered || t.at, by: t.by || '', char: t.char || '', charName: byKey[t.char]?.name || '' }));
+      const tx = (await DKP.allTx(s)).map(t => ({ id: t.id, at: t.at, person: t.person, delta: t.delta, kind: t.kind, bids: t.bids || undefined, status: t.status, night: t.night || '', item: t.item || '', note: t.note || '', undo: t.undo || '', source: t.source || 'manual', entered: t.entered || t.at, by: t.by || '', char: t.char || '', charName: byKey[t.char]?.name || '' }));
       return json({ settings: cfg, approvedAt: st.approvedAt || null, approvedBy: st.approvedBy || '', people, nights, tx,
         drafts: drafts.map(t => ({ ...t, name: pname(t.person), charName: byKey[t.char]?.name || '' })),
         links: chars.filter(x => x.alt_of).map(x => ({ key: x.key, name: x.name, main: x.alt_of, mainName: pname(x.alt_of) })) });
@@ -560,7 +560,7 @@ async function officerRoute(s, route, body, reqUrl = '') {
         const head = Object.fromEntries((m2 || m1)[1].split(',').map(x => x.split('=')));
         body.lm = head.lm; body.group = head.g || '';
         const aw = (m2 || m1)[2];
-        body.rows = aw ? aw.split(';').map(r => { const [seq, at, itemId, item, winner, price, kind, from] = r.split('='); return { seq, at, itemId, item, winner, price, kind, lm: from }; }) : [];
+        body.rows = aw ? aw.split(';').map(r => { const [seq, at, itemId, item, winner, price, kind, from, bids] = r.split('='); return { seq, at, itemId, item, winner, price, kind, lm: from, bids }; }) : [];
         body.nights = m2 && m2[3] ? m2[3].split(';').map(r => { const [id, date, startAt, endAt, how, group, start, end] = r.split('='); return { id, date, startAt, endAt, how, group, start: (start || '').split('/').filter(Boolean), end: (end || '').split('/').filter(Boolean) }; }) : [];
       }
       const lm = clean(body.lm, 40) || 'addon';
@@ -627,7 +627,10 @@ async function officerRoute(s, route, body, reqUrl = '') {
         const night = same.find(n => all.some(t => t.night === n.id && t.person === person)) || same[0];
         const when = new Date(at * 1000).toISOString();
         const kindNote = { live: 'live auction', roll: 'rolled off' }[r.kind] || '';
-        await DKP.addTx(s, { at: when, person, char: ch.key, delta: -price, kind: 'award', item, itemId: num(r.itemId, 0, 1e7) || undefined,
+        // Who bid what on it (from the addon): "Name:30/Name:pass/...", kept as a record.
+        const bids = String(r.bids || '').split('/').map(x => { const [n, a] = x.split(':'); return n ? { name: clean(n, 40), amount: a === 'pass' ? 'pass' : num(a, 0, 10000) } : null; })
+          .filter(b => b && b.name && b.amount !== null).slice(0, 60);
+        await DKP.addTx(s, { at: when, person, char: ch.key, delta: -price, kind: 'award', item, itemId: num(r.itemId, 0, 1e7) || undefined, ...(bids.length ? { bids } : {}),
           night: night?.id, note: kindNote || undefined, by: `${who} (from ${lm}'s addon)`, source: 'addon', ext });
         have.add(ext); out.added++;
       }

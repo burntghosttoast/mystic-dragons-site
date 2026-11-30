@@ -326,7 +326,10 @@ async function seedDemoInner(s, raiders, charsByKey, by, part) {
         const p = personOf(who), max = Math.min(avail[p], 45);
         const bid = 5 + Math.floor(rnd() * (max - 4));
         avail[p] -= bid; spend[p] = (spend[p] || 0) + bid;
-        await addTx(s, { at: `${date}T23:45:00.000Z`, ord: Math.floor(rnd() * 100), person: p, char: who.key, delta: -bid, kind: 'award', item, by });
+        // A few made-up losing bids and passes, so the bid record shows up in the example.
+        const others = pickN(here.filter(c => c !== who), Math.min(3, here.length - 1));
+        const bids = [{ name: who.name, amount: bid }, ...others.map(c => rnd() < 0.3 ? { name: c.name, amount: 'pass' } : { name: c.name, amount: Math.max(1, bid - 1 - Math.floor(rnd() * 8)) })];
+        await addTx(s, { at: `${date}T23:45:00.000Z`, ord: Math.floor(rnd() * 100), person: p, char: who.key, delta: -bid, kind: 'award', item, bids, by });
       }
     }
     if (n === 4) { const c = here[here.length - 1]; if (c) await addTx(s, { at: `${date}T23:50:00.000Z`, person: personOf(c), char: c.key, delta: 3, kind: 'adjust', note: 'Bonus: brought feasts for the raid', by }); }
