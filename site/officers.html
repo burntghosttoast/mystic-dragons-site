@@ -158,7 +158,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 
 <h3 id="sTitle" style="font-size: 22px; margin-top: 10px; border-top: 1px solid #362D2A; padding-top: 18px"></h3>
 <div class="rs-tally" id="tally"></div>
-<div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center"><div style="display: flex; flex-wrap: wrap; gap: 8px" id="sFilter"></div><button type="button" id="botSetup" class="rs-btn" style="margin-left: auto">SET UP DISCORD BOT</button><button type="button" id="postNow" class="rs-btn">POST SUMMARY TO DISCORD NOW</button></div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center"><div style="display: flex; flex-wrap: wrap; gap: 8px" id="sFilter"></div><button type="button" id="botSetup" class="rs-btn" style="margin-left: auto">SET UP DISCORD BOT</button><button type="button" id="postNow" class="rs-btn">POST A REMINDER NOW</button></div>
 <p id="botOut" hidden style="font-size: 15px; color: #CFC7BE"></p>
 
 <div class="rs-wrap"><table class="rs-table"><thead><tr><th>Character</th><th>Discord</th><th>Class</th><th class="n">Lvl</th><th id="ansHead">Answer</th><th>Attunement / later</th><th>Notes</th><th>Saved</th><th></th></tr></thead><tbody id="sRows"></tbody></table></div>
@@ -741,7 +741,7 @@ $('botSetup').addEventListener('click',async()=>{
  try{const d=await oapi('discord-setup');$('botOut').hidden=false;$('botOut').innerHTML=`Bot commands are set up. <a href="${esc(d.invite)}" target="_blank" rel="noopener">Invite the bot to the server</a>, then type <b>/signup-post</b> in the channel where the signup message should live.${d.board?' A signup message is already posted; running /signup-post again moves it.':''}`}
  catch(e){$('msg').textContent=e.message}
 });
-$('postNow').addEventListener('click',()=>confirmBtn($('postNow'),'POST IT?',async()=>{try{await oapi('post-summary');$('msg').textContent='Posted to Discord.'}catch(e){$('msg').textContent=e.message}}));
+$('postNow').addEventListener('click',()=>confirmBtn($('postNow'),'POST IT?',async()=>{try{await oapi('post-summary',{event:evNow()?.id});$('msg').textContent='Posted a signup reminder to Discord.'}catch(e){$('msg').textContent=e.message}}));
 async function load(){
  try{data=await oapi('data',{event:evCur});evCur=data.event?.id||evCur;$('app').hidden=false;$('whoLine').textContent='Logged in as '+(sess.who||'Officer')+'.';drawTabs();drawSignups();drawChars();drawLog();if(tab==='board')loadBoard();if(tab==='dkp')loadDkp()}
  catch(e){if(!$('login').hidden)return;$('msg').textContent=e.message}

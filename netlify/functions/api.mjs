@@ -3,8 +3,8 @@
 // - Characters are claimed per browser (random device id); no logins.
 // - Raid signups and a change log live in Netlify Blobs (store "guild").
 import { getStore } from '@netlify/blobs';
-import { postSummary, DEFAULT_CODES } from '../lib/summary.mjs';
-import { handleDiscord, refreshBoard, registerCommands, voiceChannels, syncDiscordEvent, postBoard, deleteDiscordEvent, textChannels } from '../lib/discordbot.mjs';
+import { DEFAULT_CODES } from '../lib/summary.mjs';
+import { handleDiscord, refreshBoard, postReminder, registerCommands, voiceChannels, syncDiscordEvent, postBoard, deleteDiscordEvent, textChannels } from '../lib/discordbot.mjs';
 import * as EV from '../lib/events.mjs';
 import { backup as dkpBackup } from '../lib/dkpbackup.mjs';
 import * as DKP from '../lib/dkp.mjs';
@@ -805,7 +805,7 @@ async function officerRoute(s, route, body, reqUrl = '') {
     return json({ ok: true, invite: r.invite, board: !!board });
   }
   if (route === 'officer/post-summary') {
-    const r = await postSummary(s, { reason: '' });
+    const r = await postReminder(s, await EV.pickEvent(s, clean(body.event, 80)));
     if (r.ok) await log(s, 'officer-post-summary', 'Discord', 'officer', { by: who });
     return r.ok ? json({ ok: true }) : json({ error: r.error }, 400);
   }

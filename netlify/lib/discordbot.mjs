@@ -70,13 +70,16 @@ export async function postBoard(s, ev, channel) {
   return { ok: true };
 }
 
-// A reminder: a fresh copy of the signup message, posted where the event's signup message lives,
-// so it lands at the bottom of the channel. It has the same signup buttons and keeps itself up to date.
+// A reminder: a fresh copy of the signup message, with the same signup buttons, that keeps itself up to date.
+// It goes where the event's signup message lives; for an event without one, where the most recent signup message went.
 export async function postReminder(s, ev) {
-  if (!process.env.DISCORD_BOT_TOKEN || !ev.board) return { ok: false, error: 'no signup message' };
-  const r = await dapi(`/channels/${ev.board.channel}/messages`, 'POST', { embeds: [await buildSummary(s, ev)], components: boardButtons(ev) });
-  if (!r.ok) return { ok: false, error: `Discord said ${r.status}` };
-  ev.reminder = { channel: ev.board.channel, message: (await r.json()).id, at: new Date().toISOString() };
+  if (!process.env.DISCORD_BOT_TOKEN) return { ok: false, error: 'The Discord bot isn’t set up.' };
+  const latest = (await EV.allEvents(s)).filter(e => e.board).sort((a, b) => (b.board.at || '').localeCompare(a.board.at || ''))[0];
+  const channel = ev.board?.channel || latest?.board.channel || (await s.get('meta/discord-board', { type: 'json' }))?.channel;
+  if (!channel) return { ok: false, error: 'Post a signup message in Discord first (from an event’s Edit window), so the bot knows which channel to use.' };
+  const r = await dapi(`/channels/${channel}/messages`, 'POST', { embeds: [await buildSummary(s, ev)], components: boardButtons(ev) });
+  if (!r.ok) return { ok: false, error: `I couldn’t post (Discord said ${r.status}). Make sure the bot can view and send messages in that channel.` };
+  ev.reminder = { channel, message: (await r.json()).id, at: new Date().toISOString() };
   await EV.saveEvent(s, ev);
   return { ok: true };
 }

@@ -1,4 +1,4 @@
-// Builds and posts the raid signup summary to Discord (DISCORD_WEBHOOK_URL).
+// Builds the signup summary embed the bot posts to Discord.
 import { defaultEvent, answerOf, label, whenLabel } from './events.mjs';
 const ORDER = ['Tank', 'Healer', 'Melee DPS', 'Ranged DPS'];
 // Our server's emoji names. Older saves have only a role: a spec icon where class + role tells us the spec, else the class icon.
@@ -51,16 +51,6 @@ export const DEFAULT_CODES = {
   '454128dps': '<:454128dps:1553158152273399848>'
 };
 const ROLE_EMOJI = { Tank: '628824tank', Healer: '673275healer', 'Melee DPS': '454128dps', 'Ranged DPS': '454128dps' };
-
-export async function postSummary(s, { reason = '', ev = null } = {}) {
-  const hook = process.env.DISCORD_WEBHOOK_URL;
-  if (!hook) return { ok: false, error: 'DISCORD_WEBHOOK_URL isn’t set up yet.' };
-  const embed = await buildSummary(s, ev || await defaultEvent(s));
-  const r = await fetch(hook, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username: 'Mystic Dragons', content: reason, embeds: [embed], allowed_mentions: { parse: [] } }) });
-  if (!r.ok) return { ok: false, error: `Discord said ${r.status}` };
-  return { ok: true };
-}
 
 export function todayET() {
   const p = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric', month: 'numeric', day: 'numeric' }).formatToParts(new Date());
