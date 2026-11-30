@@ -663,7 +663,7 @@ async function officerRoute(s, route, body, reqUrl = '') {
         .map(e => `${etUnix(e.date, e.start)}-${etUnix(e.date, e.end)}`).slice(0, 12);
       // drafts= / since= let the addon warn that there are changes nobody has approved yet.
       const since = drafts.map(t => (t.entered || t.at || '').slice(0, 10)).filter(Boolean).sort()[0] || '';
-      const head = `at=${st.approvedAt || new Date(0).toISOString()},by=${safe(st.approvedBy)},start=${cfg.start},first=${nb.length ? 0 : 1}`
+      const head = `at=${st.approvedAt || st.resetAt || new Date(0).toISOString()},by=${safe(st.approvedBy)},start=${cfg.start},first=${nb.length ? 0 : 1}`
         + `,until=${guildFirst ? DKP.weekAfter(guildFirst) : ''},wait=${cfg.newWait},drafts=${drafts.length},since=${since}`
         + `,raids=${raidTimes.join('/')}`;
       return json({ text: `MDKP1:${head}#${body2}#${sum}`, people: people.length, approvedAt: st.approvedAt || null });
