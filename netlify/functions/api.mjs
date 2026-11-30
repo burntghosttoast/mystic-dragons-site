@@ -628,8 +628,12 @@ async function officerRoute(s, route, body, reqUrl = '') {
         const when = new Date(at * 1000).toISOString();
         const kindNote = { live: 'live auction', roll: 'rolled off' }[r.kind] || '';
         // Who bid what on it (from the addon): "Name:30/Name:pass/...", kept as a record.
-        const bids = String(r.bids || '').split('/').map(x => { const [n, a] = x.split(':'); return n ? { name: clean(n, 40), amount: a === 'pass' ? 'pass' : num(a, 0, 10000) } : null; })
-          .filter(b => b && b.name && b.amount !== null).slice(0, 60);
+        // Each entry: a bid ("30"), "pass", a roll in a roll-off ("r57"), or a bid and a roll ("20r57").
+        const bids = String(r.bids || '').split('/').map(x => {
+          const [n, a = ''] = x.split(':'); if (!n) return null;
+          const m = a.match(/^(pass|\d+)?(?:r(\d+))?$/); if (!m || (!m[1] && !m[2])) return null;
+          return { name: clean(n, 40), amount: m[1] === 'pass' ? 'pass' : m[1] ? num(m[1], 0, 10000) : null, ...(m[2] ? { roll: num(m[2], 1, 100) } : {}) };
+        }).filter(Boolean).slice(0, 60);
         await DKP.addTx(s, { at: when, person, char: ch.key, delta: -price, kind: 'award', item, itemId: num(r.itemId, 0, 1e7) || undefined, ...(bids.length ? { bids } : {}),
           night: night?.id, note: kindNote || undefined, by: `${who} (from ${lm}'s addon)`, source: 'addon', ext });
         have.add(ext); out.added++;

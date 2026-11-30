@@ -140,7 +140,15 @@ local function drawLM()
             local passes = 0; for _ in pairs(it.passes) do passes = passes + 1 end
             local text
             if it.state == "done" then text = GREEN .. (it.winner == "-" and "Nobody" or it.winner) .. " — " .. (it.price or 0) .. " DKP|r"
-            elseif it.state == "roll" then text = GOLD .. "Roll it off, then type the winner and Give.|r"
+            elseif it.state == "roll" then
+                local rolls = A.Rolls(i)
+                if #rolls == 0 then text = GOLD .. "Roll it off: waiting for /roll in chat. Rolls show up here.|r"
+                else
+                    local parts = {}
+                    for n = 1, math.min(5, #rolls) do parts[#parts + 1] = rolls[n].name .. " " .. rolls[n].roll end
+                    text = GOLD .. "Rolls: |r" .. table.concat(parts, ", ") .. GREY .. (#rolls > 1 and rolls[1].roll == rolls[2].roll and " · tie at the top, roll again" or " · check the name, then Give") .. "|r"
+                    if r.who:GetText() == "" and not r.who:HasFocus() and not (#rolls > 1 and rolls[1].roll == rolls[2].roll) then r.who:SetText(rolls[1].name) end
+                end
             elseif it.state == "later" then text = GOLD .. "Saved for a live auction. Press Live auction when the rest is done.|r"
             elseif it.state == "live" then text = GOLD .. "Live auction running: " .. (it.high and (it.high.name .. " " .. it.high.amount) or "no bids yet") .. "|r"
             elseif not it.lmDecided then text = GREY .. #ranked .. " bid" .. (#ranked == 1 and "" or "s") .. ", " .. passes .. " pass" .. (passes == 1 and "" or "es") .. ". Bid or pass in your bid window to see them.|r"
