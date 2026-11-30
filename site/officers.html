@@ -425,7 +425,7 @@ function dkCompute(){
 }
 const nLabel=id=>{const n=S.byNight[id];return n?dayL(n.date)+(n.group?' · '+n.group:''):''};
 const pct=x=>Math.round(x*100)+'%';
-const bars=(rows,unit='')=>{const max=Math.max(1,...rows.map(r=>r[1]));return rows.map(([l,v,sub])=>`<div style="display:grid;grid-template-columns:110px 1fr 54px;gap:10px;align-items:center;font-size:14px;margin:4px 0"><span style="color:#AEA49A;white-space:nowrap">${esc(l)}</span><div style="height:14px;background:#241E1C;border-radius:3px"><div style="height:14px;width:${(v/max*100).toFixed(1)}%;background:${sub||'#A3BC6E'};border-radius:3px"></div></div><span class="n" style="text-align:right;color:#F1ECE6">${v}${unit}</span></div>`).join('')};
+const bars=(rows,unit='')=>{const max=Math.max(1,...rows.map(r=>r[1]));return rows.map(([l,v,sub,tag])=>`<div style="display:grid;grid-template-columns:110px 1fr 54px;gap:10px;align-items:center;font-size:14px;margin:4px 0"><span style="color:#AEA49A;line-height:1.2">${esc(l)}${tag?`<span style="display:block;font-size:12px;color:#8F857C">${esc(tag)}</span>`:''}</span><div style="height:14px;background:#241E1C;border-radius:3px"><div style="height:14px;width:${(v/max*100).toFixed(1)}%;background:${sub||'#A3BC6E'};border-radius:3px"></div></div><span class="n" style="text-align:right;color:#F1ECE6">${v}${unit}</span></div>`).join('')};
 function drawDkViews(){
  $('dkViews').innerHTML=DV.map(([k,l])=>`<button type="button" data-dv-go="${k}" style='${G.chipStyle(dkView===k||(dkView==='person'&&k==='people'))};min-height:38px'>${l.toUpperCase()}</button>`).join('');
  document.querySelectorAll('[data-dv]').forEach(el=>{el.hidden=el.dataset.dv!==dkView});
@@ -439,7 +439,8 @@ function drawOverview(){
  for(let lo=0;lo<cap;lo+=step){const hi=Math.min(cap-1,lo+step-1);buckets.push([`${lo}–${hi}`,ps.filter(p=>p.draft>=lo&&p.draft<=hi).length])}
  buckets.push([`${cap} (cap)`,ps.filter(p=>p.draft>=cap).length,'#CDB07C']);
  $('dkDist').innerHTML=bars(buckets)+'<p style="font-size:13px;color:#8F857C;margin-top:6px">People per balance range, including draft changes.</p>';
- const sp=S.nights.map(n=>[dayL(n.date)+(n.group?' '+n.group:''),-dk.tx.filter(t=>t.kind==='award'&&t.n===n.id).reduce((a,t)=>a+t.delta,0),'#D96A5F']);
+ // Loot nights only (not non-raid events). The group or "optional" goes on a small second line so nothing gets cut off.
+ const sp=S.nights.filter(n=>n.kind!=='other').map(n=>[dayL(n.date),-dk.tx.filter(t=>t.kind==='award'&&t.n===n.id).reduce((a,t)=>a+t.delta,0),'#D96A5F',[n.group,n.kind==='optional'?'optional':''].filter(Boolean).join(' · ')]);
  $('dkSpent').innerHTML=sp.length?bars(sp,''):'<p style="color:#8F857C">No raid nights yet.</p>';
 }
 const PCOLS=[['name','Person'],['cls','Class'],['draft','Balance'],['earned','Earned'],['adj','Adjusted'],['spent','Spent'],['decay','Decay'],['items','Items'],['att','Attendance'],['last','Last raid']];
@@ -629,6 +630,7 @@ $('dkDemo').addEventListener('click',e=>confirmBtn(e.target,'REPLACE ALL DKP WIT
   let tries=0;
   while(!d.done&&part<20){$('msg').textContent=`Building example data… ${d.built||0} of ${d.nights||12} nights`;
    try{d=await oapi('dkp-demo',{part});part++;tries=0}catch(x){if(++tries>2)throw x;await new Promise(r=>setTimeout(r,3000))}}
+  if(!d.done)throw new Error(`Only ${d.built||0} of ${d.nights||12} nights got built. Reload the page and try again.`);
   $('msg').textContent=`Example data added: 5 weeks for ${d.raiders} raiders. ${d.vanished} stops coming after week 1 and ${d.vacation} misses weeks 2–4, so watch for their missed-week decay in the drafts. The last night is still a draft too.`;
  }catch(x){$('msg').textContent=x.message}finally{dkBusy=false}
  await loadDkp()}));
