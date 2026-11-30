@@ -668,11 +668,14 @@ async function officerRoute(s, route, body, reqUrl = '') {
       const soon = new Date(Date.now() + 10 * 864e5).toISOString().slice(0, 10), back = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
       const raidTimes = (await EV.allEvents(s)).filter(e => e.type === 'raid' && e.date >= back && e.date <= soon)
         .map(e => `${etUnix(e.date, e.start)}-${etUnix(e.date, e.end)}`).slice(0, 12);
+      // pend=: loot from the addon that isn't approved yet (loot master~number). The addon keeps taking it off
+      // people's balances even when it happened before this sheet (say, the other group's night isn't approved yet).
+      const pend = drafts.filter(t => t.kind === 'award' && t.ext).map(t => { const [lm, seq] = t.ext.split('|'); return `${safe(lm)}~${seq}`; }).slice(0, 300);
       // drafts= / since= let the addon warn that there are changes nobody has approved yet.
       const since = drafts.map(t => (t.entered || t.at || '').slice(0, 10)).filter(Boolean).sort()[0] || '';
       const head = `at=${st.approvedAt || st.resetAt || new Date(0).toISOString()},by=${safe(st.approvedBy)},start=${cfg.start},first=${nb.length ? 0 : 1}`
         + `,until=${guildFirst ? DKP.weekAfter(guildFirst) : ''},wait=${cfg.newWait},drafts=${drafts.length},since=${since}`
-        + `,raids=${raidTimes.join('/')}`;
+        + `,raids=${raidTimes.join('/')},pend=${pend.join('/')}`;
       return json({ text: `MDKP1:${head}#${body2}#${sum}`, people: people.length, approvedAt: st.approvedAt || null });
     }
     if (route === 'officer/dkp-tx-edit') {
@@ -702,9 +705,14 @@ async function officerRoute(s, route, body, reqUrl = '') {
       return json({ ok: true });
     }
     if (route === 'officer/dkp-approve') {
-      const r = await DKP.approve(s, who);
+      // body.night: approve only that raid night's changes. body.other: only the changes not tied to a night
+      // (decay, bonuses, fines, adjustments). Neither: everything waiting.
+      const nid = clean(body.night, 60);
+      const pick = nid ? (t => t.night === nid) : body.other ? (t => !t.night) : null;
+      const r = await DKP.approve(s, who, undefined, pick);
       if (!r.changes) return json({ error: 'Nothing new to approve.' }, 400);
-      await DKP.audit(s, 'approve', who, `Approved the sheet (${r.changes} changes)`, { changes: r.changes, balances: Object.fromEntries(Object.entries(r.balances || {}).map(([k, v]) => [byKey[k]?.name || k, v])) });
+      const what = nid ? `the night of ${nid.slice(0, 10)}` : body.other ? 'changes not tied to a night' : 'the sheet';
+      await DKP.audit(s, 'approve', who, `Approved ${what} (${r.changes} changes${r.left ? `, ${r.left} still waiting` : ''})`, { changes: r.changes, balances: Object.fromEntries(Object.entries(r.balances || {}).map(([k, v]) => [byKey[k]?.name || k, v])) });
       await log(s, 'dkp-approve', `${r.changes} changes`, 'officer', { by: who });
       let saved = null; try { saved = await dkpBackup(s, `sheet approved by ${who}`); } catch (e) { saved = { error: String(e.message || e) }; }
       return json({ ok: true, ...r, balances: undefined, backup: saved });

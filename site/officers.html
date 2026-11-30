@@ -213,8 +213,9 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 <div id="dkPendNights" style="display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; font-size: 15px; color: #CFC7BE"></div>
 <div class="rs-wrap"><table class="rs-table"><thead><tr><th>Person</th><th class="n">Now</th><th>Attendance</th><th>Loot</th><th>Decay &amp; fines</th><th>Bonuses &amp; other</th><th class="n">After</th></tr></thead><tbody id="dkDrafts"></tbody></table></div>
 <div class="md-card" style="gap: 10px; border-color: #A3BC6E">
-<p style="font-size: 15px; color: #CFC7BE">Looked it all over? Approving makes these changes official: everyone’s balance updates, the addon gets the new sheet, and a backup goes to GitHub. Anything wrong, remove it above first (or fix it under Enter &amp; fix).</p>
-<div><button type="button" id="dkApprove" class="rs-btn rs-btn-p">APPROVE THESE CHANGES</button></div>
+<p style="font-size: 15px; color: #CFC7BE">Looked it all over? Approving makes changes official: balances update, the addon gets the new sheet, and a backup goes to GitHub. Approve one night at a time with the buttons at the top (handy when two groups raided the same night), or everything at once here.</p>
+<p id="dkSplitNote" hidden style="font-size: 15px; color: #CDB07C">Two groups raided the same night, so each loot master approves their own night with its button at the top. Use “Show only this night” to check just your group.</p>
+<div><button type="button" id="dkApprove" class="rs-btn rs-btn-p">APPROVE EVERYTHING</button></div>
 </div>
 </div>
 </div>
@@ -415,14 +416,25 @@ function drawDkp(){
  dkCompute(); // nights and stats first: the table below uses them
  // One row per person. Each change sits in its column; loot, decay, fines and bonuses can be edited or removed right there.
  // Attendance is edited per night (the links above the table), so its points always match who was there.
- {const byP=new Map();dk.drafts.forEach(t=>{if(!byP.has(t.person))byP.set(t.person,[]);byP.get(t.person).push(t)});
+ {const byP=new Map();if(dkPendOnly&&!dk.drafts.some(t=>t.night===dkPendOnly))dkPendOnly='';dk.drafts.filter(t=>!dkPendOnly||t.night===dkPendOnly).forEach(t=>{if(!byP.has(t.person))byP.set(t.person,[]);byP.get(t.person).push(t)});
   const pp=Object.fromEntries(dk.people.map(p=>[p.person,p]));
   const pn=[...new Set(dk.drafts.filter(t=>t.night).map(t=>t.night))].map(id=>S?.byNight?.[id]).filter(Boolean).sort((a,b)=>a.date.localeCompare(b.date));
-  $('dkPendNights').innerHTML=pn.length?'<span class="md-lab" style="margin-right:4px">NIGHTS IN THIS SHEET</span>'+pn.map(n=>`<span>${esc(nLabel(n.id))}${n.kind==='optional'?' (optional)':n.kind==='other'?' (not a raid)':''} · <button type="button" class="link-btn" data-dk-night="${esc(n.id)}">Edit attendance</button></span>`).join(''):'';
+  // Each night can be approved on its own (two groups the same night: each loot master approves theirs),
+  // and so can the changes that aren't tied to a night (decay, bonuses, fines).
+  const cnt=id=>dk.drafts.filter(t=>t.night===id).length, loose=dk.drafts.filter(t=>!t.night).length;
+  // Two groups raided the same night: each loot master approves their own, so there's no Approve everything.
+  const split=pn.some((n,i)=>pn.some((m,j)=>j!==i&&m.date===n.date));
+  $('dkApprove').style.display=split?'none':'';
+  $('dkSplitNote').hidden=!split;
+  $('dkPendNights').innerHTML=(pn.length||loose)?'<span class="md-lab" style="flex-basis:100%">WAITING FOR APPROVAL</span>'+pn.map(n=>`<span style="display:inline-flex;flex-wrap:wrap;gap:4px 10px;align-items:center;border:1px solid ${dkPendOnly===n.id?'#A3BC6E':'#362D2A'};border-radius:6px;padding:6px 10px"><b style="color:#F1ECE6">${esc(nLabel(n.id))}</b>${n.lm?` <span style="color:#AEA49A">loot master ${esc(n.lm)}</span>`:''} <button type="button" class="link-btn" data-pend-only="${esc(n.id)}">${dkPendOnly===n.id?'Show everyone':'Show only this night'}</button>${n.kind==='optional'?' <span style="color:#8F857C">optional</span>':n.kind==='other'?' <span style="color:#8F857C">not a raid</span>':''} <span style="color:#8F857C">${cnt(n.id)} change${cnt(n.id)===1?'':'s'}</span> <button type="button" class="link-btn" data-dk-night="${esc(n.id)}">Edit attendance</button> <button type="button" class="rs-btn rs-btn-p" data-appr-night="${esc(n.id)}" style="min-height:30px;padding:0 10px;font-size:13px">APPROVE THIS NIGHT</button></span>`).join('')
+   +(loose?`<span style="display:inline-flex;flex-wrap:wrap;gap:4px 10px;align-items:center;border:1px solid #362D2A;border-radius:6px;padding:6px 10px"><b style="color:#F1ECE6">Other changes</b> <span style="color:#8F857C">${loose} (decay, bonuses, fines…)</span> <button type="button" class="rs-btn rs-btn-p" data-appr-other style="min-height:30px;padding:0 10px;font-size:13px">APPROVE THESE</button></span>`:''):'';
   const multi=pn.length>1, AT={start:'Starting',['attend-start']:'Start',['attend-end']:'End',bench:'Bench',['attend-fix']:'Fix'};
   const amt=d=>`<b style="color:${d<0?'#D96A5F':'#A3BC6E'}">${d>0?'+':''}${d}</b>`;
   const chip=(t,label)=>`<div style="margin:2px 0">${label} ${amt(t.delta)}${t.kind==='attend-fix'||!['award','adjust','decay','fine'].includes(t.kind)?(t.kind==='attend-fix'||t.kind==='start'||t.kind==='bench'||t.kind==='attend-start'||t.kind==='attend-end'?'':''):` <span style="white-space:nowrap;font-size:13px"><button type="button" class="link-btn" data-dk-ed="${esc(t.id)}">edit</button> · <button type="button" class="link-btn" data-dk-rm="${esc(t.id)}">remove</button></span>`}</div>`;
-  $('dkDrafts').innerHTML=[...byP].sort((a,b)=>(a[1][0].name||'').localeCompare(b[1][0].name||'')).map(([p,list])=>{const P=pp[p]||{approved:0,draft:0},d=P.draft-P.approved;
+  $('dkDrafts').innerHTML=[...byP].sort((a,b)=>(a[1][0].name||'').localeCompare(b[1][0].name||'')).map(([p,list])=>{const P0=pp[p]||{approved:0,draft:0};
+   // "After" counts only the changes shown (when filtered to one night, just that night's), with the cap and the floor of 0.
+   let after=P0.approved;list.slice().sort((a,b)=>a.at.localeCompare(b.at)).forEach(t=>{after=t.delta>=0?Math.min(dk.settings.cap,after+t.delta):Math.max(0,after+t.delta)});
+   const P={...P0,draft:after},d=after-P0.approved;
    const att=list.filter(t=>AT[t.kind]),loot=list.filter(t=>t.kind==='award'),neg=list.filter(t=>t.kind==='decay'||t.kind==='fine'),oth=list.filter(t=>t.kind==='adjust');
    // Attendance reads as one short line: "Start +5, End +5" (with the date when the sheet covers several nights).
    const attTxt=[...new Set(att.map(t=>t.night||''))].map(nid=>{const ls=att.filter(t=>(t.night||'')===nid);return (multi&&nid?`<span style="color:#8F857C">${esc(dayL(S.byNight[nid]?.date||''))}:</span> `:'')+ls.map(t=>`<span style="white-space:nowrap">${AT[t.kind]}${t.kind==='attend-fix'&&t.undo?' ('+esc(AT[t.undo]||t.undo)+')':''} ${amt(t.delta)}</span>`).join(', ')}).map(x=>`<div style="margin:2px 0">${x}</div>`).join('');
@@ -447,7 +459,7 @@ function drawDkRows(){
 }
 
 /* ---------- DKP views ---------- */
-let dkView='overview',dkSel='',dkNightSel='',dkPSort=['draft',-1],dkLSort=['at',-1],dkPClass='';
+let dkPendOnly='',dkView='overview',dkSel='',dkNightSel='',dkPSort=['draft',-1],dkLSort=['at',-1],dkPClass='';
 const DV=[['overview','Overview'],['pending','To approve'],['people','People'],['nights','Raid nights'],['loot','Loot'],['enter','Enter & fix']];
 const ymd=t=>new Date(t).toLocaleDateString('en-CA');
 const dayL=d=>new Date(d+'T12:00:00').toLocaleDateString([], {weekday:'short',month:'short',day:'numeric'});
@@ -683,7 +695,13 @@ $('dkAdj').addEventListener('submit',e=>{e.preventDefault();dkDo('dkp-adjust',{c
 $('dkLink').addEventListener('submit',e=>{e.preventDefault();dkDo('dkp-link',{alt:charKey($('dkLAlt').value),main:charKey($('dkLMain').value)||'x'},'Linked. That alt now shares its main’s DKP.',()=>{$('dkLAlt').value='';$('dkLMain').value=''})});
 $('dkLinks').addEventListener('click',e=>{const b=e.target.closest('[data-dk-unlink]');if(b)dkDo('dkp-link',{alt:b.dataset.dkUnlink},'Unlinked.')});
 $('dkSet').addEventListener('submit',e=>{e.preventDefault();const body={};document.querySelectorAll('[data-set]').forEach(i=>{body[i.dataset.set]=i.value});dkDo('dkp-settings',body,'Settings saved. They apply to changes added from now on.')});
-$('dkPendNights').addEventListener('click',e=>{const n=e.target.closest('[data-dk-night]');if(n){dkNightSel=n.dataset.dkNight;dkNightEdit=n.dataset.dkNight;dkView='nights';drawDkViews()}});
+$('dkPendNights').addEventListener('click',e=>{
+ const po=e.target.closest('[data-pend-only]');if(po){dkPendOnly=dkPendOnly===po.dataset.pendOnly?'':po.dataset.pendOnly;drawDkp();return}
+ const an=e.target.closest('[data-appr-night]'),ao=e.target.closest('[data-appr-other]');
+ const said=d=>`Approved ${d.changes} change${d.changes===1?'':'s'}.`+(d.left?` ${d.left} still waiting.`:' Nothing left waiting.');
+ if(an)return confirmBtn(an,'APPROVE THIS NIGHT?',()=>dkDo('dkp-approve',{night:an.dataset.apprNight},said));
+ if(ao)return confirmBtn(ao,'APPROVE THESE?',()=>dkDo('dkp-approve',{other:true},said));
+ const n=e.target.closest('[data-dk-night]');if(n){dkNightSel=n.dataset.dkNight;dkNightEdit=n.dataset.dkNight;dkView='nights';drawDkViews()}});
 $('dkDrafts').addEventListener('click',e=>{
  const b=e.target.closest('[data-dk-rm]');if(b)return confirmBtn(b,'Sure?',()=>dkDo('dkp-tx-delete',{id:b.dataset.dkRm},'Draft change removed.'));
  const n=e.target.closest('[data-dk-night]');if(n){dkNightSel=n.dataset.dkNight;dkNightEdit=n.dataset.dkNight;dkView='nights';drawDkViews();return}
