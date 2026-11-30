@@ -530,9 +530,9 @@ async function officerRoute(s, route, body, reqUrl = '') {
         const firstNight = all.find(t => t.kind === 'start' && t.person === person);
         const awardDate = nightDate(clean(body.night, 60)) || DKP.todayET();
         const guildFirst = all.filter(t => t.night).map(t => nightDate(t.night)).sort()[0];
-        const from = firstNight ? DKP.weekAfter(nightDate(firstNight.night)) : '';
+        const from = firstNight ? DKP.spendFrom(nightDate(firstNight.night), cfg.newWait) : '';
         if (from && awardDate < from && !(guildFirst && awardDate < DKP.weekAfter(guildFirst)))
-          return json({ error: `${byKey[person]?.name || ch.name} is in their first week of raids, and new raiders can’t spend DKP until their second week (from ${from}).` }, 400);
+          return json({ error: `${byKey[person]?.name || ch.name} is still new, and new raiders can’t spend DKP until ${from} (change this under Settings).` }, 400);
         if (amt > have) return json({ error: `${byKey[DKP.personOf(ch)]?.name || ch.name} only has ${have} DKP to spend. Points from raids since the last approved sheet don’t count yet.` }, 400);
       }
       // Adjustment types: plain adjustment (either way), decay (for going MIA / leaving early) or a fine. Decay and fines only take away.
@@ -648,17 +648,24 @@ async function officerRoute(s, route, body, reqUrl = '') {
       const people = Object.entries(st.approved || {}).map(([p, bal]) => {
         const main = byKey[p]; if (!main) return null;
         const alts = chars.filter(c => c.alt_of === p).map(c => safe(c.name)).filter(Boolean);
-        const from = firstOf[p] ? DKP.weekAfter(firstOf[p]) : '';
+        const from = firstOf[p] ? DKP.spendFrom(firstOf[p], cfg.newWait) : '';
         return `${safe(main.name)}=${Math.max(0, Math.round(bal))}=${alts.join('/')}=${from > today ? from : ''}`;
       }).filter(Boolean);
       const { blobs: nb } = await s.list({ prefix: 'dkp/nights/' });
       const guildFirst = nb.map(b => nightDate(b.key.slice('dkp/nights/'.length))).filter(Boolean).sort()[0];
       const body2 = people.join(';');
       let sum = 0; for (const b of Buffer.from(body2, 'utf8')) sum = (sum * 31 + b) % 1000003;
+      // Raid events from yesterday through the next week, as start-end in unix seconds (US Eastern, daylight time included),
+      // so the addon can ask for the end of night when the raid is scheduled to end.
+      const etUnix = (date, hm) => { const g = new Date(`${date}T${hm}:00Z`); const off = new Date(g.toLocaleString('en-US', { timeZone: 'America/New_York' })) - new Date(g.toLocaleString('en-US', { timeZone: 'UTC' })); return Math.round((g.getTime() - off) / 1000); };
+      const soon = new Date(Date.now() + 10 * 864e5).toISOString().slice(0, 10), back = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
+      const raidTimes = (await EV.allEvents(s)).filter(e => e.type === 'raid' && e.date >= back && e.date <= soon)
+        .map(e => `${etUnix(e.date, e.start)}-${etUnix(e.date, e.end)}`).slice(0, 12);
       // drafts= / since= let the addon warn that there are changes nobody has approved yet.
       const since = drafts.map(t => (t.entered || t.at || '').slice(0, 10)).filter(Boolean).sort()[0] || '';
       const head = `at=${st.approvedAt || new Date(0).toISOString()},by=${safe(st.approvedBy)},start=${cfg.start},first=${nb.length ? 0 : 1}`
-        + `,until=${guildFirst ? DKP.weekAfter(guildFirst) : ''},drafts=${drafts.length},since=${since}`;
+        + `,until=${guildFirst ? DKP.weekAfter(guildFirst) : ''},wait=${cfg.newWait},drafts=${drafts.length},since=${since}`
+        + `,raids=${raidTimes.join('/')}`;
       return json({ text: `MDKP1:${head}#${body2}#${sum}`, people: people.length, approvedAt: st.approvedAt || null });
     }
     if (route === 'officer/dkp-tx-delete') {
@@ -734,7 +741,7 @@ async function officerRoute(s, route, body, reqUrl = '') {
     }
     if (route === 'officer/dkp-settings') {
       const cur = await DKP.settings(s), next = { ...cur };
-      for (const [k, lo, hi] of [['cap', 1, 10000], ['start', 0, 1000], ['attendStart', 0, 100], ['attendEnd', 0, 100], ['decay', 0, 100], ['missFree', 0, 52], ['missDecay', 0, 100]]) {
+      for (const [k, lo, hi] of [['cap', 1, 10000], ['start', 0, 1000], ['attendStart', 0, 100], ['attendEnd', 0, 100], ['decay', 0, 100], ['missFree', 0, 52], ['missDecay', 0, 100], ['newWait', 0, 8]]) {
         if (body[k] !== undefined) { const n = num(body[k], lo, hi); if (n === null) return json({ error: `Check the ${k} number.` }, 400); next[k] = n; }
       }
       await s.setJSON('dkp/settings', next);

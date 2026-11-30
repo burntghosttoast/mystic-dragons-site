@@ -12,7 +12,8 @@
 //   dkparchive/<at>      full copy of all DKP data, saved right before any wipe
 // A character's person is its main: char.alt_of when set, otherwise its own key.
 
-export const DEFAULTS = { cap: 100, start: 20, attendStart: 5, attendEnd: 5, decay: 5, missFree: 2, missDecay: 10 };
+// newWait: weeks a new raider waits before they can spend (0 = right away). Weeks run Tuesday to Monday.
+export const DEFAULTS = { cap: 100, start: 20, attendStart: 5, attendEnd: 5, decay: 5, missFree: 2, missDecay: 10, newWait: 0 };
 const rid = () => Math.random().toString(36).slice(2, 8);
 const stamp = (t = Date.now()) => new Date(t).toISOString();
 
@@ -200,6 +201,7 @@ const isoOf = n => new Date(n * 86400000).toISOString().slice(0, 10);
 const weekOf = d => { const n = dayNum(d); return n - ((new Date(n * 86400000).getUTCDay() - 2 + 7) % 7); }; // that week's Tuesday
 export const weekStart = d => isoOf(weekOf(d));     // the Tuesday that starts the week of date d
 export const weekAfter = d => isoOf(weekOf(d) + 7); // the Tuesday after it
+export const spendFrom = (firstNight, weeks) => weeks > 0 ? isoOf(weekOf(firstNight) + 7 * weeks) : ''; // when a new raider can start spending
 export const todayET = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
 export async function missedWeeks(s, by = 'Site', today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' })) {
   const cfg = await settings(s);

@@ -52,7 +52,10 @@ function D.ParseSheet(text)
     local h = header(head)
     local sheet = { raw = text, at = h.at or "", by = h.by or "", start = tonumber(h.start) or 20, first = h.first == "1", bal = {}, person = {}, display = {}, alts = {},
                     -- until: the guild's first week ends then (everyone can spend until it does). from: a new raider's second week.
-                    ["until"] = h["until"] or "", drafts = tonumber(h.drafts) or 0, since = h.since or "", from = {} }
+                    ["until"] = h["until"] or "", drafts = tonumber(h.drafts) or 0, since = h.since or "", from = {},
+                    wait = tonumber(h.wait), raids = {} }
+    -- raids: scheduled raid times, start-end in unix seconds, so the addon knows when tonight ends.
+    for a, b in (h.raids or ""):gmatch("(%d+)%-(%d+)") do table.insert(sheet.raids, { tonumber(a), tonumber(b) }) end
     for rec in body:gmatch("[^;]+") do
         local name, bal, alts, from = rec:match("^([^=]+)=(%-?%d+)=?([^=]*)=?(.*)$")
         local key = C.Key(name)
@@ -133,7 +136,7 @@ local function after(r, s) return (r.at or 0) > D.IsoToUnix(s and s.at) end
 function D.GuildFirstWeek(s)
     s = s or D.db.sheet
     if not s then return false end
-    if s.first then return true end
+    if s.first or s.wait == 0 then return true end -- wait=0: officers set new raiders to spend right away
     return s["until"] ~= "" and C.DateET() < s["until"]
 end
 function D.Spendable(name)
@@ -144,9 +147,9 @@ function D.Spendable(name)
         if testing then bal = 100                       -- practice: everyone has 100 if they aren't on the sheet
         elseif not s or not person then return 0, "No sheet loaded yet. An officer needs to import it (/mdkp import)."
         elseif D.GuildFirstWeek(s) then bal = s.start
-        else return 0, "New raiders can't spend DKP until their second week of raids." end
+        else return 0, "New raiders can't spend DKP yet. They can once they're on the sheet and their wait is over." end
     elseif not testing and s.from[person] and C.DateET() < s.from[person] and not D.GuildFirstWeek(s) then
-        return 0, "New raiders can't spend DKP until their second week of raids (from " .. s.from[person] .. ")."
+        return 0, "New raiders can't spend DKP until " .. s.from[person] .. "."
     end
     s = s or { at = "" }
     -- Every loot master's awards since the sheet (mine, plus the ones other loot masters' addons shared).

@@ -4,7 +4,8 @@
 -- So it isn't forgotten:
 --   * Start: when you're master looter in a guild raid, a box asks "Take attendance?" (again 15 minutes
 --     after "Later"), and again the first time loot opens if the night hasn't been started.
---   * End: a box asks 3 hours in (again every 30 minutes after "Still going"). If you leave the raid or log out
+--   * End: a box asks at the raid's scheduled end (from the event on the site; 2 hours in if there isn't one),
+--     and again every 15 minutes after "Still going". If you leave the raid or log out
 --     with the night still open, the addon ends it for you with the last raid list it saw, and marks how it ended.
 --     Log back in to the same raid soon after and it offers to pick the night back up.
 --
@@ -16,7 +17,16 @@ local C, D = ns.C, ns.D
 local N = {}
 ns.N = N
 
-local START_SNOOZE, END_AFTER, END_SNOOZE = 15 * 60, 3 * 3600, 30 * 60
+local START_SNOOZE, END_SNOOZE, FALLBACK = 15 * 60, 15 * 60, 2 * 3600
+
+-- When tonight's raid is scheduled to end: the raid event on the site that this night started during
+-- (or up to 3 hours before). Without one, 2 hours after the start.
+function N.EndsAt(n)
+    for _, r in ipairs((D.db.sheet and D.db.sheet.raids) or {}) do
+        if n.startAt >= r[1] - 3 * 3600 and n.startAt < r[2] then return r[2] end
+    end
+    return n.startAt + FALLBACK
+end
 
 local function groupList()
     local out = {}
@@ -101,9 +111,9 @@ function N.Check(fromLoot)
             function() asking = false; N.Start() end,
             function() asking = false; D.db.snoozeStart = C.Now() + START_SNOOZE; ns.Print("OK. I'll ask again in 15 minutes, or use /mdkp night start.") end, "MDBIDS_NIGHT")
         if not shown then asking = false; ns.Print("Tonight's attendance hasn't been taken. Type /mdkp night start.") end
-    elseif now - open.startAt >= END_AFTER and (D.db.snoozeEnd or 0) <= now then
+    elseif now >= N.EndsAt(open) and now - open.startAt >= 30 * 60 and (D.db.snoozeEnd or 0) <= now then
         asking = true
-        local shown = C.AskYesNo("The raid started " .. math.floor((now - open.startAt) / 3600) .. "+ hours ago. All done? End the night and take attendance.",
+        local shown = C.AskYesNo("It's " .. timeText(now) .. ", the raid's scheduled end. All done? End the night and take attendance.",
             "End of night", "Still going",
             function() asking = false; N.End("marked") end,
             function() asking = false; D.db.snoozeEnd = C.Now() + END_SNOOZE end, "MDBIDS_NIGHT")
