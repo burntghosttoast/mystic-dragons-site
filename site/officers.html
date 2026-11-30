@@ -580,8 +580,8 @@ function drawLoot(){
  const rows=dk.tx.filter(t=>t.kind==='award').map(t=>({...t,name:S.P[t.person]?.name||t.person,price:-t.delta}))
   .filter(t=>!q||(t.bids||[]).some(b=>low(b.name).includes(q))||low(t.item).includes(q)||low(t.name).includes(q)||low(t.charName).includes(q))
   .sort((a,b)=>{const k=dkLSort[0],x=a[k],y=b[k];return (typeof x==='number'?x-y:String(x).localeCompare(String(y)))*dkLSort[1]});
- const bidLine=t=>{const B=bidsOf(t);if(!B.bids.length&&!B.passed.length&&!B.rolls.length)return '';
-  return `<span style="display:block;font-size:13px;color:#AEA49A">${B.bids.length?'Bids: '+B.bids.map(b=>esc(b.name)+' '+b.amount+(b.roll?` <span style="color:#CDB07C">(rolled ${b.roll})</span>`:'')).join(', '):'No bids'}${B.rolls.length?` · Rolled: ${B.rolls.map(b=>esc(b.name)+' '+b.roll).join(', ')}`:''}</span>${B.passed.length?`<span style="display:block;font-size:12px;color:#8F857C">Passed: ${B.passed.map(b=>esc(b.name)).join(', ')}</span>`:''}`};
+ const bidLine=t=>{const B=bidsOf(t);if(!B.bids.length&&!B.rolls.length)return '';
+  return `<span style="display:block;font-size:13px;color:#AEA49A">${B.bids.length?'Bids: '+B.bids.map(b=>esc(b.name)+' '+b.amount+(b.roll?` <span style="color:#CDB07C">(rolled ${b.roll})</span>`:'')).join(', '):'No bids'}${B.rolls.length?` · Rolled: ${B.rolls.map(b=>esc(b.name)+' '+b.roll).join(', ')}`:''}</span>`};
  $('dkLRows').innerHTML=rows.map(t=>`<tr><td data-l="Date" style="white-space:nowrap;color:#AEA49A">${esc(t.n?nLabel(t.n):dayL(ymd(t.at)))}</td><td data-l="Item"><span style="color:#B56CF5">${esc(t.item)}</span>${bidLine(t)}</td><td data-l="Winner"><button type="button" class="link-btn" data-person="${esc(t.person)}" style="color:#F1ECE6">${esc(t.name)}</button>${t.charName&&t.charName!==t.name?` <span style="color:#8F857C">(on ${esc(t.charName)})</span>`:''}</td><td data-l="Price" class="n">${t.price}</td><td data-l="Status">${t.status==='draft'?'<span style="color:#CDB07C">Draft</span>':'<span style="color:#8F857C">Approved</span>'}</td></tr>`).join('')||'<tr><td colspan="5" style="color:#8F857C">No loot yet.</td></tr>';
 }
 $('dkLQ').addEventListener('input',drawLoot);
