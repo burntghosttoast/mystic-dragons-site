@@ -434,7 +434,7 @@ function drawDkViews(){
 $('dkViews').addEventListener('click',e=>{const b=e.target.closest('[data-dv-go]');if(!b)return;dkView=b.dataset.dvGo;drawDkViews();if(dkView==='enter')syncNightForm()});
 function drawOverview(){
  const ps=Object.values(S.P),cap=dk.settings.cap,tot=ps.reduce((a,p)=>a+p.draft,0),items=dk.tx.filter(t=>t.kind==='award').length;
- $('dkTally').innerHTML=[['People',ps.length],['DKP in the guild',tot],['Average',ps.length?Math.round(tot/ps.length):0],['At the cap',ps.filter(p=>p.draft>=cap).length],['Raid nights',S.nights.length],['Items awarded',items]].map(([l,n])=>`<div class="md-card"><span class="md-lab">${esc(l.toUpperCase())}</span><strong style="font:700 clamp(26px,3.6vw,36px)/1.05 Cinzel,serif;color:#F7F2EC">${n}</strong></div>`).join('');
+ $('dkTally').innerHTML=[['People',ps.length],['DKP in the guild',tot],['Average',ps.length?Math.round(tot/ps.length):0],['At the cap',ps.filter(p=>p.draft>=cap).length],['Raid nights',S.nights.filter(n=>n.kind!=='other').length],['Items awarded',items]].map(([l,n])=>`<div class="md-card"><span class="md-lab">${esc(l.toUpperCase())}</span><strong style="font:700 clamp(26px,3.6vw,36px)/1.05 Cinzel,serif;color:#F7F2EC">${n}</strong></div>`).join('');
  const step=Math.max(10,Math.ceil(cap/5/10)*10),buckets=[];
  for(let lo=0;lo<cap;lo+=step){const hi=Math.min(cap-1,lo+step-1);buckets.push([`${lo}–${hi}`,ps.filter(p=>p.draft>=lo&&p.draft<=hi).length])}
  buckets.push([`${cap} (cap)`,ps.filter(p=>p.draft>=cap).length,'#CDB07C']);
