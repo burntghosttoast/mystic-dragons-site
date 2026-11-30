@@ -388,9 +388,13 @@ let dk=null;const tick={start:new Set(),end:new Set(),bench:new Set()};
 const KIND={start:'Starting DKP','attend-start':'Raid start','attend-end':'Raid end',bench:'Bench',award:'Loot',adjust:'Adjustment',decay:'Decay',fine:'Fine','attend-fix':'Attendance fix'};
 const SETL=[['cap','DKP cap'],['start','Starting DKP (first raid night)'],['attendStart','Points at raid start'],['attendEnd','Points at raid end'],['missFree','Weeks someone can miss before decay'],['missDecay','Decay per missed week after that'],['newWait','Weeks new raiders wait before spending (0 = right away)']];
 const charKey=v=>{v=String(v||'').trim().toLowerCase();const c=data.characters.find(x=>x.name.toLowerCase()===v);return c?c.key:''};
+// Switching back to the DKP tab shows what's already loaded right away, then refreshes quietly.
+// The paper trail and backups load alongside instead of after.
 async function loadDkp(){
+ if(dk)drawDkp();
+ const side=Promise.all([oapi('dkp-audit'),oapi('dkp-archives')]).then(([a,b])=>{dkAud=a.entries;dkArc=b.archives;drawAudit()}).catch(()=>{});
  try{dk=await oapi('dkp-data');drawDkp()}catch(e){$('msg').textContent=e.message}
- try{const [a,b]=await Promise.all([oapi('dkp-audit'),oapi('dkp-archives')]);dkAud=a.entries;dkArc=b.archives;drawAudit()}catch(e){}
+ await side;
 }
 function drawDkp(){
  if(!dk||!data)return;

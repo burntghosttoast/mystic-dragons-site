@@ -4,7 +4,8 @@
 //
 //   dkp/settings     { cap, start, attendStart, attendEnd, decay }
 //   dkp/state        { approved: {person: balance}, approvedAt, approvedBy, started: {person: true} }
-//   dkp/tx/<id>      { id, at, entered, source, person, delta, kind, status: draft|approved, night?, char?, item?, note?, by }
+//   dkp/tx/<id>      { id, at, entered, source, person, delta, kind, status: draft|approved, night?, char?, item?, note?, by }  (drafts)
+//   dkp/ledger       [ every approved change, same shape ]  (one file, so reading the history is one read, not hundreds)
 //                    source: manual (officer form), edit (changed after the night was entered), example; later addon/bot
 //   dkp/nights/<id>  { id, date, group, by, at }
 //   dkp/sheets/<at>  snapshot of balances at each approval
@@ -29,7 +30,8 @@ export async function auditAll(s) {
 // Everything, in one object: used for backups before a wipe.
 export async function snapshot(s) {
   const out = { settings: await s.get('dkp/settings', { type: 'json' }), state: await s.get('dkp/state', { type: 'json' }) };
-  for (const k of ['tx', 'nights', 'sheets']) {
+  out.tx = await allTx(s); // the ledger plus drafts
+  for (const k of ['nights', 'sheets']) {
     const { blobs } = await s.list({ prefix: `dkp/${k}/` });
     out[k] = (await Promise.all(blobs.map(b => s.get(b.key, { type: 'json' })))).filter(Boolean);
   }
@@ -45,9 +47,15 @@ export async function state(s) {
   return { approved: {}, started: {}, ...((await s.get('dkp/state', { type: 'json' })) || {}) };
 }
 
+// Approved changes live together in dkp/ledger; drafts are one file each (they get edited and removed).
+// Older data may still have approved changes as single files: those are read too, and folded into the ledger
+// at the next approval.
 export async function allTx(s, status) {
+  const ledger = status === 'draft' ? [] : ((await s.get('dkp/ledger', { type: 'json' })) || []);
   const { blobs } = await s.list({ prefix: 'dkp/tx/' });
-  const list = (await Promise.all(blobs.map(b => s.get(b.key, { type: 'json' })))).filter(Boolean);
+  const singles = (await Promise.all(blobs.map(b => s.get(b.key, { type: 'json' })))).filter(Boolean);
+  const seen = new Set(ledger.map(t => t.id));
+  const list = [...ledger, ...singles.filter(t => !seen.has(t.id))];
   return list.filter(t => !status || t.status === status).sort((a, b) => a.at.localeCompare(b.at) || (a.ord || 0) - (b.ord || 0) || a.id.localeCompare(b.id));
 }
 
@@ -172,9 +180,17 @@ export async function approve(s, by, when) {
   const { cfg, st, drafts, balances } = await draftSheet(s);
   const at = when || stamp();
   for (const t of drafts) if (t.kind === 'start') st.started[t.person] = true;
-  // Saved in batches at the same time (one by one was slow enough to run into Netlify's time limit).
-  for (let i = 0; i < drafts.length; i += 25)
-    await Promise.all(drafts.slice(i, i + 25).map(t => s.setJSON(`dkp/tx/${t.id}`, { ...t, status: 'approved', approvedAt: at })));
+  // Approved changes go into the ledger (one file), then their single files are removed.
+  // The ledger is written first, so a cut-off request never loses anything.
+  const ledger = (await s.get('dkp/ledger', { type: 'json' })) || [];
+  const inLedger = new Set(ledger.map(t => t.id));
+  const { blobs } = await s.list({ prefix: 'dkp/tx/' });
+  const singles = (await Promise.all(blobs.map(b => s.get(b.key, { type: 'json' })))).filter(Boolean);
+  const oldApproved = singles.filter(t => t.status === 'approved' && !inLedger.has(t.id));
+  const nowApproved = drafts.map(t => ({ ...t, status: 'approved', approvedAt: at }));
+  await s.setJSON('dkp/ledger', [...ledger, ...oldApproved, ...nowApproved]);
+  const gone = [...oldApproved, ...drafts].map(t => `dkp/tx/${t.id}`);
+  for (let i = 0; i < gone.length; i += 25) await Promise.all(gone.slice(i, i + 25).map(k => s.delete(k)));
   const next = { ...st, approved: balances, approvedAt: at, approvedBy: by };
   await s.setJSON('dkp/state', next);
   await s.setJSON(`dkp/sheets/${at}`, { at, by, balances, changes: drafts.length, cap: cfg.cap });
@@ -265,6 +281,7 @@ export async function resetAll(s, by = '', why = 'Start over') {
     for (const b of blobs) { await s.delete(b.key); n++; }
   }
   // Remember when: the next sheet is dated from the reset, so addons replace any sheet they had from before it.
+  await s.delete('dkp/ledger');
   await s.setJSON('dkp/state', { approved: {}, started: {}, resetAt: at });
   return n;
 }
