@@ -70,6 +70,17 @@ export async function postBoard(s, ev, channel) {
   return { ok: true };
 }
 
+// A reminder: a fresh copy of the signup message, posted where the event's signup message lives,
+// so it lands at the bottom of the channel. It has the same signup buttons and keeps itself up to date.
+export async function postReminder(s, ev) {
+  if (!process.env.DISCORD_BOT_TOKEN || !ev.board) return { ok: false, error: 'no signup message' };
+  const r = await dapi(`/channels/${ev.board.channel}/messages`, 'POST', { embeds: [await buildSummary(s, ev)], components: boardButtons(ev) });
+  if (!r.ok) return { ok: false, error: `Discord said ${r.status}` };
+  ev.reminder = { channel: ev.board.channel, message: (await r.json()).id, at: new Date().toISOString() };
+  await EV.saveEvent(s, ev);
+  return { ok: true };
+}
+
 /* ---------- raid nights as Discord events ---------- */
 // Which server the bot is in: read from the channel the signup board lives in.
 async function guildId(s, channel) {
@@ -151,6 +162,7 @@ export async function refreshBoard(s, evId) {
   const list = evId ? [await EV.getEvent(s, evId)].filter(Boolean) : await EV.upcoming(s);
   for (const ev of list) {
     if (ev.discord?.id) await dapi(`/guilds/${ev.discord.guild}/scheduled-events/${ev.discord.id}`, 'PATCH', { description: eventText(ev, await signupLine(s, ev)) }).catch(() => {});
+    if (ev.reminder) await dapi(`/channels/${ev.reminder.channel}/messages/${ev.reminder.message}`, 'PATCH', { embeds: [await buildSummary(s, ev)], components: boardButtons(ev) }).catch(() => {});
     if (!ev.board) continue;
     const r = await dapi(`/channels/${ev.board.channel}/messages/${ev.board.message}`, 'PATCH', { embeds: [await buildSummary(s, ev)], components: boardButtons(ev) });
     if (r.status === 404) { ev.board = null; await EV.saveEvent(s, ev); if (ev.id === 'dec9') await s.delete('meta/discord-board'); }
