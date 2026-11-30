@@ -194,11 +194,20 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 <!-- DKP: to approve -->
 <div data-dv="pending" hidden style="display: flex; flex-direction: column; gap: 14px">
 <p id="dkPendIntro" style="font-size: 16px; color: #CFC7BE"></p>
+<form id="dkQuick" class="md-card" novalidate style="gap: 8px">
+<span class="md-lab">ADD A CHANGE</span>
+<div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center">
+<select class="md-in" id="dkQType" style="width: auto"><option value="adjust">Bonus or adjustment</option><option value="fine">Fine</option><option value="decay">Decay</option><option value="award">Loot</option></select>
+<input class="md-in" list="dkChars" id="dkQChar" placeholder="Character" style="max-width: 200px">
+<input class="md-in" type="number" id="dkQAmt" placeholder="Amount" style="max-width: 110px">
+<input class="md-in" id="dkQText" maxlength="120" placeholder="Reason" style="flex: 1; min-width: 180px">
+<button type="submit" class="rs-btn rs-btn-p">ADD</button>
+</div>
+<p id="dkQHelp" style="font-size: 13px; color: #8F857C">A bonus is a positive amount, like 5. To take DKP away, use a negative amount, or pick Fine or Decay.</p>
+</form>
 <div id="dkPendBody" style="display: flex; flex-direction: column; gap: 14px">
-<span class="md-lab">CHANGES WAITING FOR APPROVAL</span>
-<div class="rs-wrap"><table class="rs-table"><thead><tr><th>When</th><th>Person</th><th class="n">Change</th><th>What</th><th>By</th><th></th></tr></thead><tbody id="dkDrafts"></tbody></table></div>
-<span class="md-lab">WHAT CHANGES FOR EACH PERSON</span>
-<div class="rs-wrap"><table class="rs-table"><thead><tr><th>Person</th><th>Alts</th><th class="n">Now</th><th class="n">After approving</th></tr></thead><tbody id="dkBal"></tbody></table></div>
+<span class="md-lab">CHANGES WAITING FOR APPROVAL, BY PERSON</span>
+<div class="rs-wrap"><table class="rs-table"><thead><tr><th>Change</th><th class="n">DKP</th><th>When</th><th>By</th><th></th></tr></thead><tbody id="dkDrafts"></tbody></table></div>
 <div class="md-card" style="gap: 10px; border-color: #A3BC6E">
 <p style="font-size: 15px; color: #CFC7BE">Looked it all over? Approving makes these changes official: everyone’s balance updates, the addon gets the new sheet, and a backup goes to GitHub. Anything wrong, remove it above first (or fix it under Enter &amp; fix).</p>
 <div><button type="button" id="dkApprove" class="rs-btn rs-btn-p">APPROVE THESE CHANGES</button></div>
@@ -393,8 +402,12 @@ function drawDkp(){
  $('dkPendIntro').innerHTML=dk.drafts.length?`<b style="color:#F1ECE6">${dk.drafts.length}</b> ${dk.drafts.length===1?'change':'changes'} since the last approved sheet${dk.approvedAt?' ('+esc(when(dk.approvedAt))+')':''}. None of it counts until it’s approved.`:'Nothing waiting for approval. New raid nights, loot, adjustments and missed-week decay show up here as drafts.';
  $('dkPendBody').style.display=dk.drafts.length?'flex':'none';
  drawDkRows();
- $('dkDrafts').innerHTML=dk.drafts.slice().reverse().map(t=>`<tr><td data-l="When" style="white-space:nowrap;color:#8F857C">${esc(when(t.at))}</td><td data-l="Person"><strong>${esc(t.name)}</strong>${t.charName&&t.charName!==t.name?` <span style="color:#8F857C">(${esc(t.charName)})</span>`:''}</td><td data-l="Change" class="n" style="color:${t.delta<0?'#D96A5F':'#A3BC6E'}">${t.delta>0?'+':''}${t.delta}</td><td data-l="What">${esc(KIND[t.kind]||t.kind)}${t.item?': '+esc(t.item):''}${t.note&&t.kind!=='start'&&t.kind!=='decay'&&t.kind!=='bench'?' · '+esc(t.note):''}</td><td data-l="By">${esc(t.by||'')}</td><td><button type="button" class="link-btn" data-dk-rm="${esc(t.id)}">Remove</button></td></tr>`).join('')||'<tr><td colspan="6" style="color:#8F857C">No draft changes.</td></tr>';
- $('dkBal').innerHTML=dk.people.filter(p=>p.draft!==p.approved).map(p=>`<tr><td data-l="Person"><strong>${esc(p.name)}</strong></td><td data-l="Alts" style="color:#AEA49A">${esc(p.alts.join(', ')||'—')}</td><td data-l="Approved" class="n">${p.approved}</td><td data-l="After this sheet" class="n" style="color:${p.draft!==p.approved?'#CDB07C':'inherit'}">${p.draft}</td></tr>`).join('')||'<tr><td colspan="4" style="color:#8F857C">Nobody’s balance changes.</td></tr>';
+ // One table, grouped by person: their balance now and after approving, then each change underneath.
+ {const byP=new Map();dk.drafts.forEach(t=>{if(!byP.has(t.person))byP.set(t.person,[]);byP.get(t.person).push(t)});
+  const pp=Object.fromEntries(dk.people.map(p=>[p.person,p]));
+  const row=t=>`<tr data-row="${esc(t.id)}"><td data-l="Change" style="padding-left:28px">${esc(KIND[t.kind]||t.kind)}${t.item?': '+esc(t.item):''}${t.note&&t.kind!=='start'&&t.kind!=='bench'?' · '+esc(t.note):''}${t.charName&&t.charName!==t.name?` <span style="color:#8F857C">(on ${esc(t.charName)})</span>`:''}</td><td data-l="DKP" class="n" style="color:${t.delta<0?'#D96A5F':'#A3BC6E'}">${t.delta>0?'+':''}${t.delta}</td><td data-l="When" style="white-space:nowrap;color:#8F857C">${esc(when(t.at))}</td><td data-l="By" style="color:#AEA49A">${esc(t.by||'')}</td><td style="white-space:nowrap">${['award','adjust','decay','fine'].includes(t.kind)?`<button type="button" class="link-btn" data-dk-ed="${esc(t.id)}">Edit</button> · `:t.night?`<button type="button" class="link-btn" data-dk-night="${esc(t.night)}">Attendance</button> · `:''}<button type="button" class="link-btn" data-dk-rm="${esc(t.id)}">Remove</button></td></tr>`;
+  $('dkDrafts').innerHTML=[...byP].sort((a,b)=>(a[1][0].name||'').localeCompare(b[1][0].name||'')).map(([p,list])=>{const P=pp[p]||{approved:0,draft:0},d=P.draft-P.approved;
+   return `<tr style="background:#211C17"><td colspan="5"><strong style="color:#F1ECE6">${esc(list[0].name)}</strong>${P.alts&&P.alts.length?` <span style="color:#8F857C;font-size:13px">+ ${esc(P.alts.join(', '))}</span>`:''} <span style="color:#AEA49A;margin-left:8px">${P.approved} → <b style="color:#F1ECE6">${P.draft}</b></span> <span style="color:${d<0?'#D96A5F':d>0?'#A3BC6E':'#8F857C'}">(${d>0?'+':''}${d})</span></td></tr>`+list.slice().sort((a,b)=>a.at.localeCompare(b.at)).map(row).join('')}).join('')||'<tr><td colspan="5" style="color:#8F857C">No draft changes.</td></tr>';}
  $('dkLinks').innerHTML=dk.links.map(l=>`<div>${esc(l.name)} → ${esc(l.mainName)} <button type="button" class="link-btn" data-dk-unlink="${esc(l.key)}">Unlink</button></div>`).join('')||'<span style="color:#8F857C">No alts linked yet.</span>';
  $('dkSetRows').innerHTML=SETL.map(([k,l])=>`<label for="dkS-${k}">${l}</label><input class="md-in" type="number" id="dkS-${k}" data-set="${k}" value="${esc(dk.settings[k])}">`).join('');
  dkCompute();drawDkViews();
@@ -641,7 +654,29 @@ $('dkAdj').addEventListener('submit',e=>{e.preventDefault();dkDo('dkp-adjust',{c
 $('dkLink').addEventListener('submit',e=>{e.preventDefault();dkDo('dkp-link',{alt:charKey($('dkLAlt').value),main:charKey($('dkLMain').value)||'x'},'Linked. That alt now shares its main’s DKP.',()=>{$('dkLAlt').value='';$('dkLMain').value=''})});
 $('dkLinks').addEventListener('click',e=>{const b=e.target.closest('[data-dk-unlink]');if(b)dkDo('dkp-link',{alt:b.dataset.dkUnlink},'Unlinked.')});
 $('dkSet').addEventListener('submit',e=>{e.preventDefault();const body={};document.querySelectorAll('[data-set]').forEach(i=>{body[i.dataset.set]=i.value});dkDo('dkp-settings',body,'Settings saved. They apply to changes added from now on.')});
-$('dkDrafts').addEventListener('click',e=>{const b=e.target.closest('[data-dk-rm]');if(b)confirmBtn(b,'Sure?',()=>dkDo('dkp-tx-delete',{id:b.dataset.dkRm},'Draft change removed.'))});
+$('dkDrafts').addEventListener('click',e=>{
+ const b=e.target.closest('[data-dk-rm]');if(b)return confirmBtn(b,'Sure?',()=>dkDo('dkp-tx-delete',{id:b.dataset.dkRm},'Draft change removed.'));
+ const n=e.target.closest('[data-dk-night]');if(n){dkNightSel=n.dataset.dkNight;dkNightEdit=n.dataset.dkNight;dkView='nights';drawDkViews();return}
+ const ed=e.target.closest('[data-dk-ed]');if(!ed)return;
+ // Edit in place: the row turns into an amount box and a reason (or item) box.
+ const t=dk.drafts.find(x=>x.id===ed.dataset.dkEd);if(!t)return;const tr=ed.closest('tr');
+ const amt=t.kind==='adjust'?t.delta:Math.abs(t.delta),txt=t.kind==='award'?(t.item||''):(t.note||'');
+ tr.innerHTML=`<td colspan="5"><div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><strong>${esc(t.name)}</strong><span style="color:#8F857C">${esc(KIND[t.kind]||t.kind)}</span>
+  <input class="md-in" type="number" data-e="amt" value="${esc(amt)}" style="max-width:100px" aria-label="Amount">
+  <input class="md-in" data-e="txt" value="${esc(txt)}" maxlength="120" style="flex:1;min-width:180px" aria-label="${t.kind==='award'?'Item':'Reason'}">
+  <button type="button" class="rs-btn rs-btn-p" data-e="save">SAVE</button><button type="button" class="rs-btn" data-e="cancel">CANCEL</button></div>
+  <p style="font-size:13px;color:#8F857C;margin-top:4px">${t.kind==='adjust'?'Positive adds DKP, negative takes it away.':t.kind==='award'?'What they paid, and the item.':'Always takes DKP away.'}</p></td>`;
+ tr.querySelector('[data-e="cancel"]').onclick=()=>drawDkp();
+ tr.querySelector('[data-e="save"]').onclick=()=>dkDo('dkp-tx-edit',{id:t.id,amount:tr.querySelector('[data-e="amt"]').value,text:tr.querySelector('[data-e="txt"]').value},'Draft change updated.');
+ tr.querySelector('[data-e="amt"]').focus()});
+$('dkQType').addEventListener('change',()=>{const k=$('dkQType').value;$('dkQText').placeholder=k==='award'?'Item':'Reason';
+ $('dkQHelp').textContent=k==='award'?'Loot won without the addon: what they paid, and the item.':k==='adjust'?'A bonus is a positive amount, like 5. To take DKP away, use a negative amount, or pick Fine or Decay.':'Always takes DKP away, whatever sign you type.'});
+$('dkQuick').addEventListener('submit',e=>{e.preventDefault();const k=$('dkQType').value,ch=charKey($('dkQChar').value);
+ if(!ch){$('msg').textContent='Pick a character from the list.';return}
+ const amt=k==='adjust'?$('dkQAmt').value:String(-Math.abs(parseInt($('dkQAmt').value,10)||0));
+ const done=()=>['dkQChar','dkQAmt','dkQText'].forEach(i=>$(i).value='');
+ if(k==='award')dkDo('dkp-award',{char:ch,item:$('dkQText').value,amount:Math.abs(parseInt($('dkQAmt').value,10)||0)},'Loot added as a draft.',done);
+ else dkDo('dkp-adjust',{char:ch,amount:amt,note:$('dkQText').value,type:k},'Added as a draft.',done)});
 $('dkReset').addEventListener('click',e=>confirmBtn(e.target,'REALLY DELETE EVERYTHING?',()=>dkDo('dkp-reset',{confirm:$('dkResetTxt').value.trim()},d=>`All DKP data deleted (${d.removed} records).`,()=>{$('dkResetTxt').value=''})));
 $('dkDemoRow').style.display=/^dev--|localhost/.test(location.hostname)?'flex':'none';
 $('dkDemo').addEventListener('click',e=>confirmBtn(e.target,'REPLACE ALL DKP WITH EXAMPLES?',async()=>{

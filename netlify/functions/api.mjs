@@ -668,6 +668,24 @@ async function officerRoute(s, route, body, reqUrl = '') {
         + `,raids=${raidTimes.join('/')}`;
       return json({ text: `MDKP1:${head}#${body2}#${sum}`, people: people.length, approvedAt: st.approvedAt || null });
     }
+    if (route === 'officer/dkp-tx-edit') {
+      // Change a draft's amount and its note (or item, for loot) before it's approved. Attendance lines are fixed
+      // through the night's attendance instead, so their points always match who was there.
+      const t = await s.get(`dkp/tx/${clean(body.id, 80)}`, { type: 'json' });
+      if (!t) return json({ error: 'That change isn’t there anymore.' }, 404);
+      if (t.status !== 'draft') return json({ error: 'Approved changes can’t be edited. Add an adjustment instead.' }, 400);
+      if (!['award', 'adjust', 'decay', 'fine'].includes(t.kind)) return json({ error: 'Change attendance under Raid nights → Edit attendance.' }, 400);
+      const amt = num(body.amount, t.kind === 'adjust' ? -1000 : 0, 1000);
+      if (amt === null) return json({ error: 'Enter a whole number.' }, 400);
+      const text = clean(body.text, 120);
+      if (!text) return json({ error: t.kind === 'award' ? 'Enter the item name.' : 'Add a short reason.' }, 400);
+      // Loot, decay and fines always take away; an adjustment keeps the sign you typed.
+      const delta = t.kind === 'adjust' ? amt : -Math.abs(amt);
+      const next = { ...t, delta, ...(t.kind === 'award' ? { item: text } : { note: text }), source: t.source === 'manual' ? 'manual' : 'edit', editedBy: who, edited: new Date().toISOString() };
+      await s.setJSON(`dkp/tx/${t.id}`, next);
+      await DKP.audit(s, 'edit', who, `Edited draft: ${byKey[t.person]?.name || t.person} ${t.delta > 0 ? '+' : ''}${t.delta} → ${delta > 0 ? '+' : ''}${delta} (${text})`, { before: t, after: next });
+      return json({ ok: true });
+    }
     if (route === 'officer/dkp-tx-delete') {
       const t = await s.get(`dkp/tx/${clean(body.id, 80)}`, { type: 'json' });
       if (!t) return json({ error: 'Already gone.' }, 404);
