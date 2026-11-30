@@ -649,7 +649,7 @@ async function officerRoute(s, route, body, reqUrl = '') {
       await s.setJSON('dkp/demo-lock', { at: Date.now() });
       let r;
       try { r = await DKP.seedDemo(s, raiders, byKey, who); } finally { await s.delete('dkp/demo-lock'); }
-      await DKP.audit(s, 'demo', who, `Filled with example data (${r.nights} nights)`);
+      await DKP.audit(s, 'demo', who, `Filled with example data (${r.nights} nights; ${r.vanished} stops coming after week 1, ${r.vacation} misses weeks 2–4)`);
       await log(s, 'dkp-demo', `${r.nights} example nights`, 'officer', { by: who });
       return json({ ok: true, ...r });
     }

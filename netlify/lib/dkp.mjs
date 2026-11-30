@@ -268,36 +268,50 @@ async function seedDemoInner(s, raiders, charsByKey, by) {
     'Nightslayer Shoulder Pads', 'Earthshaker', 'Choker of Enlightenment', 'Helm of Wrath', 'Robe of Volatile Power', 'Ring of Spell Power',
     'Medallion of Steadfast Might', 'Sorcerous Dagger', 'Fireproof Cloak', 'Gutgore Ripper', 'Arcanist Crown', 'Vis’kag the Bloodletter',
     'Head of Onyxia', 'Eskhandar’s Right Claw', 'Mana Igniting Cord', 'Aged Core Leather Gloves', 'Wristguards of Stability', 'Heavy Dark Iron Ring'];
-  const nights = ['2026-11-02', '2026-11-04', '2026-11-09', '2026-11-11', '2026-11-16', '2026-11-18'];
-  const profile = new Map(raiders.map(c => { const r = rnd(); return [c.key, r < 0.5 ? 'regular' : r < 0.8 ? 'some' : 'two']; }));
-  const twoNights = new Map(raiders.map(c => [c.key, pickN([0, 1, 2, 3, 4, 5], 2)]));
+  // Five weeks of raids (Wed + Fri, weeks run Tue to Mon), plus one optional night and one non-raid event.
+  // Built to show every rule: two people with set stories, everyone else random.
+  //   "Vanished": at week 1, then gone for 4 weeks -> -10 for week 4 and week 5 (first 2 missed weeks are free).
+  //   "Vacation": misses weeks 2-4, back in week 5 -> -10 for week 4 only.
+  const nights = [
+    ['2026-10-21', 'raid', 1], ['2026-10-23', 'raid', 1],
+    ['2026-10-28', 'raid', 2], ['2026-10-30', 'raid', 2],
+    ['2026-11-04', 'raid', 3], ['2026-11-06', 'raid', 3], ['2026-11-07', 'optional', 3],
+    ['2026-11-11', 'raid', 4], ['2026-11-13', 'raid', 4], ['2026-11-15', 'other', 4],
+    ['2026-11-18', 'raid', 5], ['2026-11-20', 'raid', 5],
+  ];
+  const vanished = raiders[0]?.key, vacation = raiders[1]?.key;
+  const profile = new Map(raiders.map(c => { const r = rnd(); return [c.key, r < 0.55 ? 'regular' : 'some']; }));
   const cfg = await settings(s);
   const spend = {};
   for (let n = 0; n < nights.length; n++) {
-    const date = nights[n], at = `${date}T23:30:00.000Z`;
-    const here = raiders.filter(c => { const p = profile.get(c.key); return p === 'regular' ? rnd() > 0.05 : p === 'some' ? rnd() < 0.65 : twoNights.get(c.key).includes(n); });
-    const missing = raiders.filter(c => !here.includes(c) && profile.get(c.key) === 'regular');
-    const bench = missing.length && rnd() < 0.5 ? [missing[0].key] : [];
+    const [date, kind, week] = nights[n], at = `${date}T23:30:00.000Z`;
+    const shows = c => c.key === vanished ? week === 1 : c.key === vacation ? (week === 1 || week === 5) && kind === 'raid'
+      : kind === 'optional' ? rnd() < 0.4 : kind === 'other' ? rnd() < 0.5 : profile.get(c.key) === 'regular' ? rnd() > 0.05 : rnd() < 0.65;
+    const here = raiders.filter(shows);
+    const missing = raiders.filter(c => !here.includes(c) && profile.get(c.key) === 'regular' && c.key !== vanished && c.key !== vacation);
+    const bench = kind === 'raid' && missing.length && rnd() < 0.4 ? [missing[0].key] : [];
     const start = here.map(c => c.key), end = here.filter(() => rnd() > 0.15).map(c => c.key);
-    await recordNight(s, { date, start, end, bench, by, at }, charsByKey);
-    // Loot: 2–4 items to people who were there at the start, within what they can spend.
-    const { st } = await draftSheet(s);
-    const drafts = await allTx(s, 'draft');
-    const avail = apply(st.approved, drafts.filter(t => t.delta < 0 || t.kind === 'start'), cfg.cap);
-    const nItems = 2 + Math.floor(rnd() * 3);
-    for (const item of pickN(ITEMS, nItems)) {
-      const who = pickN(here, here.length).find(c => (avail[personOf(c)] || 0) >= 5);
-      if (!who) continue;
-      const p = personOf(who), max = Math.min(avail[p], 45);
-      const bid = 5 + Math.floor(rnd() * (max - 4));
-      avail[p] -= bid; spend[p] = (spend[p] || 0) + bid;
-      await addTx(s, { at: `${date}T23:45:00.000Z`, ord: Math.floor(rnd() * 100), person: p, char: who.key, delta: -bid, kind: 'award', item, by });
+    const group = kind === 'optional' ? 'Bonus night' : kind === 'other' ? 'Guild meeting' : '';
+    await recordNight(s, { date, group, kind, pts: kind === 'optional' ? { start: 3, end: 0 } : null, start, end, bench, by, at }, charsByKey);
+    // Loot on raid nights: 2–4 items to people who were there at the start, within what they can spend.
+    if (kind === 'raid') {
+      const { st } = await draftSheet(s);
+      const drafts = await allTx(s, 'draft');
+      const avail = apply(st.approved, drafts.filter(t => t.delta < 0 || t.kind === 'start'), cfg.cap);
+      const nItems = 2 + Math.floor(rnd() * 3);
+      for (const item of pickN(ITEMS, nItems)) {
+        const who = pickN(here, here.length).find(c => c.key !== vanished && (avail[personOf(c)] || 0) >= 5 && n > 0); // Vanished keeps their DKP, so both decays show
+        if (!who) continue;
+        const p = personOf(who), max = Math.min(avail[p], 45);
+        const bid = 5 + Math.floor(rnd() * (max - 4));
+        avail[p] -= bid; spend[p] = (spend[p] || 0) + bid;
+        await addTx(s, { at: `${date}T23:45:00.000Z`, ord: Math.floor(rnd() * 100), person: p, char: who.key, delta: -bid, kind: 'award', item, by });
+      }
     }
-    if (n === 2) { const c = here[0]; if (c) await addTx(s, { at: `${date}T23:50:00.000Z`, person: personOf(c), char: c.key, delta: 3, kind: 'adjust', note: 'Brought feasts for the raid', by }); }
-    if (n === 4) { const c = here[here.length - 1]; if (c) await addTx(s, { at: `${date}T23:50:00.000Z`, person: personOf(c), char: c.key, delta: -5, kind: 'adjust', note: 'Showed up after the first pull', by }); }
-    if (n === nights.length - 1) break; // last night stays as drafts to review
-    const d = new Date(date + 'T12:00:00Z'), mon = d.getUTCDay() === 1;
-    await approve(s, by, new Date(d.getTime() + (mon ? 29 : 29) * 3600e3).toISOString());
+    if (n === 4) { const c = here[here.length - 1]; if (c) await addTx(s, { at: `${date}T23:50:00.000Z`, person: personOf(c), char: c.key, delta: 3, kind: 'adjust', note: 'Bonus: brought feasts for the raid', by }); }
+    if (n === 8) { const c = here.find(x => x.key !== vacation); if (c) await addTx(s, { at: `${date}T23:50:00.000Z`, person: personOf(c), char: c.key, delta: -5, kind: 'fine', note: 'Fine: example', by }); }
+    if (n === nights.length - 1) break; // the last night stays as drafts to review
+    await approve(s, by, new Date(new Date(date + 'T12:00:00Z').getTime() + 29 * 3600e3).toISOString());
   }
-  return { nights: nights.length, raiders: raiders.length };
+  return { nights: nights.length, raiders: raiders.length, vanished: charsByKey[vanished]?.name || '', vacation: charsByKey[vacation]?.name || '' };
 }
