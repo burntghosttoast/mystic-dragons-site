@@ -56,6 +56,10 @@ function D.ParseSheet(text)
                     wait = tonumber(h.wait), raids = {} }
     -- raids: scheduled raid times, start-end in unix seconds, so the addon knows when tonight ends.
     for a, b in (h.raids or ""):gmatch("(%d+)%-(%d+)") do table.insert(sheet.raids, { tonumber(a), tonumber(b) }) end
+    -- groups: raid group names. ga: who officers planned for which group for the next raid ("name~group").
+    sheet.groups, sheet.ga = {}, {}
+    for raw in (h.groups or ""):gmatch("[^/]+") do local g = raw:gsub("^%s+", ""):gsub("%s+$", ""); if g ~= "" then table.insert(sheet.groups, g) end end
+    for n, g in (h.ga or ""):gmatch("([^/~]+)~([^/]+)") do sheet.ga[C.Key(n) or ""] = g end
     -- pend: loot the site hasn't approved yet, "loot master~number" separated by /.
     sheet.pend = {}
     for lm, seq in (h.pend or ""):gmatch("([^/~]+)~(%d+)") do sheet.pend[(C.Key(lm) or "") .. "~" .. seq] = true end

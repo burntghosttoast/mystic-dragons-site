@@ -404,10 +404,21 @@ async function officerRoute(s, route, body, reqUrl = '') {
         const ans = (await Promise.all(blobs.map(b => s.get(b.key, { type: 'json' })))).map(EV.answerOf);
         return { ...evPublic(e), counts: { yes: ans.filter(a => a === 'Yes').length, maybe: ans.filter(a => a === 'Probably').length, total: ans.length } };
       })),
-      log: logs
+      log: logs,
+      groups: (await DKP.settings(s)).groups
     });
   }
   const c = body.key ? await s.get(`char/${clean(body.key, 40)}`, { type: 'json' }) : null;
+  if (route === 'officer/signup-group') {
+    // Optional: which group someone's planned for. A planning aid only; attendance comes from who was really in the raid.
+    if (!c) return json({ error: 'Character not found' }, 404);
+    const ev = await EV.pickEvent(s, clean(body.event, 80));
+    const sg = await s.get(`signup/${ev.id}/${c.key}`, { type: 'json' });
+    if (!sg) return json({ error: `${c.name} isn’t signed up for that event.` }, 404);
+    const group = clean(body.group, 30);
+    await s.setJSON(`signup/${ev.id}/${c.key}`, { ...sg, group: group || undefined });
+    return json({ ok: true });
+  }
   if (route === 'officer/remove-signup') {
     if (!c) return json({ error: 'Character not found' }, 404);
     const ev = await EV.pickEvent(s, clean(body.event, 80));
@@ -595,12 +606,14 @@ async function officerRoute(s, route, body, reqUrl = '') {
         const evs = (await EV.allEvents(s)).filter(e => e.date === date);
         const ev = evs.find(e => e.type === 'raid') || evs[0];
         const kind = !ev ? 'raid' : ev.type !== 'raid' ? 'other' : ev.optional ? 'optional' : 'raid';
-        // Two raids the same night (say two 10s): the second loot master's night is labeled with their name.
+        // Two raids the same night (say two 10s): each is labeled with its group (the addon asks which one at the start).
+        // If the label is missing or already used that night, it becomes "Group 2", "Group 3"...
         let group = clean(n.group || body.group, 40);
         if (nights.some(x => x.date === date && (x.group || '') === group)) {
           const handEntered = nights.find(x => x.date === date && (x.group || '') === group && !x.ext);
           if (handEntered && !group) { out.problems.push(`${date} was already entered by hand, so the addon’s attendance for it wasn’t added. Check it under Raid nights.`); continue; }
-          group = `${lm}’s group`;
+          let k = 2; while (nights.some(x => x.date === date && (x.group || '') === `${group ? group + ' ' : 'Group '}${k}`)) k++;
+          group = `${group ? group + ' ' : 'Group '}${k}`;
         }
         const r = await DKP.recordNight(s, { date, group, kind, pts: ev?.pts || null, start, end: endAt ? end : [], bench: [], by: `${who} (from ${lm}'s addon)`, at: new Date(startAt * 1000).toISOString() }, byKey);
         if (r.duplicate) { out.problems.push(`${date}${group ? ' (' + group + ')' : ''} is already entered.`); continue; }
@@ -671,11 +684,20 @@ async function officerRoute(s, route, body, reqUrl = '') {
       // pend=: loot from the addon that isn't approved yet (loot master~number). The addon keeps taking it off
       // people's balances even when it happened before this sheet (say, the other group's night isn't approved yet).
       const pend = drafts.filter(t => t.kind === 'award' && t.ext).map(t => { const [lm, seq] = t.ext.split('|'); return `${safe(lm)}~${seq}`; }).slice(0, 300);
+      // ga=: who's planned for which group for the next raid (name~group), from the officer signups list.
+      // The addon uses it only to guess which group a raid is; who's really there is what counts.
+      const nextRaid = (await EV.allEvents(s)).filter(e => e.type === 'raid' && e.date >= back).sort((a, b) => a.date.localeCompare(b.date))[0];
+      const planned = [];
+      if (nextRaid) {
+        const { blobs: sb } = await s.list({ prefix: `signup/${nextRaid.id}/` });
+        for (const b of sb.slice(0, 80)) { const sg = await s.get(b.key, { type: 'json' }); const ch = byKey[b.key.split('/').pop()];
+          if (sg?.group && ch) planned.push(`${safe(ch.name)}~${safe(sg.group)}`); }
+      }
       // drafts= / since= let the addon warn that there are changes nobody has approved yet.
       const since = drafts.map(t => (t.entered || t.at || '').slice(0, 10)).filter(Boolean).sort()[0] || '';
       const head = `at=${st.approvedAt || st.resetAt || new Date(0).toISOString()},by=${safe(st.approvedBy)},start=${cfg.start},first=${nb.length ? 0 : 1}`
         + `,until=${guildFirst ? DKP.weekAfter(guildFirst) : ''},wait=${cfg.newWait},drafts=${drafts.length},since=${since}`
-        + `,raids=${raidTimes.join('/')},pend=${pend.join('/')}`;
+        + `,raids=${raidTimes.join('/')},pend=${pend.join('/')},groups=${String(cfg.groups || '').split(',').map(x => safe(x)).filter(Boolean).join('/')},ga=${planned.join('/')}`;
       return json({ text: `MDKP1:${head}#${body2}#${sum}`, people: people.length, approvedAt: st.approvedAt || null });
     }
     if (route === 'officer/dkp-tx-edit') {
@@ -791,6 +813,7 @@ async function officerRoute(s, route, body, reqUrl = '') {
       for (const [k, lo, hi] of [['cap', 1, 10000], ['start', 0, 1000], ['attendStart', 0, 100], ['attendEnd', 0, 100], ['decay', 0, 100], ['missFree', 0, 52], ['missDecay', 0, 100], ['newWait', 0, 8]]) {
         if (body[k] !== undefined) { const n = num(body[k], lo, hi); if (n === null) return json({ error: `Check the ${k} number.` }, 400); next[k] = n; }
       }
+      if (body.groups !== undefined) next.groups = String(body.groups).split(/[,/]/).map(x => clean(x, 20)).filter(Boolean).slice(0, 4).join(', ') || DKP.DEFAULTS.groups;
       await s.setJSON('dkp/settings', next);
       const diff = Object.keys(next).filter(k => next[k] !== cur[k]).map(k => `${k} ${cur[k]} → ${next[k]}`);
       if (diff.length) await DKP.audit(s, 'settings', who, `Settings changed: ${diff.join(', ')}`, { before: cur, after: next });

@@ -165,7 +165,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center"><div style="display: flex; flex-wrap: wrap; gap: 8px" id="sFilter"></div><button type="button" id="botSetup" class="rs-btn" style="margin-left: auto">SET UP DISCORD BOT</button><button type="button" id="postNow" class="rs-btn">POST A REMINDER NOW</button></div>
 <p id="botOut" hidden style="font-size: 15px; color: #CFC7BE"></p>
 
-<div class="rs-wrap"><table class="rs-table"><thead><tr><th>Character</th><th>Discord</th><th>Class</th><th class="n">Lvl</th><th id="ansHead">Answer</th><th>Attunement / later</th><th>Notes</th><th>Saved</th><th></th></tr></thead><tbody id="sRows"></tbody></table></div>
+<div class="rs-wrap"><table class="rs-table"><thead><tr><th>Character</th><th>Discord</th><th>Class</th><th class="n">Lvl</th><th id="ansHead">Answer</th><th id="grpHead">Group</th><th>Attunement / later</th><th>Notes</th><th>Saved</th><th></th></tr></thead><tbody id="sRows"></tbody></table></div>
 </div>
 
 <!-- CHARACTERS -->
@@ -393,7 +393,7 @@ let dk=null;const tick={start:new Set(),end:new Set(),bench:new Set()};
 // A loot award's bid record, split up: bids highest first, people who only rolled, and people who clicked Pass.
 const bidsOf=t=>{const L=t.bids||[];return{bids:L.filter(b=>typeof b.amount==='number').sort((a,b)=>b.amount-a.amount),rolls:L.filter(b=>b.amount==null&&b.roll).sort((a,b)=>b.roll-a.roll),passed:L.filter(b=>b.amount==='pass'&&!b.roll)}};
 const KIND={start:'Starting DKP','attend-start':'Raid start','attend-end':'Raid end',bench:'Bench',award:'Loot',adjust:'Adjustment',decay:'Decay',fine:'Fine','attend-fix':'Attendance fix'};
-const SETL=[['cap','DKP cap'],['start','Starting DKP (first raid night)'],['attendStart','Points at raid start'],['attendEnd','Points at raid end'],['missFree','Weeks someone can miss before decay'],['missDecay','Decay per missed week after that'],['newWait','Weeks new raiders wait before spending (0 = right away)']];
+const SETL=[['cap','DKP cap'],['start','Starting DKP (first raid night)'],['attendStart','Points at raid start'],['attendEnd','Points at raid end'],['missFree','Weeks someone can miss before decay'],['missDecay','Decay per missed week after that'],['newWait','Weeks new raiders wait before spending (0 = right away)'],['groups','Raid group names, comma between (when two groups raid the same night)']];
 const charKey=v=>{v=String(v||'').trim().toLowerCase();const c=data.characters.find(x=>x.name.toLowerCase()===v);return c?c.key:''};
 // Switching back to the DKP tab shows what's already loaded right away, then refreshes quietly.
 // The paper trail and backups load alongside instead of after.
@@ -447,7 +447,7 @@ function drawDkp(){
     <td data-l="Bonuses & other">${oth.map(t=>chip(t,esc(t.note||'Adjustment'))).join('')||'<span style="color:#8F857C">—</span>'}</td>
     <td data-l="After" class="n"><b style="color:#F1ECE6">${P.draft}</b> <span style="font-size:13px;color:${d<0?'#D96A5F':d>0?'#A3BC6E':'#8F857C'}">(${d>0?'+':''}${d})</span></td></tr>`}).join('')||'<tr><td colspan="7" style="color:#8F857C">No draft changes.</td></tr>';}
  $('dkLinks').innerHTML=dk.links.map(l=>`<div>${esc(l.name)} → ${esc(l.mainName)} <button type="button" class="link-btn" data-dk-unlink="${esc(l.key)}">Unlink</button></div>`).join('')||'<span style="color:#8F857C">No alts linked yet.</span>';
- $('dkSetRows').innerHTML=SETL.map(([k,l])=>`<label for="dkS-${k}">${l}</label><input class="md-in" type="number" id="dkS-${k}" data-set="${k}" value="${esc(dk.settings[k])}">`).join('');
+ $('dkSetRows').innerHTML=SETL.map(([k,l])=>k==='groups'?`<label for="dkS-${k}" style="grid-column:1/-1">${l}</label><input class="md-in" type="text" id="dkS-${k}" data-set="${k}" value="${esc(dk.settings[k]||'')}" style="grid-column:1/-1" placeholder="Fang, Claw">`:`<label for="dkS-${k}">${l}</label><input class="md-in" type="number" id="dkS-${k}" data-set="${k}" value="${esc(dk.settings[k])}">`).join('');
  drawDkViews();
 }
 function drawDkRows(){
@@ -813,9 +813,14 @@ function drawSignups(){
  $('tally').innerHTML=[...D.map(d=>[evLab(d),all.filter(c=>c.signup.dec9===d).length]),['Total',all.length]].map(([l,n])=>`<div class="md-card"><span class="md-lab">${esc(l.toUpperCase())}</span><strong style="font:700 clamp(26px,3.6vw,36px)/1.05 Cinzel,serif;color:#F7F2EC">${n}</strong></div>`).join('');
  $('sFilter').innerHTML=['all',...D].map(d=>`<button type="button" data-f="${d}" style='${G.chipStyle(sF===d)};min-height:38px'>${d==='all'?'ALL':esc(evLab(d)).toUpperCase()}</button>`).join('');
  const list=all.filter(c=>sF==='all'||c.signup.dec9===sF).sort((a,b)=>String(b.signup.at||'').localeCompare(String(a.signup.at||''))||a.name.localeCompare(b.name)); // newest saves first
- $('sRows').innerHTML=list.map(c=>{const sg=c.signup;return `<tr><td data-l="Character"><strong>${esc(c.name)}</strong></td><td data-l="Discord">${esc(sg.discord||'—')}</td><td data-l="Class">${G.dot(c.cls)}${esc(c.cls)}</td><td data-l="Lvl" class="n">${esc(c.level)}</td><td data-l="Answer">${esc(evLab(sg.dec9))}</td><td data-l="Attunement / later">${esc(sg.attune||[sg.later,sg.eta].filter(Boolean).join(' · ')||'—')}</td><td data-l="Notes" style="max-width:280px;white-space:pre-wrap">${esc(sg.notes||'')}</td><td data-l="Saved" style="white-space:nowrap;color:#8F857C">${esc(when(sg.at))}</td><td><button type="button" class="link-btn" data-rm="${esc(c.key)}">Remove</button></td></tr>`}).join('')||'<tr><td colspan="9" style="color:#8F857C">No signups.</td></tr>';
+ $('sRows').innerHTML=list.map(c=>{const sg=c.signup;return `<tr><td data-l="Character"><strong>${esc(c.name)}</strong></td><td data-l="Discord">${esc(sg.discord||'—')}</td><td data-l="Class">${G.dot(c.cls)}${esc(c.cls)}</td><td data-l="Lvl" class="n">${esc(c.level)}</td><td data-l="Answer">${esc(evLab(sg.dec9))}</td><td data-l="Group">${evNow()?.type==='raid'&&['Yes','Probably','Not sure yet'].includes(sg.dec9)?`<select class="md-in" data-grp="${esc(c.key)}" style="min-height:32px;padding:2px 6px;font-size:14px;width:auto"><option value="">—</option>${GROUPS().map(g=>`<option${sg.group===g?' selected':''}>${esc(g)}</option>`).join('')}${sg.group&&!GROUPS().includes(sg.group)?`<option selected>${esc(sg.group)}</option>`:''}</select>`:'<span style="color:#8F857C">—</span>'}</td><td data-l="Attunement / later">${esc(sg.attune||[sg.later,sg.eta].filter(Boolean).join(' · ')||'—')}</td><td data-l="Notes" style="max-width:280px;white-space:pre-wrap">${esc(sg.notes||'')}</td><td data-l="Saved" style="white-space:nowrap;color:#8F857C">${esc(when(sg.at))}</td><td><button type="button" class="link-btn" data-rm="${esc(c.key)}">Remove</button></td></tr>`}).join('')||'<tr><td colspan="10" style="color:#8F857C">No signups.</td></tr>';
 }
 $('sFilter').addEventListener('click',e=>{const b=e.target.closest('[data-f]');if(!b)return;sF=b.dataset.f;drawSignups()});
+// Group names come from DKP settings (loaded with the DKP tab); fall back to the defaults.
+const GROUPS=()=>String(dk?.settings?.groups||data?.groups||'Fang, Claw').split(',').map(x=>x.trim()).filter(Boolean);
+$('sRows').addEventListener('change',async e=>{const sel=e.target.closest('[data-grp]');if(!sel)return;
+ try{await oapi('signup-group',{key:sel.dataset.grp,event:evCur,group:sel.value});$('msg').textContent=sel.value?`Planned for ${sel.value}.`:'Group cleared.';
+  const c=data.characters.find(x=>x.key===sel.dataset.grp);if(c&&c.signup)c.signup.group=sel.value||undefined}catch(x){$('msg').textContent=x.message}});
 $('sRows').addEventListener('click',e=>{const b=e.target.closest('[data-rm]');if(!b)return;confirmBtn(b,'Sure?',()=>actEv('remove-signup',b.dataset.rm,'Signup removed.'))});
 
 function drawChars(){

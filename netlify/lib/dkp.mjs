@@ -14,7 +14,8 @@
 // A character's person is its main: char.alt_of when set, otherwise its own key.
 
 // newWait: weeks a new raider waits before they can spend (0 = right away). Weeks run Tuesday to Monday.
-export const DEFAULTS = { cap: 100, start: 20, attendStart: 5, attendEnd: 5, decay: 5, missFree: 2, missDecay: 10, newWait: 0 };
+// groups: names for raid groups when two raid the same night (the addon asks which one a night is).
+export const DEFAULTS = { cap: 100, start: 20, attendStart: 5, attendEnd: 5, decay: 5, missFree: 2, missDecay: 10, newWait: 0, groups: 'Fang, Claw' };
 const rid = () => Math.random().toString(36).slice(2, 8);
 const stamp = (t = Date.now()) => new Date(t).toISOString();
 

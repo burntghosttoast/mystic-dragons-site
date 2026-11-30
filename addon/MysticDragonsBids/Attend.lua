@@ -58,15 +58,42 @@ function N.OnRoster()
     N.Check()
 end
 
-function N.Start()
+-- Which group this raid is, guessed from the groups officers planned on the site: the group most of the planned
+-- people in this raid are in, if that's clear. Returns the group, or nil to ask.
+function N.GuessGroup()
+    local s = D.db.sheet
+    if not s or #(s.groups or {}) < 2 then return nil end
+    local count, planned = {}, 0
+    for key in pairs((C.GroupNames())) do
+        local g = s.ga[key]
+        if g then count[g] = (count[g] or 0) + 1; planned = planned + 1 end
+    end
+    local best, n = nil, 0
+    for g, c in pairs(count) do if c > n then best, n = g, c end end
+    if best and n >= 3 and n / planned >= 0.7 then return best end
+    return nil
+end
+
+-- Start of night, asking which group it is when the guild runs more than one (no typing needed).
+function N.StartFlow(group)
+    local s = D.db.sheet
+    local groups = (s and s.groups) or {}
+    group = group or D.db.opts.group or N.GuessGroup()
+    if group or #groups < 2 then return N.Start(group) end
+    local shown = C.AskYesNo("Which group is this raid?", groups[1], groups[2],
+        function() N.Start(groups[1]) end, function() N.Start(groups[2]) end, "MDBIDS_GROUP")
+    if not shown then N.Start(nil); ns.Print("Label this raid's group with /mdkp group " .. groups[1] .. " (or " .. groups[2] .. ").") end
+end
+
+function N.Start(group)
     if N.Open() then ns.Print("Tonight's attendance is already started.") return end
     if not C.InGroup() then ns.Print("Join the raid first, then take attendance.") return end
     local now, list = C.Now(), groupList()
     D.db.nights = D.db.nights or {}
-    table.insert(D.db.nights, { startAt = now, date = C.DateET(now), start = list, ["end"] = {}, endAt = 0, group = D.db.opts.group })
+    table.insert(D.db.nights, { startAt = now, date = C.DateET(now), start = list, ["end"] = {}, endAt = 0, group = group or D.db.opts.group })
     D.db.lastRoster = { at = now, names = list }
     ns.M.Send("NS:" .. now, C.GroupChannel())
-    ns.Print("Start of night: " .. #list .. " in the raid. End it with the End of night button or /mdkp night end.")
+    ns.Print("Start of night" .. ((group or D.db.opts.group) and (" for " .. (group or D.db.opts.group)) or "") .. ": " .. #list .. " in the raid. End it with the End of night button or /mdkp night end.")
     D.RefreshExport()
     if ns.UI and ns.UI.Refresh then ns.UI.Refresh() end
 end
@@ -106,9 +133,10 @@ function N.Check(fromLoot)
         if last and now - (last.startAt or 0) < 8 * 3600 then return end -- already did a night recently
         if not fromLoot and (D.db.snoozeStart or 0) > now then return end
         asking = true
+        local guess = N.GuessGroup()
         local shown = C.AskYesNo((fromLoot and "Loot's up, but tonight's attendance hasn't been taken. " or "Raid night starting? ") ..
-            "Take attendance for the start of the night now?", "Take attendance", "Later",
-            function() asking = false; N.Start() end,
+            "Take attendance for the start of the night" .. (guess and (" (" .. guess .. ")") or "") .. " now?", "Take attendance", "Later",
+            function() asking = false; N.StartFlow(guess) end,
             function() asking = false; D.db.snoozeStart = C.Now() + START_SNOOZE; ns.Print("OK. I'll ask again in 15 minutes, or use /mdkp night start.") end, "MDBIDS_NIGHT")
         if not shown then asking = false; ns.Print("Tonight's attendance hasn't been taken. Type /mdkp night start.") end
     elseif now >= N.EndsAt(open) and now - open.startAt >= 30 * 60 and (D.db.snoozeEnd or 0) <= now then
@@ -139,7 +167,7 @@ end
 -- Status line for the loot master window.
 function N.Status()
     local n = N.Open()
-    if n then return "Night started " .. timeText(n.startAt) .. " (" .. #(n.start or {}) .. " here)", true end
+    if n then return (n.group and (n.group .. ": ") or "") .. "night started " .. timeText(n.startAt) .. " (" .. #(n.start or {}) .. " here)", true end
     local l = latest()
     if l and C.Now() - (l.endAt or 0) < 8 * 3600 then return "Night ended " .. timeText(l.endAt), false end
     return "Attendance not taken yet", false
