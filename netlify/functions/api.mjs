@@ -4,7 +4,11 @@
 // - Raid signups and a change log live in Netlify Blobs (store "guild").
 import { getStore } from '@netlify/blobs';
 import { postSummary, DEFAULT_CODES } from '../lib/summary.mjs';
-import { handleDiscord, refreshBoard, registerCommands } from '../lib/discordbot.mjs';
+import { handleDiscord, refreshBoard, registerCommands, voiceChannels, syncDiscordEvent, postBoard, deleteDiscordEvent, textChannels } from '../lib/discordbot.mjs';
+import * as EV from '../lib/events.mjs';
+import { backup as dkpBackup } from '../lib/dkpbackup.mjs';
+import * as DKP from '../lib/dkp.mjs';
+import { makeLock, checkLock, tooMany, failed } from '../lib/lock.mjs';
 import { blizzToken, bget, iconFor, recipeDetail, RECIPE_V } from '../lib/gamedata.mjs';
 
 const CLASSES = {
@@ -73,13 +77,18 @@ function roleFields(body, cls, prev = {}) {
 const publicChar = c => ({
   key: c.key, name: c.name, first: c.first || c.name, cls: c.cls, level: c.level, race: c.race || '', rank: c.rank ?? null,
   main_role: c.main_role || '', also_play: c.also_play || [], main_spec: c.main_spec || '', also_specs: c.also_specs || [], synced: !!c.synced, in_guild: c.in_guild !== false,
-  claimed: (c.claims || []).length > 0, updated_at: c.updated_at
+  claimed: (c.claims || []).length > 0, locked: !!c.lock, alt_of: c.alt_of || '', updated_at: c.updated_at
 });
 async function moveSignup(s, fromKey, toKey) {
-  const sign = await s.get(`signup/dec9/${fromKey}`, { type: 'json' });
-  if (sign && !(await s.get(`signup/dec9/${toKey}`))) await s.setJSON(`signup/dec9/${toKey}`, sign);
-  if (sign) await s.delete(`signup/dec9/${fromKey}`);
+  for (const ev of await EV.allEvents(s)) {
+    const sign = await s.get(`signup/${ev.id}/${fromKey}`, { type: 'json' });
+    if (sign && !(await s.get(`signup/${ev.id}/${toKey}`))) await s.setJSON(`signup/${ev.id}/${toKey}`, sign);
+    if (sign) await s.delete(`signup/${ev.id}/${fromKey}`);
+  }
 }
+const evPublic = e => ({ id: e.id, title: e.title, type: e.type, optional: !!e.optional, pts: e.pts || null, date: e.date, start: e.start, end: e.end, note: e.note || '', extras: !!e.extras,
+  when: EV.whenLabel(e), discord: e.discord?.id ? `https://discord.com/events/${e.discord.guild}/${e.discord.id}` : '', board: !!e.board, channel: e.channel || '' });
+const signPublic = sg => sg ? { answer: EV.answerOf(sg), dec9: EV.answerOf(sg), attune: sg.attune || '', later: sg.later || '', eta: sg.eta || '', discord: sg.discord || '' } : null;
 
 /* ---------- Blizzard ---------- */
 // The Forever character slug is "first-last"; take it from the roster's link when it has one.
@@ -356,7 +365,7 @@ function profList(body) {
 
 /* ---------- Officers ---------- */
 const rid = () => (globalThis.crypto?.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
-async function officerRoute(s, route, body) {
+async function officerRoute(s, route, body, reqUrl = '') {
   if (route === 'officer/login') {
     const expected = process.env.OFFICER_PASSWORD;
     if (!expected) return json({ error: 'The officer password hasn’t been set up yet.' }, 503);
@@ -379,22 +388,39 @@ async function officerRoute(s, route, body) {
 
   if (route === 'officer/data') {
     const chars = await allChars(s);
-    const signs = await Promise.all(chars.map(c => s.get(`signup/dec9/${c.key}`, { type: 'json' })));
+    const ev = await EV.pickEvent(s, clean(body.event, 80));
+    const signs = ev ? await EV.signupsFor(s, ev, chars) : chars.map(() => null);
     const { blobs } = await s.list({ prefix: 'log/' });
     const recent = blobs.map(b => b.key).sort().reverse().slice(0, 200);
     const logs = (await Promise.all(recent.map(k => s.get(k, { type: 'json' })))).filter(Boolean);
     return json({
       who,
-      characters: chars.filter(c => c.key).map((c, i) => ({ ...publicChar(c), claims: (c.claims || []).length, signup: signs[i] || null })),
+      characters: chars.filter(c => c.key).map((c, i) => ({ ...publicChar(c), claims: (c.claims || []).length, signup: signs[i] ? { ...signs[i], answer: EV.answerOf(signs[i]), dec9: EV.answerOf(signs[i]) } : null })),
+      event: ev ? evPublic(ev) : null,
+      events: await Promise.all((await EV.allEvents(s)).map(async e => {
+        // Counts for upcoming events (the event cards show them).
+        if (e.date < EV.todayISO()) return evPublic(e);
+        const { blobs } = await s.list({ prefix: `signup/${e.id}/` });
+        const ans = (await Promise.all(blobs.map(b => s.get(b.key, { type: 'json' })))).map(EV.answerOf);
+        return { ...evPublic(e), counts: { yes: ans.filter(a => a === 'Yes').length, maybe: ans.filter(a => a === 'Probably').length, total: ans.length } };
+      })),
       log: logs
     });
   }
   const c = body.key ? await s.get(`char/${clean(body.key, 40)}`, { type: 'json' }) : null;
   if (route === 'officer/remove-signup') {
     if (!c) return json({ error: 'Character not found' }, 404);
-    await s.delete(`signup/dec9/${c.key}`);
-    await log(s, 'officer-remove-signup', c.name, 'officer', { by: who });
-    await refreshBoard(s).catch(() => {});
+    const ev = await EV.pickEvent(s, clean(body.event, 80));
+    await s.delete(`signup/${ev.id}/${c.key}`);
+    await log(s, 'officer-remove-signup', c.name, 'officer', { by: who, event: ev.id });
+    await refreshBoard(s, ev.id).catch(() => {});
+    return json({ ok: true });
+  }
+  if (route === 'officer/clear-lock') {
+    if (!c) return json({ error: 'Character not found' }, 404);
+    const { lock, ...rest } = c;
+    await s.setJSON(`char/${c.key}`, rest);
+    await log(s, 'officer-clear-lock', c.name, 'officer', { by: who });
     return json({ ok: true });
   }
   if (route === 'officer/release') {
@@ -407,7 +433,7 @@ async function officerRoute(s, route, body) {
     if (!c) return json({ error: 'Character not found' }, 404);
     if (c.synced && c.in_guild !== false) return json({ error: 'This character is in the guild roster, so it would come right back on the next sync. Release the claim or remove the signup instead.' }, 400);
     await s.delete(`char/${c.key}`);
-    await s.delete(`signup/dec9/${c.key}`);
+    for (const ev of await EV.allEvents(s)) await s.delete(`signup/${ev.id}/${c.key}`);
     await s.delete(`info/${c.key}`);
     await log(s, 'officer-delete', c.name, 'officer', { by: who });
     return json({ ok: true });
@@ -443,6 +469,267 @@ async function officerRoute(s, route, body) {
     const posts = (await Promise.all(blobs.map(b => s.get(b.key, { type: 'json' })))).filter(Boolean).sort((a, b) => b.at.localeCompare(a.at));
     return json({ ok: true, posts });
   }
+  /* ---------- DKP ---------- */
+  if (route.startsWith('officer/dkp-')) {
+    const chars = (await allChars(s)).filter(x => x.key);
+    const byKey = Object.fromEntries(chars.map(x => [x.key, x]));
+    const pname = p => byKey[p]?.name || p;
+    const num = (v, lo, hi) => { const n = Math.round(Number(v)); return Number.isFinite(n) && n >= lo && n <= hi ? n : null; };
+    if (route === 'officer/dkp-data') {
+      const missed = await DKP.missedWeeks(s, 'Site');
+      if (missed.length) await DKP.audit(s, 'missed-weeks', 'Site', `Drafted ${missed.length} missed-week decay${missed.length === 1 ? '' : 's'}: ` + missed.map(t => `${pname(t.person)} ${t.delta} (week of ${t.week})`).join(', '), { lines: missed.map(t => ({ person: t.person, delta: t.delta, week: t.week })) });
+      const { cfg, st, drafts, balances } = await DKP.draftSheet(s);
+      const { blobs: nb } = await s.list({ prefix: 'dkp/nights/' });
+      const nights = (await Promise.all(nb.map(b => s.get(b.key, { type: 'json' })))).filter(Boolean).sort((a, b) => b.at.localeCompare(a.at));
+      const people = [...new Set([...Object.keys(st.approved), ...Object.keys(balances)])].map(p => ({
+        person: p, name: pname(p), cls: byKey[p]?.cls || '', role: byKey[p]?.main_role || '', alts: chars.filter(x => x.alt_of === p).map(x => x.name),
+        approved: st.approved[p] || 0, draft: balances[p] || 0
+      })).sort((a, b) => b.draft - a.draft || a.name.localeCompare(b.name));
+      // Every change, approved and draft, in order, for the officer views.
+      const tx = (await DKP.allTx(s)).map(t => ({ id: t.id, at: t.at, person: t.person, delta: t.delta, kind: t.kind, status: t.status, night: t.night || '', item: t.item || '', note: t.note || '', undo: t.undo || '', source: t.source || 'manual', entered: t.entered || t.at, by: t.by || '', char: t.char || '', charName: byKey[t.char]?.name || '' }));
+      return json({ settings: cfg, approvedAt: st.approvedAt || null, approvedBy: st.approvedBy || '', people, nights, tx,
+        drafts: drafts.map(t => ({ ...t, name: pname(t.person), charName: byKey[t.char]?.name || '' })),
+        links: chars.filter(x => x.alt_of).map(x => ({ key: x.key, name: x.name, main: x.alt_of, mainName: pname(x.alt_of) })) });
+    }
+    if (route === 'officer/dkp-night') {
+      const date = /^\d{4}-\d{2}-\d{2}$/.test(body.date || '') ? body.date : new Date().toISOString().slice(0, 10);
+      const list = k => (Array.isArray(body[k]) ? body[k] : []).map(x => clean(x, 40)).filter(x => byKey[x]);
+      const pts = body.kind === 'optional' ? { start: Math.min(50, Math.max(0, parseInt(body.ptsStart, 10) || 0)), end: Math.min(50, Math.max(0, parseInt(body.ptsEnd, 10) || 0)) } : null;
+      const r = await DKP.recordNight(s, { date, group: clean(body.group, 40), kind: ['optional', 'other'].includes(body.kind) ? body.kind : 'raid', pts, start: list('start'), end: list('end'), bench: list('bench'), by: who }, byKey);
+      if (r.people) { const n = k => byKey[k]?.name || k; await DKP.audit(s, 'night', who, `Raid night ${date}${r.night.group ? ' (' + r.night.group + ')' : ''} entered for ${r.people} ${r.people === 1 ? 'person' : 'people'}`, { night: r.night.id, date, group: r.night.group, start: list('start').map(n), end: list('end').map(n), bench: list('bench').map(n) }); }
+      if (r.duplicate) return json({ error: `That night (${date}${r.duplicate.group ? ', ' + r.duplicate.group : ''}) is already entered. To change who was there, open it under Raid nights and press Edit attendance. If it was a second raid that night, give it a group name.` }, 409);
+      if (!r.people) return json({ error: 'Tick at least one person.' }, 400);
+      await log(s, 'dkp-night', `${date}${r.night.group ? ' ' + r.night.group : ''}`, 'officer', { by: who, people: r.people });
+      return json({ ok: true, people: r.people });
+    }
+    if (route === 'officer/dkp-night-edit') {
+      const list = k => (Array.isArray(body[k]) ? body[k] : []).map(x => clean(x, 40)).filter(x => byKey[x]);
+      const r = await DKP.editNight(s, clean(body.night, 60), { start: list('start'), end: list('end'), bench: list('bench'), by: who }, byKey);
+      if (r.error) return json({ error: r.error }, 404);
+      const L = { 'attend-start': 'start', 'attend-end': 'end', bench: 'bench' }, say = a => a.length ? a.map(k => L[k]).join(' + ') : 'not there';
+      if (r.changes.length) await DKP.audit(s, 'night-edit', who, `Edited raid night ${r.night.date}${r.night.group ? ' (' + r.night.group + ')' : ''}: ` + r.changes.map(c => `${byKey[c.person]?.name || c.person} ${say(c.before)} → ${say(c.after)}`).join('; '), { night: r.night.id, changes: r.changes });
+      return json({ ok: true, changes: r.changes.length });
+    }
+    if (route === 'officer/dkp-award' || route === 'officer/dkp-adjust') {
+      const ch = byKey[clean(body.char, 40)];
+      if (!ch) return json({ error: 'Pick a character from the list.' }, 400);
+      const award = route === 'officer/dkp-award';
+      const amt = num(body.amount, award ? 0 : -1000, 1000);
+      if (amt === null) return json({ error: 'Enter a whole number.' }, 400);
+      if (award && !clean(body.item, 80)) return json({ error: 'Enter the item name.' }, 400);
+      if (!award && !clean(body.note, 120)) return json({ error: 'Add a short reason.' }, 400);
+      if (award) {
+        // Spendable = last approved balance, minus anything already spent or taken since.
+        // Points earned since then don't count until the sheet is approved; starting DKP counts right away.
+        const { cfg, st, drafts } = await DKP.draftSheet(s);
+        const have = DKP.apply(st.approved, drafts.filter(t => t.delta < 0 || t.kind === 'start'), cfg.cap)[DKP.personOf(ch)] || 0;
+        // New raiders can't spend on their first raid night. The exception is the guild's very first raid night, when everyone is new.
+        const person = DKP.personOf(ch), all = await DKP.allTx(s);
+        const nightDate = id => id ? (id.match(/^\d{4}-\d{2}-\d{2}/) || [''])[0] : '';
+        const firstNight = all.find(t => t.kind === 'start' && t.person === person);
+        const awardDate = nightDate(clean(body.night, 60)) || new Date(Date.now() - 5 * 3600e3).toISOString().slice(0, 10);
+        const guildFirst = all.filter(t => t.night).map(t => nightDate(t.night)).sort()[0];
+        if (firstNight && nightDate(firstNight.night) === awardDate && awardDate !== guildFirst)
+          return json({ error: `This is ${byKey[person]?.name || ch.name}’s first raid night, and new raiders can’t spend DKP until their second raid.` }, 400);
+        if (amt > have) return json({ error: `${byKey[DKP.personOf(ch)]?.name || ch.name} only has ${have} DKP to spend. Points from raids since the last approved sheet don’t count yet.` }, 400);
+      }
+      // Adjustment types: plain adjustment (either way), decay (for going MIA / leaving early) or a fine. Decay and fines only take away.
+      const type = award ? 'award' : ['decay', 'fine'].includes(body.type) ? body.type : 'adjust';
+      if ((type === 'decay' || type === 'fine') && amt > 0) return json({ error: `A ${type} takes DKP away, so use a negative number, like -5.` }, 400);
+      const t = await DKP.addTx(s, { person: DKP.personOf(ch), char: ch.key, delta: award ? -amt : amt, kind: type,
+        item: award ? clean(body.item, 80) : undefined, night: clean(body.night, 40) || undefined, note: clean(body.note, 120) || undefined, by: who });
+      const pname = byKey[DKP.personOf(ch)]?.name || ch.name;
+      await DKP.audit(s, award ? 'award' : 'adjust', who, award ? `${pname} won ${t.item} for ${amt}${ch.name !== pname ? ' (on ' + ch.name + ')' : ''}` : `${pname} ${type === 'adjust' ? '' : type + ' '}${t.delta > 0 ? '+' : ''}${t.delta}: ${t.note}`, { tx: t });
+      await log(s, award ? 'dkp-award' : 'dkp-adjust', ch.name, 'officer', { by: who, delta: t.delta, item: t.item, note: t.note });
+      return json({ ok: true });
+    }
+    if (route === 'officer/dkp-addon-import') {
+      // Results pasted from the in-game addon (/mdkp export). The page checks the paste; here each row
+      // becomes a draft loot line, matched to its raid night by date. Rows already imported are skipped.
+      // Either rows the page already checked, or the raw export text (the companion app sends that).
+      if (typeof body.text === 'string') {
+        const m = body.text.replace(/\s*\n\s*/g, '').trim().match(/^MDKPR1:([^#]*)#(.*)#(\d+)$/);
+        if (!m) return json({ error: 'That isn’t an export from the addon.' }, 400);
+        let sum = 0; for (const b of Buffer.from(m[2], 'utf8')) sum = (sum * 31 + b) % 1000003;
+        if (String(sum) !== m[3]) return json({ error: 'The export got cut off or changed.' }, 400);
+        const head = Object.fromEntries(m[1].split(',').map(x => x.split('=')));
+        body.lm = head.lm;
+        body.rows = m[2] ? m[2].split(';').map(r => { const [seq, at, itemId, item, winner, price, kind] = r.split('='); return { seq, at, itemId, item, winner, price, kind }; }) : [];
+      }
+      const lm = clean(body.lm, 40) || 'addon';
+      const rows = (Array.isArray(body.rows) ? body.rows : []).slice(-1000);
+      const all = await DKP.allTx(s);
+      const have = new Set(all.filter(t => t.ext).map(t => t.ext));
+      const { blobs: nb } = await s.list({ prefix: 'dkp/nights/' });
+      const nights = (await Promise.all(nb.map(b => s.get(b.key, { type: 'json' })))).filter(Boolean);
+      const byName = Object.fromEntries(chars.map(c => [c.name.toLowerCase(), c]));
+      const out = { added: 0, skipped: 0, problems: [] };
+      for (const r of rows) {
+        const seq = num(r.seq, 0, 1e9), at = num(r.at, 0, 4e9), price = num(r.price, 0, 10000);
+        const item = clean(r.item, 80), winner = clean(r.winner, 40);
+        if (seq === null || at === null || price === null || !item || !winner) { out.problems.push(`A row couldn't be read: ${JSON.stringify(r).slice(0, 80)}`); continue; }
+        const ext = `${lm}|${seq}|${at}`;
+        if (have.has(ext)) { out.skipped++; continue; }
+        const ch = byName[winner.toLowerCase()];
+        if (!ch) { out.problems.push(`${winner} (won ${item}) isn't a character on the site. Add them, then paste again.`); continue; }
+        const person = DKP.personOf(ch);
+        // Raid night: the one on that date (US Eastern), preferring one this person was at.
+        const date = new Date(at * 1000 - 5 * 3600e3).toISOString().slice(0, 10);
+        const same = nights.filter(n => n.date === date);
+        const night = same.find(n => all.some(t => t.night === n.id && t.person === person)) || same[0];
+        const when = new Date(at * 1000).toISOString();
+        const kindNote = { live: 'live auction', roll: 'rolled off' }[r.kind] || '';
+        await DKP.addTx(s, { at: when, person, char: ch.key, delta: -price, kind: 'award', item, itemId: num(r.itemId, 0, 1e7) || undefined,
+          night: night?.id, note: kindNote || undefined, by: `${who} (from ${lm}'s addon)`, source: 'addon', ext });
+        have.add(ext); out.added++;
+      }
+      if (out.added) await DKP.audit(s, 'addon-import', who, `Imported ${out.added} loot award${out.added === 1 ? '' : 's'} from ${lm}'s addon`, { lm, added: out.added, skipped: out.skipped });
+      return json({ ok: true, ...out });
+    }
+    if (route === 'officer/dkp-addon-sheet') {
+      // The approved sheet for the addon: approved balances only (points since the last approval don't count yet).
+      const { cfg, st } = await DKP.draftSheet(s);
+      const safe = v => String(v || '').replace(/[=;#,/:\n|]/g, ' ').trim();
+      const people = Object.entries(st.approved || {}).map(([p, bal]) => {
+        const main = byKey[p]; if (!main) return null;
+        const alts = chars.filter(c => c.alt_of === p).map(c => safe(c.name)).filter(Boolean);
+        return `${safe(main.name)}=${Math.max(0, Math.round(bal))}=${alts.join('/')}`;
+      }).filter(Boolean);
+      const { blobs: nb } = await s.list({ prefix: 'dkp/nights/' });
+      const body2 = people.join(';');
+      let sum = 0; for (const b of Buffer.from(body2, 'utf8')) sum = (sum * 31 + b) % 1000003;
+      const head = `at=${st.approvedAt || new Date(0).toISOString()},by=${safe(st.approvedBy)},start=${cfg.start},first=${nb.length ? 0 : 1}`;
+      return json({ text: `MDKP1:${head}#${body2}#${sum}`, people: people.length, approvedAt: st.approvedAt || null });
+    }
+    if (route === 'officer/dkp-tx-delete') {
+      const t = await s.get(`dkp/tx/${clean(body.id, 80)}`, { type: 'json' });
+      if (!t) return json({ error: 'Already gone.' }, 404);
+      if (t.status !== 'draft') return json({ error: 'Approved changes can’t be removed. Add an adjustment instead.' }, 400);
+      await s.delete(`dkp/tx/${t.id}`);
+      await DKP.audit(s, 'remove', who, `Removed draft: ${byKey[t.person]?.name || t.person} ${t.delta > 0 ? '+' : ''}${t.delta} ${t.item || t.note || t.kind}`, { tx: t });
+      return json({ ok: true });
+    }
+    if (route === 'officer/dkp-approve') {
+      const r = await DKP.approve(s, who);
+      if (!r.changes) return json({ error: 'Nothing new to approve.' }, 400);
+      await DKP.audit(s, 'approve', who, `Approved the sheet (${r.changes} changes)`, { changes: r.changes, balances: Object.fromEntries(Object.entries(r.balances || {}).map(([k, v]) => [byKey[k]?.name || k, v])) });
+      await log(s, 'dkp-approve', `${r.changes} changes`, 'officer', { by: who });
+      let saved = null; try { saved = await dkpBackup(s, `sheet approved by ${who}`); } catch (e) { saved = { error: String(e.message || e) }; }
+      return json({ ok: true, ...r, balances: undefined, backup: saved });
+    }
+    if (route === 'officer/dkp-link') {
+      const alt = byKey[clean(body.alt, 40)];
+      if (!alt) return json({ error: 'Pick the alt from the list.' }, 400);
+      if (body.main) {
+        const main = byKey[clean(body.main, 40)];
+        if (!main) return json({ error: 'Pick the main from the list.' }, 400);
+        const root = DKP.personOf(main);
+        if (root === alt.key) return json({ error: 'That would make a character its own alt.' }, 400);
+        if (chars.some(x => x.alt_of === alt.key)) return json({ error: `${alt.name} has alts of its own. Move those first.` }, 400);
+        await s.setJSON(`char/${alt.key}`, { ...alt, alt_of: root });
+        await DKP.audit(s, 'link', who, `Linked ${alt.name} as an alt of ${byKey[root]?.name || root}`, { alt: alt.name, main: byKey[root]?.name });
+        await log(s, 'dkp-link', alt.name, 'officer', { by: who, main: byKey[root]?.name });
+      } else {
+        const { alt_of, ...rest } = alt;
+        await s.setJSON(`char/${alt.key}`, rest);
+        await DKP.audit(s, 'unlink', who, `Unlinked ${alt.name} from ${byKey[alt.alt_of]?.name || alt.alt_of}`, { alt: alt.name });
+        await log(s, 'dkp-unlink', alt.name, 'officer', { by: who });
+      }
+      return json({ ok: true });
+    }
+    if (route === 'officer/dkp-demo') {
+      // Example data, only on preview sites (never the live site).
+      if (!/^dev--|localhost/.test(new URL(reqUrl).hostname)) return json({ error: 'Example data only works on the preview site.' }, 403);
+      const signs = await Promise.all(chars.map(x => s.get(`signup/dec9/${x.key}`, { type: 'json' })));
+      const raiders = chars.filter((x, i) => signs[i] && signs[i].dec9 !== 'No');
+      if (raiders.length < 3) return json({ error: 'Need at least 3 people signed up for Dec 9 to build examples from.' }, 400);
+      // One build at a time: a second click while the first is running doubled everything.
+      const busy = await s.get('dkp/demo-lock', { type: 'json' });
+      if (busy && Date.now() - busy.at < 180e3) return json({ error: 'Example data is already being built. Give it a minute, then hit Refresh.' }, 409);
+      await s.setJSON('dkp/demo-lock', { at: Date.now() });
+      let r;
+      try { r = await DKP.seedDemo(s, raiders, byKey, who); } finally { await s.delete('dkp/demo-lock'); }
+      await DKP.audit(s, 'demo', who, `Filled with example data (${r.nights} nights)`);
+      await log(s, 'dkp-demo', `${r.nights} example nights`, 'officer', { by: who });
+      return json({ ok: true, ...r });
+    }
+    if (route === 'officer/dkp-backup') {
+      const r = await dkpBackup(s, `by hand by ${who}`);
+      if (r.skipped || r.error) return json({ error: r.skipped || r.error }, 400);
+      return json(r);
+    }
+    if (route === 'officer/dkp-audit') return json({ entries: await DKP.auditAll(s) });
+    if (route === 'officer/dkp-archives') {
+      const { blobs } = await s.list({ prefix: 'dkparchive/' });
+      if (body.at) { const a = await s.get(`dkparchive/${clean(body.at, 40)}`, { type: 'json' }); return a ? json(a) : json({ error: 'Backup not found.' }, 404); }
+      const list = (await Promise.all(blobs.map(b => s.get(b.key, { type: 'json' })))).filter(Boolean).map(a => ({ at: a.at, by: a.by, why: a.why, lines: a.tx.length, nights: a.nights.length }));
+      return json({ archives: list.sort((a, b) => b.at.localeCompare(a.at)) });
+    }
+    if (route === 'officer/dkp-reset') {
+      if (body.confirm !== 'RESET') return json({ error: 'Type RESET to confirm.' }, 400);
+      const n = await DKP.resetAll(s, who, 'Start over');
+      await DKP.audit(s, 'reset', who, `Start over: deleted ${n} records (backup saved first)`);
+      await log(s, 'dkp-reset', `${n} records`, 'officer', { by: who });
+      return json({ ok: true, removed: n });
+    }
+    if (route === 'officer/dkp-settings') {
+      const cur = await DKP.settings(s), next = { ...cur };
+      for (const [k, lo, hi] of [['cap', 1, 10000], ['start', 0, 1000], ['attendStart', 0, 100], ['attendEnd', 0, 100], ['decay', 0, 100], ['missFree', 0, 52], ['missDecay', 0, 100]]) {
+        if (body[k] !== undefined) { const n = num(body[k], lo, hi); if (n === null) return json({ error: `Check the ${k} number.` }, 400); next[k] = n; }
+      }
+      await s.setJSON('dkp/settings', next);
+      const diff = Object.keys(next).filter(k => next[k] !== cur[k]).map(k => `${k} ${cur[k]} → ${next[k]}`);
+      if (diff.length) await DKP.audit(s, 'settings', who, `Settings changed: ${diff.join(', ')}`, { before: cur, after: next });
+      await log(s, 'dkp-settings', 'DKP settings', 'officer', { by: who, ...next });
+      return json({ ok: true, settings: next });
+    }
+    return json({ error: 'Not found' }, 404);
+  }
+  // Events: raid nights and everything else. Each has its own signups, Discord signup message and Discord event.
+  if (route === 'officer/discord-channels') {
+    const [v, t] = await Promise.all([voiceChannels(s), textChannels(s)]);
+    if (v.error) return json({ error: v.error });
+    return json({ voice: v.channels, text: t.channels || [] });
+  }
+  if (route === 'officer/event-save') {
+    const date = clean(body.date, 10), start = clean(body.start, 5) || '21:00', end = clean(body.end, 5) || '23:00', title = clean(body.title, 100);
+    if (!title) return json({ error: 'Give the event a title.' }, 400);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(start) || !/^\d{2}:\d{2}$/.test(end)) return json({ error: 'Pick a date and times.' }, 400);
+    if (end <= start) return json({ error: 'The end time has to be after the start.' }, 400);
+    const old = body.id ? await EV.getEvent(s, clean(body.id, 80)) : null;
+    const ev = { ...(old || { id: EV.newId(title, date), created: new Date().toISOString(), by: who }), title, date, start, end,
+      type: body.type === 'other' ? 'other' : 'raid', optional: body.type === 'optional', note: clean(body.note, 600) };
+    if (ev.optional) ev.pts = { start: Math.min(50, Math.max(0, parseInt(body.ptsStart, 10) || 0)), end: Math.min(50, Math.max(0, parseInt(body.ptsEnd, 10) || 0)) };
+    else delete ev.pts;
+    delete ev.builtIn;
+    await EV.saveEvent(s, ev);
+    await log(s, old ? 'event-edit' : 'event', ev.title, 'officer', { by: who, date, type: ev.type });
+    // Keep what's already in Discord in step with the change.
+    let discord = null;
+    if (body.discord || ev.discord?.id) discord = await syncDiscordEvent(s, ev, body.channel !== undefined ? clean(body.channel, 30) : undefined);
+    if (ev.board) await refreshBoard(s, ev.id).catch(() => {});
+    return json({ ok: true, event: evPublic(await EV.getEvent(s, ev.id)), discordError: discord?.error || null });
+  }
+  if (route === 'officer/event-post') {
+    const ev = await EV.getEvent(s, clean(body.id, 80));
+    if (!ev) return json({ error: 'That event isn’t there anymore.' }, 404);
+    const r = await postBoard(s, ev, clean(body.channel, 30));
+    if (r.error) return json({ error: r.error }, 400);
+    await log(s, 'event-post', ev.title, 'officer', { by: who });
+    return json({ ok: true });
+  }
+  if (route === 'officer/event-delete') {
+    const ev = await EV.getEvent(s, clean(body.id, 80));
+    if (!ev) return json({ error: 'That event isn’t there anymore.' }, 404);
+    if (clean(body.confirm, 10) !== 'DELETE') return json({ error: 'Type DELETE to confirm.' }, 400);
+    await deleteDiscordEvent(s, ev);
+    const { blobs } = await s.list({ prefix: `signup/${ev.id}/` });
+    for (const b of blobs) await s.delete(b.key);
+    await s.delete(`event/${ev.id}`);
+    if (ev.id === 'dec9') { await s.setJSON('meta/dec9-deleted', { at: new Date().toISOString(), by: who }); await s.delete('meta/discord-board'); }
+    await log(s, 'event-delete', ev.title, 'officer', { by: who, signups: blobs.length });
+    return json({ ok: true });
+  }
   if (route === 'officer/discord-setup') {
     // Adds the bot's /signup commands to Discord and hands back the invite link.
     const r = await registerCommands();
@@ -477,12 +764,16 @@ export default async (req, context) => {
       if (!sync || !sync.ok) sync = await syncGuild(s, force); // very first sync: wait for it
       else if (syncDue(sync, force)) { const job = syncGuild(s, force); if (context?.waitUntil) context.waitUntil(job); else await job; }
       const chars = (await allChars(s)).filter(c => c.key && (c.in_guild !== false || (c.claims || []).length));
-      const sign = await Promise.all(chars.map(c => s.get(`signup/dec9/${c.key}`, { type: 'json' })));
+      const ev = await EV.pickEvent(s, url.searchParams.get('event'));
+      const sign = ev ? await EV.signupsFor(s, ev, chars) : chars.map(() => null);
+      const lockedMain = new Set(chars.filter(c => c.lock).map(c => c.key));
       return json({
         characters: chars.map((c, i) => ({
-          ...publicChar(c),
-          signup: sign[i] ? { dec9: sign[i].dec9, attune: sign[i].attune, later: sign[i].later, eta: sign[i].eta, discord: sign[i].discord || '' } : null
+          ...publicChar(c), locked: !!c.lock || lockedMain.has(c.alt_of), lock_via: !c.lock && lockedMain.has(c.alt_of) ? c.alt_of : undefined,
+          signup: signPublic(sign[i])
         })),
+        event: ev ? evPublic(ev) : null,
+        events: (await EV.upcoming(s)).map(evPublic),
         synced_at: sync && sync.ok ? sync.at : null,
         aliases: (await s.get('meta/aliases', { type: 'json' })) || {}
       });
@@ -557,7 +848,7 @@ export default async (req, context) => {
 
     if (req.method !== 'POST') return json({ error: 'Not found' }, 404);
     const body = await req.json().catch(() => ({}));
-    if (route.startsWith('officer/')) return await officerRoute(s, route, body);
+    if (route.startsWith('officer/')) return await officerRoute(s, route, body, req.url);
     const device = clean(body.device, 64);
     if (device.length < 8) return json({ error: 'Missing device id' }, 400);
 
@@ -591,8 +882,10 @@ export default async (req, context) => {
       if (verified) await s.setJSON(`verified/${device}`, { ...verified, discord });
       else await s.setJSON(`discord/${device}`, { discord, at: new Date().toISOString() });
       for (const c of owned) {
-        const sg = await s.get(`signup/dec9/${c.key}`, { type: 'json' });
-        if (sg) await s.setJSON(`signup/dec9/${c.key}`, { ...sg, discord });
+        for (const ev of await EV.upcoming(s)) {
+          const sg = await s.get(`signup/${ev.id}/${c.key}`, { type: 'json' });
+          if (sg) await s.setJSON(`signup/${ev.id}/${c.key}`, { ...sg, discord });
+        }
       }
       await log(s, 'discord', discord, device, { from: verified?.discord || '' });
       return json({ ok: true, discord });
@@ -615,18 +908,26 @@ export default async (req, context) => {
           c = { key, name, cls: body.cls, level: Math.max(1, Math.min(60, parseInt(body.level, 10) || 1)), ...f, claims: [device], created_at: now, updated_at: now };
           await s.setJSON(`char/${key}`, c);
           await log(s, 'create', name, device, { discord: verified.discord });
-          return json({ ok: true, created: true, character: publicChar(c) });
+          return json({ ok: true, created: true, firstClaim: true, character: publicChar(c) });
         }
       }
       if (!c) return json({ error: 'That character isn’t on the roster' }, 404);
       const claims = c.claims || [];
-      if (claims.length && !claims.includes(device) && !body.confirm) return json({ needsConfirm: true, name: c.name, key: c.key });
+      // Alts linked to a main use the main's password.
+      const lockOwner = c.alt_of ? (await s.get(`char/${c.alt_of}`, { type: 'json' })) : null;
+      const lock = lockOwner?.lock || c.lock;
+      if (lock && !claims.includes(device)) {
+        // Locked by its owner: the password replaces the pinky promise.
+        if (!body.charPassword) return json({ needsPassword: true, name: c.name, key: c.key });
+        if (await tooMany(s, device)) return json({ error: 'Too many wrong tries. Wait a few minutes.' }, 429);
+        if (!checkLock(lock, body.charPassword)) { await failed(s, device); return json({ error: `That’s not the password for ${c.name}${lockOwner?.lock ? ` (it uses ${lockOwner.name}’s password)` : ''}.` }, 403); }
+      } else if (claims.length && !claims.includes(device) && !body.confirm) return json({ needsConfirm: true, name: c.name, key: c.key });
       if (!claims.includes(device)) {
         c.claims = [...claims, device].slice(-10);
         await s.setJSON(`char/${c.key}`, c);
         await log(s, claims.length ? 'claim-again' : 'claim', c.name, device, { discord: verified.discord });
       }
-      return json({ ok: true, character: publicChar(c) });
+      return json({ ok: true, firstClaim: !claims.length, character: publicChar(c) });
     }
 
     const c = await s.get(`char/${clean(body.key, 40)}`, { type: 'json' });
@@ -642,6 +943,21 @@ export default async (req, context) => {
       return json({ ok: true, character: publicChar(c), info });
     }
     if (!(c.claims || []).includes(device)) return json({ error: 'Claim this character first' }, 403);
+
+    if (route === 'lock') {
+      // Set, change or remove this character's password. Browsers that already claimed it keep access.
+      const pw = String(body.password || '');
+      if (pw && pw.length < 4) return json({ error: 'Use at least 4 characters.' }, 400);
+      if (pw.length > 100) return json({ error: 'That’s too long.' }, 400);
+      // A linked alt shares its main's password, so set it on the main.
+      const owner = c.alt_of ? (await s.get(`char/${c.alt_of}`, { type: 'json' })) || c : c;
+      const next = { ...owner };
+      if (pw) next.lock = makeLock(pw); else delete next.lock;
+      await s.setJSON(`char/${owner.key}`, next);
+      if (owner.key !== c.key && c.lock) { const { lock: _l, ...rest } = c; await s.setJSON(`char/${c.key}`, rest); }
+      await log(s, pw ? 'lock' : 'unlock', owner.name, device, owner.key !== c.key ? { from: c.name } : undefined);
+      return json({ ok: true, via: owner.key !== c.key ? owner.name : '', character: { ...publicChar(c), locked: !!pw } });
+    }
 
     if (route === 'unclaim') {
       c.claims = (c.claims || []).filter(d => d !== device);
@@ -661,34 +977,52 @@ export default async (req, context) => {
     }
 
     if (route === 'signup') {
-      const dec9 = pick(body.dec9, DEC9);
-      if (!dec9) return json({ error: 'Pick an answer for December 9' }, 400);
+      const ev = await EV.pickEvent(s, clean(body.event, 80));
+      if (!ev) return json({ error: 'That event isn’t there anymore.' }, 404);
+      const answer = pick(body.answer || body.dec9, DEC9);
+      if (!answer) return json({ error: `Pick an answer for ${ev.title}` }, 400);
+      const x = !!ev.extras; // the first raid's extra questions
       const doc = {
-        dec9,
-        attune: dec9 === 'Yes' || dec9 === 'Probably' ? pick(body.attune, ATTUNE) : '',
-        later: dec9 === 'No' ? pick(body.later, LATER) : '',
-        eta: dec9 === 'No' ? pick(body.eta, ETA) : '',
+        answer,
+        attune: x && (answer === 'Yes' || answer === 'Probably') ? pick(body.attune, ATTUNE) : '',
+        later: x && answer === 'No' ? pick(body.later, LATER) : '',
+        eta: x && answer === 'No' ? pick(body.eta, ETA) : '',
         discord: '', notes: clean(body.notes, 1000), at: new Date().toISOString()
       };
+      if (ev.id === 'dec9') doc.dec9 = answer; // older code paths read this name
       // Discord name comes from the one-time guild check; older browsers can still send it.
       const verified = await s.get(`verified/${device}`, { type: 'json' });
-      const prevSign = await s.get(`signup/dec9/${c.key}`, { type: 'json' });
+      const prevSign = await s.get(`signup/${ev.id}/${c.key}`, { type: 'json' });
       const named = verified ? null : await s.get(`discord/${device}`, { type: 'json' });
       doc.discord = clean(verified?.discord || named?.discord || body.discord || prevSign?.discord, 40);
-      await s.setJSON(`signup/dec9/${c.key}`, doc);
-      await log(s, 'signup', c.name, device, { dec9 });
-      if (context?.waitUntil) context.waitUntil(refreshBoard(s).catch(() => {}));
+      await s.setJSON(`signup/${ev.id}/${c.key}`, doc);
+      await log(s, 'signup', c.name, device, { event: ev.id, answer });
+      if (context?.waitUntil) context.waitUntil(refreshBoard(s, ev.id).catch(() => {}));
       return json({ ok: true });
     }
 
     if (route === 'withdraw') {
-      await s.delete(`signup/dec9/${c.key}`);
-      await log(s, 'withdraw', c.name, device);
-      if (context?.waitUntil) context.waitUntil(refreshBoard(s).catch(() => {}));
+      const ev = await EV.pickEvent(s, clean(body.event, 80));
+      await s.delete(`signup/${ev.id}/${c.key}`);
+      await log(s, 'withdraw', c.name, device, { event: ev.id });
+      if (context?.waitUntil) context.waitUntil(refreshBoard(s, ev.id).catch(() => {}));
       return json({ ok: true });
     }
 
-    if (route === 'mine') return json({ ok: true, signup: (await s.get(`signup/dec9/${c.key}`, { type: 'json' })) || null });
+    if (route === 'mine') {
+      const ev = await EV.pickEvent(s, clean(body.event, 80));
+      const sg = ev ? await s.get(`signup/${ev.id}/${c.key}`, { type: 'json' }) : null;
+      return json({ ok: true, signup: sg ? { ...sg, answer: EV.answerOf(sg), dec9: EV.answerOf(sg) } : null, event: ev ? evPublic(ev) : null });
+    }
+
+    if (route === 'dkp') {
+      // Approved DKP for this character's person (main plus alts), with recent history.
+      const person = DKP.personOf(c);
+      const [st, main, txs] = await Promise.all([DKP.state(s), s.get(`char/${person}`, { type: 'json' }), DKP.allTx(s, 'approved')]);
+      const mine = txs.filter(t => t.person === person).slice(-40).reverse()
+        .map(t => ({ at: t.at, delta: t.delta, kind: t.kind, item: t.item || '', note: t.note || '' }));
+      return json({ ok: true, person, main: main?.name || c.name, balance: st.approved[person] || 0, approvedAt: st.approvedAt || null, history: mine });
+    }
 
     return json({ error: 'Not found' }, 404);
   } catch (e) {

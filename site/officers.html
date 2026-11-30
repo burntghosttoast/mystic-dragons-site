@@ -38,6 +38,7 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid #A3BC
 .rs-table th,.rs-table td{text-align:left;padding:11px 14px;border-bottom:1px solid #362D2A;vertical-align:top}
 .rs-table th{font-family:'Barlow Condensed',sans-serif;font-weight:600;font-size:13px;letter-spacing:.2em;text-transform:uppercase;color:#8F857C}
 .rs-table .n{text-align:right;font-variant-numeric:tabular-nums}
+.tx-table{table-layout:fixed}
 @media (max-width:700px){.rs-tally{grid-template-columns:repeat(2,minmax(0,1fr))}.rs-two{grid-template-columns:minmax(0,1fr)}
 .rs-table thead{display:none}.rs-table tr{display:grid;padding:10px 0;border-bottom:1px solid #362D2A}.rs-table td{border:0;padding:3px 14px 3px 8.5em;text-align:left !important}.rs-table td::before{content:attr(data-l);float:left;width:7.5em;margin-left:-7.5em;color:#8F857C;font-size:13px}}
 .rs-btn{min-height:46px;padding:0 20px;border:1px solid #362D2A;border-radius:4px;background:transparent;color:#CFC7BE;font-family:'Barlow Condensed',sans-serif;font-weight:600;font-size:16px;letter-spacing:.12em;cursor:pointer}
@@ -54,23 +55,24 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 .ch-item{display:grid;grid-template-columns:84px minmax(0,1fr);gap:10px;padding:6px 0;border-bottom:1px solid #2A2321;font-size:15px}
 .ch-slot{color:#8F857C;font-size:13px;padding-top:2px}
 </style>
+<script src="/gate.js"></script>
 </head>
 <body>
 <div style="background: #121011; color: #F1ECE6; font-family: 'Barlow', 'Helvetica Neue', sans-serif; font-size: 16px; line-height: 1.6; min-height: 100vh">
 
 <header style="border-top: 3px solid #A83A35; border-bottom: 1px solid #362D2A; background: #121011">
-<div style="max-width: 1160px; margin: 0 auto; padding: 18px 24px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px">
+<div style="max-width: 1160px; margin: 0 auto; padding: 8px 24px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px">
 <a href="/" style="display: flex; align-items: center; gap: 12px; text-decoration: none; color: #F1ECE6">
-<img src="/logo.png" alt="Mystic Dragons guild logo" style="width: 44px; height: 44px; border-radius: 8px; display: block">
+<img src="/logo.png" alt="Mystic Dragons guild logo" style="width: 36px; height: 36px; border-radius: 7px; display: block">
 <span style="font-family: 'Cinzel', Georgia, serif; font-weight: 700; font-size: 17px; letter-spacing: 0.12em">MYSTIC DRAGONS</span>
 </a>
 <nav aria-label="Guide pages" style="display: flex; flex-wrap: wrap; gap: 4px; font-family: 'Barlow Condensed', sans-serif; font-weight: 600; font-size: 16px; letter-spacing: 0.1em">
-<a href="/" style="color: #AEA49A; text-decoration: none; padding: 10px 14px; border-bottom: 2px solid transparent">HOME</a>
-<a href="/forever" aria-current="page" style="color: #F1ECE6; text-decoration: none; padding: 10px 14px; border-bottom: 2px solid #A3BC6E">FOREVER</a>
-<a href="/retail" style="color: #AEA49A; text-decoration: none; padding: 10px 14px; border-bottom: 2px solid transparent">RETAIL</a>
-<a href="/history" style="color: #AEA49A; text-decoration: none; padding: 10px 14px; border-bottom: 2px solid transparent">HISTORY</a>
-<a href="/characters" style="color: #AEA49A; text-decoration: none; padding: 10px 14px; border-bottom: 2px solid transparent">MY CHARACTERS</a>
-<a href="https://discord.gg/mfScPwH9rY" target="_blank" rel="noopener" style="display: inline-flex; align-items: center; gap: 8px; color: #F7F2EC; background: #A83A35; text-decoration: none; padding: 10px 16px; border-radius: 4px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"></path><path d="M8.5 12h.01M12 12h.01M15.5 12h.01"></path></svg>JOIN DISCORD</a>
+<a href="/" style="color: #AEA49A; text-decoration: none; padding: 7px 12px; border-bottom: 2px solid transparent">HOME</a>
+<a href="/forever" aria-current="page" style="color: #F1ECE6; text-decoration: none; padding: 7px 12px; border-bottom: 2px solid #A3BC6E">FOREVER</a>
+<a href="/retail" style="color: #AEA49A; text-decoration: none; padding: 7px 12px; border-bottom: 2px solid transparent">RETAIL</a>
+<a href="/history" style="color: #AEA49A; text-decoration: none; padding: 7px 12px; border-bottom: 2px solid transparent">HISTORY</a>
+<a href="/characters" style="color: #AEA49A; text-decoration: none; padding: 7px 12px; border-bottom: 2px solid transparent">MY CHARACTERS</a>
+<a href="https://discord.gg/mfScPwH9rY" target="_blank" rel="noopener" style="display: inline-flex; align-items: center; gap: 8px; color: #F7F2EC; background: #A83A35; text-decoration: none; padding: 7px 14px; border-radius: 4px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"></path><path d="M8.5 12h.01M12 12h.01M15.5 12h.01"></path></svg>JOIN DISCORD</a>
 </nav>
 </div>
 </header>
@@ -79,14 +81,14 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 <div style="max-width: 1160px; margin: 0 auto; padding: 0 24px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 20px">
 <span style="font-family: 'Barlow Condensed', sans-serif; font-weight: 600; font-size: 14px; letter-spacing: 0.2em; color: #A3BC6E">FOREVER</span>
 <nav aria-label="Forever pages" style="display: flex; flex-wrap: wrap; font-size: 16px">
-<a href="/forever" style="color: #AEA49A; text-decoration: none; padding: 12px 16px; border-bottom: 2px solid transparent">Overview</a>
-<a href="/raiding" style="color: #AEA49A; text-decoration: none; padding: 12px 16px; border-bottom: 2px solid transparent">Raiding</a>
-<a href="/loot" style="color: #AEA49A; text-decoration: none; padding: 12px 16px; border-bottom: 2px solid transparent">Loot</a>
-<a href="/crafters" style="color: #AEA49A; text-decoration: none; padding: 12px 16px; border-bottom: 2px solid transparent">Crafters</a>
-<a href="/addons" style="color: #AEA49A; text-decoration: none; padding: 12px 16px; border-bottom: 2px solid transparent">Addons</a>
-<a href="/forever-faq" style="color: #AEA49A; text-decoration: none; padding: 12px 16px; border-bottom: 2px solid transparent">FAQ</a>
-<a href="/signup" style="color: #AEA49A; text-decoration: none; padding: 12px 16px; border-bottom: 2px solid transparent">Sign Up</a>
-<a href="/roster" style="color: #AEA49A; text-decoration: none; padding: 12px 16px; border-bottom: 2px solid transparent">Roster</a>
+<a href="/forever" style="color: #AEA49A; text-decoration: none; padding: 8px 14px; border-bottom: 2px solid transparent">Overview</a>
+<a href="/raiding" style="color: #AEA49A; text-decoration: none; padding: 8px 14px; border-bottom: 2px solid transparent">Raiding</a>
+<a href="/loot" style="color: #AEA49A; text-decoration: none; padding: 8px 14px; border-bottom: 2px solid transparent">Loot</a>
+<a href="/crafters" style="color: #AEA49A; text-decoration: none; padding: 8px 14px; border-bottom: 2px solid transparent">Crafters</a>
+<a href="/addons" style="color: #AEA49A; text-decoration: none; padding: 8px 14px; border-bottom: 2px solid transparent">Addons</a>
+<a href="/forever-faq" style="color: #AEA49A; text-decoration: none; padding: 8px 14px; border-bottom: 2px solid transparent">FAQ</a>
+<a href="/signup" style="color: #AEA49A; text-decoration: none; padding: 8px 14px; border-bottom: 2px solid transparent">Sign Up</a>
+<a href="/roster" style="color: #AEA49A; text-decoration: none; padding: 8px 14px; border-bottom: 2px solid transparent">Roster</a>
 </nav>
 </div>
 </div>
@@ -95,7 +97,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 <section style="border-bottom: 1px solid #362D2A">
 <div style="max-width: 1160px; margin: 0 auto; padding: clamp(40px, 6vw, 60px) 24px clamp(32px, 4vw, 44px); display: flex; flex-direction: column; gap: 16px">
 <div style="font-family: 'Barlow Condensed', sans-serif; font-weight: 600; font-size: 15px; letter-spacing: 0.24em; color: #CDB07C">OFFICERS ONLY</div>
-<h1 style="font-size: clamp(36px, 6vw, 56px); line-height: 1">Officer tools</h1>
+<h1 style="font-size: clamp(30px, 4.6vw, 44px); line-height: 1">Officer tools</h1>
 <p id="whoLine" style="font-size: 16px; color: #AEA49A"></p>
 </div>
 </section>
@@ -120,10 +122,46 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 
 <!-- SIGNUPS -->
 <div data-tab="signups" style="display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px"><h2 style="font-size: clamp(26px, 3.4vw, 32px)">Events</h2><span style="font-size: 15px; color: #8F857C">Click an event to see who signed up. Raid nights count for DKP; other events don’t.</span></div>
+<div id="evCards" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px"></div>
+<button type="button" id="evPast" class="link-btn" style="align-self: flex-start; font-size: 14px"></button>
+</div>
+<dialog id="evDlg" style="width: min(640px, 94vw); background: #1B1716; color: #F1ECE6; border: 1px solid #4A3F2C; border-radius: 8px; padding: 0">
+<div style="display: flex; flex-direction: column; gap: 14px; padding: 24px">
+<div style="display: flex; align-items: center; gap: 10px"><h2 id="evDlgTitle" style="font-size: 26px; flex: 1">New event</h2><button type="button" id="evX" class="link-btn" style="font-size: 22px" aria-label="Close">×</button></div>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px">
+<label style="display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: #AEA49A; grid-column: 1 / -1">Title<input class="md-in" id="evTitle" maxlength="100" placeholder="MC raid night / Guild meeting / Awards night"></label>
+<label style="display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: #AEA49A">Type<select class="md-in" id="evType"><option value="raid">Raid night (DKP, counts for attendance)</option><option value="optional">Optional raid (DKP, missing it is fine)</option><option value="other">Not a raid (no DKP)</option></select></label>
+<label style="display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: #AEA49A">Date<input class="md-in" id="evDate" type="date"></label>
+<div id="evPts" hidden style="grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 10px; align-items: end; font-size: 14px; color: #AEA49A">
+<label style="display: flex; flex-direction: column; gap: 4px">Points at start<input class="md-in" id="evPtsS" type="number" min="0" max="50" style="width: 110px"></label>
+<label style="display: flex; flex-direction: column; gap: 4px">Points at end<input class="md-in" id="evPtsE" type="number" min="0" max="50" style="width: 110px"></label>
+<span style="flex: 1; min-width: 200px; padding-bottom: 8px">Use 0 for a night that earns nothing. Optional nights never count against anyone’s missed weeks.</span>
+</div>
+<label style="display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: #AEA49A">Starts (ET)<input class="md-in" id="evStart" type="time" value="21:00"></label>
+<label style="display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: #AEA49A">Ends (ET)<input class="md-in" id="evEnd" type="time" value="23:00"></label>
+</div>
+<label style="display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: #AEA49A">Note (shows on the Events page and in Discord)<textarea class="md-in" id="evNote" rows="2" maxlength="600" placeholder="Invites go out 15 minutes before. Bring fire resistance."></textarea></label>
+<div style="border-top: 1px solid #362D2A; padding-top: 12px; display: flex; flex-direction: column; gap: 8px">
+<span class="md-lab">IN DISCORD</span>
+<label style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 15px; color: #CFC7BE">Post the signup message in <select class="md-in" id="evPostCh" style="max-width: 240px"><option value="">don’t post it</option></select></label>
+<p style="font-size: 13px; color: #8F857C">The bot’s post listing who’s coming by role, with a Sign up button. It updates itself.</p>
+<label style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 15px; color: #CFC7BE"><input type="checkbox" id="evDiscord" style="width: 18px; height: 18px; accent-color: #A3BC6E"> Also add it to Discord’s Events list, in <select class="md-in" id="evWhere" style="max-width: 240px"><option value="">no voice channel</option></select></label>
+<p style="font-size: 13px; color: #8F857C">Optional. People click Interested and Discord reminds them when it starts. No class signup there; that’s the post above.</p>
+</div>
+<p id="evOut" style="font-size: 15px; color: #CFC7BE; min-height: 20px"></p>
+<div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center"><button type="button" id="evSave" class="rs-btn rs-btn-p">CREATE EVENT</button><button type="button" id="evCancel" class="rs-btn">CANCEL</button>
+<button type="button" id="evDel" class="rs-btn" style="margin-left: auto; border-color: #5A2A27; color: #D96A5F">DELETE EVENT</button></div>
+</div>
+</dialog>
+
+<h3 id="sTitle" style="font-size: 22px; margin-top: 10px; border-top: 1px solid #362D2A; padding-top: 18px"></h3>
 <div class="rs-tally" id="tally"></div>
 <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center"><div style="display: flex; flex-wrap: wrap; gap: 8px" id="sFilter"></div><button type="button" id="botSetup" class="rs-btn" style="margin-left: auto">SET UP DISCORD BOT</button><button type="button" id="postNow" class="rs-btn">POST SUMMARY TO DISCORD NOW</button></div>
 <p id="botOut" hidden style="font-size: 15px; color: #CFC7BE"></p>
-<div class="rs-wrap"><table class="rs-table"><thead><tr><th>Character</th><th>Discord</th><th>Class</th><th class="n">Lvl</th><th>Dec 9</th><th>Attunement / later</th><th>Notes</th><th>Saved</th><th></th></tr></thead><tbody id="sRows"></tbody></table></div>
+
+<div class="rs-wrap"><table class="rs-table"><thead><tr><th>Character</th><th>Discord</th><th>Class</th><th class="n">Lvl</th><th id="ansHead">Answer</th><th>Attunement / later</th><th>Notes</th><th>Saved</th><th></th></tr></thead><tbody id="sRows"></tbody></table></div>
 </div>
 
 <!-- CHARACTERS -->
@@ -131,6 +169,138 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 <p style="font-size: 15px; color: #AEA49A">Guild characters come from the game and can’t be deleted, only released. Characters added by hand (or ones that left the guild) can be deleted.</p>
 <input class="md-in" type="search" id="cQ" placeholder="Search characters" style="max-width: 360px">
 <div class="rs-wrap"><table class="rs-table"><thead><tr><th>Character</th><th>Source</th><th>Class</th><th class="n">Lvl</th><th class="n">Devices claimed</th><th></th></tr></thead><tbody id="cRows"></tbody></table></div>
+</div>
+
+<!-- DKP -->
+<div data-tab="dkp" hidden style="display: flex; flex-direction: column; gap: 14px">
+<datalist id="dkChars"></datalist>
+<div class="md-card" style="gap: 10px; border-color: #CDB07C">
+<span class="md-lab" style="color: #CDB07C">THIS WEEK’S SHEET</span>
+<p id="dkStatus" style="font-size: 16px; color: #CFC7BE"></p>
+<div style="display: flex; flex-wrap: wrap; gap: 8px"><button type="button" id="dkApprove" class="rs-btn rs-btn-p">APPROVE SHEET</button><button type="button" id="dkCsvBal" class="rs-btn">DOWNLOAD BALANCES</button><button type="button" id="dkCsvTx" class="rs-btn">DOWNLOAD FULL LEDGER</button></div>
+<p style="font-size: 14px; color: #8F857C">Downloads are spreadsheet files (.csv) that open in Excel or Google Sheets.</p>
+<div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center; border-top: 1px solid #362D2A; padding-top: 12px"><span class="md-lab" style="margin-right: 6px">IN-GAME ADDON</span><button type="button" id="dkAddonCopy" class="rs-btn">COPY SHEET FOR THE ADDON</button><button type="button" id="dkAddonPaste" class="rs-btn">PASTE RESULTS FROM THE ADDON</button></div>
+<p id="dkAddonMsg" style="font-size: 14px; color: #CFC7BE" hidden></p>
+<div id="dkAddonBox" hidden><div style="display: flex; flex-direction: column; gap: 8px">
+<p style="font-size: 14px; color: #8F857C">In game, the loot master types <code>/mdkp export</code>, presses Ctrl+C, and pastes here. Pasting the same results twice is fine: ones already on the site are skipped.</p>
+<textarea id="dkAddonText" class="md-in" rows="4" placeholder="MDKPR1:..." style="font-family: monospace; font-size: 13px"></textarea>
+<div id="dkAddonPrev"></div>
+<div><button type="button" id="dkAddonGo" class="rs-btn rs-btn-p" hidden>ADD THESE AS DRAFTS</button></div>
+</div></div>
+</div>
+
+<div role="tablist" id="dkViews" style="display: flex; flex-wrap: wrap; gap: 8px"></div>
+
+<!-- DKP: overview -->
+<div data-dv="overview" style="display: flex; flex-direction: column; gap: 14px">
+<div class="rs-tally" id="dkTally"></div>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 14px">
+<div class="md-card" style="gap: 10px"><span class="md-lab">WHERE BALANCES SIT</span><div id="dkDist"></div></div>
+<div class="md-card" style="gap: 10px"><span class="md-lab">DKP SPENT EACH RAID NIGHT</span><div id="dkSpent"></div></div>
+</div>
+</div>
+
+<!-- DKP: people -->
+<div data-dv="people" hidden style="display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center"><input class="md-in" type="search" id="dkPQ" placeholder="Search people" style="max-width: 260px"><div id="dkPCls" style="display: flex; flex-wrap: wrap; gap: 6px"></div></div>
+<div class="rs-wrap"><table class="rs-table"><thead><tr id="dkPHead"></tr></thead><tbody id="dkPRows"></tbody></table></div>
+<p style="font-size: 14px; color: #8F857C">Click a name to see everything for that person. Balance = Earned + Adjusted − Spent − Decay. Earned is starting DKP plus raid and bench points; Adjusted is officer adjustments and fines; Decay is decay officers hand out. Points that would have gone past the cap aren’t counted. Balances include changes that haven’t been approved yet; the small “+5 waiting” under a balance is how much of it is still waiting for the sheet to be approved. Attendance counts raid nights since that person’s first one.</p>
+</div>
+
+<!-- DKP: one person -->
+<div data-dv="person" hidden style="display: flex; flex-direction: column; gap: 14px">
+<button type="button" id="dkBack" class="link-btn" style="align-self: flex-start">← All people</button>
+<div id="dkPerson"></div>
+</div>
+
+<!-- DKP: raid nights -->
+<div data-dv="nights" hidden style="display: flex; flex-direction: column; gap: 12px">
+<div id="dkNList" style="display: flex; flex-wrap: wrap; gap: 8px"></div>
+<div id="dkNight1"></div>
+</div>
+
+<!-- DKP: loot -->
+<div data-dv="loot" hidden style="display: flex; flex-direction: column; gap: 12px">
+<input class="md-in" type="search" id="dkLQ" placeholder="Search items or winners" style="max-width: 320px">
+<div class="rs-wrap"><table class="rs-table"><thead><tr id="dkLHead"></tr></thead><tbody id="dkLRows"></tbody></table></div>
+</div>
+
+<!-- DKP: enter and fix -->
+<div data-dv="enter" hidden style="display: flex; flex-direction: column; gap: 14px">
+<form id="dkNight" class="md-card" novalidate style="gap: 10px">
+<span class="md-lab">RAID NIGHT ATTENDANCE</span>
+<p style="font-size: 14px; color: #8F857C">For now this is how attendance gets in. Later the bidding tool fills it in, and this is for fixes like bench. Tick who was there at the start and at the end. Bench gets both. Someone’s alts count toward the same person, once a night. First-timers also get their starting DKP.</p>
+<div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center">
+<input class="md-in" type="date" id="dkDate" style="width: auto">
+<input class="md-in" type="text" id="dkGroup" maxlength="40" placeholder="Group (optional), like Group A" style="max-width: 260px">
+<select class="md-in" id="dkKind" style="width: auto"><option value="raid">Raid night</option><option value="optional">Optional raid</option><option value="other">Not a raid (attendance only)</option></select>
+<span id="dkPtsBox" hidden><input class="md-in" type="number" id="dkPtsS" min="0" max="50" title="Points at start" style="width: 80px"><input class="md-in" type="number" id="dkPtsE" min="0" max="50" title="Points at end" style="width: 80px"></span>
+<input class="md-in" type="search" id="dkQ" placeholder="Filter names" style="max-width: 200px">
+<button type="button" id="dkFill" class="rs-btn">TICK SIGNED-UP YES / PROBABLY</button>
+<button type="button" id="dkClear" class="rs-btn">CLEAR</button>
+</div>
+<p id="dkNightMode" hidden style="font-size: 15px; color: #CDB07C; border: 1px solid #CDB07C; border-radius: 6px; padding: 10px 12px"></p>
+<div class="rs-wrap" style="max-height: 420px; overflow: auto"><table class="rs-table"><thead><tr><th>Character</th><th>Signup</th><th class="n">Start</th><th class="n">End</th><th class="n">Bench</th></tr></thead><tbody id="dkRows"></tbody></table></div>
+<div><button type="submit" id="dkNightGo" class="rs-btn rs-btn-p">SAVE RAID NIGHT</button></div>
+</form>
+
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px">
+<form id="dkAward" class="md-card" novalidate style="gap: 8px">
+<span class="md-lab">ADD A MISSED LOOT AWARD</span>
+<p style="font-size: 14px; color: #8F857C">Only for loot the bidding tool didn’t record.</p>
+<input class="md-in" list="dkChars" id="dkAChar" placeholder="Winner (character)">
+<input class="md-in" id="dkAItem" maxlength="80" placeholder="Item name">
+<input class="md-in" type="number" id="dkAAmt" min="0" placeholder="Winning bid">
+<div><button type="submit" class="rs-btn rs-btn-p">ADD AWARD</button></div>
+</form>
+<form id="dkAdj" class="md-card" novalidate style="gap: 8px">
+<span class="md-lab">ADJUSTMENT, DECAY OR FINE</span>
+<select class="md-in" id="dkJType"><option value="adjust">Adjustment (add or take away)</option><option value="decay">Decay (weeks missed)</option><option value="fine">Fine</option></select>
+<input class="md-in" list="dkChars" id="dkJChar" placeholder="Character">
+<input class="md-in" type="number" id="dkJAmt" placeholder="Amount, like 5 or -10">
+<input class="md-in" id="dkJNote" maxlength="120" placeholder="Reason">
+<div><button type="submit" class="rs-btn rs-btn-p">ADD IT</button></div>
+<p style="font-size: 13px; color: #8F857C">There’s no automatic decay. Decay and fines are handed out here, one person at a time, and always take DKP away.</p>
+</form>
+</div>
+
+<span class="md-lab">DRAFT CHANGES (NOT OFFICIAL UNTIL APPROVED)</span>
+<div class="rs-wrap"><table class="rs-table"><thead><tr><th>When</th><th>Person</th><th class="n">Change</th><th>What</th><th>By</th><th></th></tr></thead><tbody id="dkDrafts"></tbody></table></div>
+
+<span class="md-lab">BALANCES</span>
+<div class="rs-wrap"><table class="rs-table"><thead><tr><th>Person</th><th>Alts</th><th class="n">Approved</th><th class="n">After this sheet</th></tr></thead><tbody id="dkBal"></tbody></table></div>
+
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px">
+<form id="dkLink" class="md-card" novalidate style="gap: 8px">
+<span class="md-lab">ALTS SHARE THEIR MAIN’S DKP</span>
+<input class="md-in" list="dkChars" id="dkLAlt" placeholder="Alt">
+<input class="md-in" list="dkChars" id="dkLMain" placeholder="is an alt of (main)">
+<div><button type="submit" class="rs-btn rs-btn-p">LINK</button></div>
+<div id="dkLinks" style="display: flex; flex-direction: column; gap: 4px; font-size: 15px"></div>
+</form>
+<form id="dkSet" class="md-card" novalidate style="gap: 8px">
+<span class="md-lab">SETTINGS</span>
+<div id="dkSetRows" style="display: grid; grid-template-columns: 1fr 90px; gap: 6px 10px; align-items: center; font-size: 15px"></div>
+<div><button type="submit" class="rs-btn">SAVE SETTINGS</button></div>
+</form>
+</div>
+<div class="md-card" style="gap: 10px">
+<span class="md-lab">PAPER TRAIL</span>
+<p style="font-size: 15px; color: #CFC7BE">Every DKP action on the site, who did it and when: raid nights entered, awards, adjustments, removed drafts (with what was removed), approvals (with everyone’s balances at that moment), alt links, settings changes, decay and fines, and Start over. Nothing can edit or delete it, including Start over.</p>
+<div style="display: flex; flex-wrap: wrap; gap: 8px"><button type="button" id="dkCsvAudit" class="rs-btn">DOWNLOAD PAPER TRAIL</button><button type="button" id="dkGit" class="rs-btn">BACK UP TO GITHUB NOW</button></div>
+<p style="font-size: 14px; color: #8F857C">Balances, the full ledger and this paper trail also go to a private GitHub repo automatically: every time a sheet is approved, plus Tuesday and Thursday at 3pm ET as a safety net.</p>
+<div class="rs-wrap" style="max-height: 360px; overflow: auto"><table class="rs-table"><thead><tr><th>When</th><th>Who</th><th>What happened</th></tr></thead><tbody id="dkAudit"></tbody></table></div>
+<span class="md-lab" style="margin-top: 6px">BACKUPS</span>
+<p style="font-size: 14px; color: #8F857C">A full copy of all DKP data is saved automatically right before anything wipes it. Each one downloads as a ledger spreadsheet.</p>
+<div id="dkArch" style="display: flex; flex-direction: column; gap: 6px"></div>
+</div>
+<div class="md-card" style="gap: 8px; border-color: #5A2A27">
+<span class="md-lab" style="color: #D96A5F">START OVER</span>
+<p style="font-size: 15px; color: #CFC7BE">Deletes every raid night, award, adjustment, sheet and balance. Settings and alt links stay, and a backup is saved first. Use it to clear test data before raids start.</p>
+<div style="display: flex; flex-wrap: wrap; gap: 8px"><input class="md-in" id="dkResetTxt" placeholder="Type RESET" style="max-width: 200px"><button type="button" id="dkReset" class="rs-btn">DELETE ALL DKP DATA</button></div>
+<div id="dkDemoRow" hidden style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center; border-top: 1px solid #362D2A; padding-top: 10px; margin-top: 4px"><button type="button" id="dkDemo" class="rs-btn">FILL WITH EXAMPLE DATA</button><span style="font-size: 14px; color: #8F857C">Preview site only. Replaces everything with six made-up November raid nights.</span></div>
+</div>
+</div>
 </div>
 
 <!-- LOG -->
@@ -178,42 +348,372 @@ $('login').addEventListener('submit',async e=>{
 $('logout').addEventListener('click',()=>{saveSess(null);showLogin()});
 $('refresh').addEventListener('click',()=>load());
 
-const TABS=[['signups','Signups'],['characters','Characters'],['log','Change log'],['board','Bulletin board']];
+const TABS=[['signups','Events'],['dkp','DKP'],['characters','Characters'],['log','Change log'],['board','Bulletin board']];
 function drawTabs(){
  $('tabs').innerHTML=TABS.map(([k,l])=>`<button type="button" data-t="${k}" role="tab" aria-selected="${tab===k}" style='${G.chipStyle(tab===k)}'>${l.toUpperCase()}</button>`).join('');
  document.querySelectorAll('[data-tab]').forEach(el=>{el.hidden=el.dataset.tab!==tab});
 }
-$('tabs').addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(!b)return;tab=b.dataset.t;drawTabs();if(tab==='board')loadBoard()});
+$('tabs').addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(!b)return;tab=b.dataset.t;drawTabs();if(tab==='board')loadBoard();if(tab==='dkp')loadDkp()});
 
 function confirmBtn(btn,label,fn){
  if(!btn.dataset.sure){btn.dataset.sure='1';const old=btn.textContent;btn.textContent=label;setTimeout(()=>{delete btn.dataset.sure;btn.textContent=old},4000);return}
  delete btn.dataset.sure;fn();
 }
+async function actEv(path,key,done){try{await oapi(path,{key,event:evCur});$('msg').textContent=done;await load()}catch(e){$('msg').textContent=e.message}}
 async function act(path,key,done){try{await oapi(path,{key});$('msg').textContent=done;await load()}catch(e){$('msg').textContent=e.message}}
+
+
+/* ---------- DKP ---------- */
+let dk=null;const tick={start:new Set(),end:new Set(),bench:new Set()};
+const KIND={start:'Starting DKP','attend-start':'Raid start','attend-end':'Raid end',bench:'Bench',award:'Loot',adjust:'Adjustment',decay:'Decay',fine:'Fine','attend-fix':'Attendance fix'};
+const SETL=[['cap','DKP cap'],['start','Starting DKP (first raid night)'],['attendStart','Points at raid start'],['attendEnd','Points at raid end'],['missFree','Weeks someone can miss before decay'],['missDecay','Decay per missed week after that']];
+const charKey=v=>{v=String(v||'').trim().toLowerCase();const c=data.characters.find(x=>x.name.toLowerCase()===v);return c?c.key:''};
+async function loadDkp(){
+ try{dk=await oapi('dkp-data');drawDkp()}catch(e){$('msg').textContent=e.message}
+ try{const [a,b]=await Promise.all([oapi('dkp-audit'),oapi('dkp-archives')]);dkAud=a.entries;dkArc=b.archives;drawAudit()}catch(e){}
+}
+function drawDkp(){
+ if(!dk||!data)return;
+ const chars=data.characters.filter(c=>c.in_guild!==false);
+ $('dkChars').innerHTML=chars.map(c=>`<option value="${esc(c.name)}">`).join('');
+ if(!$('dkDate').value)$('dkDate').value=new Date().toLocaleDateString('en-CA');
+ $('dkStatus').innerHTML=(dk.approvedAt?`Last approved ${esc(when(dk.approvedAt))}${dk.approvedBy?' by '+esc(dk.approvedBy):''}.`:'Nothing approved yet.')+` <b style="color:#F1ECE6">${dk.drafts.length}</b> draft ${dk.drafts.length===1?'change':'changes'} waiting.`;
+ drawDkRows();
+ $('dkDrafts').innerHTML=dk.drafts.slice().reverse().map(t=>`<tr><td data-l="When" style="white-space:nowrap;color:#8F857C">${esc(when(t.at))}</td><td data-l="Person"><strong>${esc(t.name)}</strong>${t.charName&&t.charName!==t.name?` <span style="color:#8F857C">(${esc(t.charName)})</span>`:''}</td><td data-l="Change" class="n" style="color:${t.delta<0?'#D96A5F':'#A3BC6E'}">${t.delta>0?'+':''}${t.delta}</td><td data-l="What">${esc(KIND[t.kind]||t.kind)}${t.item?': '+esc(t.item):''}${t.note&&t.kind!=='start'&&t.kind!=='decay'&&t.kind!=='bench'?' · '+esc(t.note):''}</td><td data-l="By">${esc(t.by||'')}</td><td><button type="button" class="link-btn" data-dk-rm="${esc(t.id)}">Remove</button></td></tr>`).join('')||'<tr><td colspan="6" style="color:#8F857C">No draft changes.</td></tr>';
+ $('dkBal').innerHTML=dk.people.map(p=>`<tr><td data-l="Person"><strong>${esc(p.name)}</strong></td><td data-l="Alts" style="color:#AEA49A">${esc(p.alts.join(', ')||'—')}</td><td data-l="Approved" class="n">${p.approved}</td><td data-l="After this sheet" class="n" style="color:${p.draft!==p.approved?'#CDB07C':'inherit'}">${p.draft}</td></tr>`).join('')||'<tr><td colspan="4" style="color:#8F857C">No DKP yet. Save a raid night to start.</td></tr>';
+ $('dkLinks').innerHTML=dk.links.map(l=>`<div>${esc(l.name)} → ${esc(l.mainName)} <button type="button" class="link-btn" data-dk-unlink="${esc(l.key)}">Unlink</button></div>`).join('')||'<span style="color:#8F857C">No alts linked yet.</span>';
+ $('dkSetRows').innerHTML=SETL.map(([k,l])=>`<label for="dkS-${k}">${l}</label><input class="md-in" type="number" id="dkS-${k}" data-set="${k}" value="${esc(dk.settings[k])}">`).join('');
+ dkCompute();drawDkViews();
+}
+function drawDkRows(){
+ const q=low($('dkQ').value).trim(), R={Yes:0,Probably:1,'Not sure yet':2,No:3};
+ const list=data.characters.filter(c=>c.in_guild!==false&&(!q||low(c.name).includes(q)))
+  .sort((a,b)=>((a.signup?R[a.signup.dec9]:9)-(b.signup?R[b.signup.dec9]:9))||(b.level-a.level)||a.name.localeCompare(b.name));
+ const box=(k,f)=>`<input type="checkbox" data-tk="${f}" data-k="${esc(k)}" ${tick[f].has(k)?'checked':''} aria-label="${f}" style="width:20px;height:20px">`;
+ $('dkRows').innerHTML=list.map(c=>`<tr><td data-l="Character">${G.dot(c.cls)}<strong>${esc(c.name)}</strong> <span style="color:#8F857C">${esc(c.level)}</span></td><td data-l="Signup" style="color:#AEA49A">${esc(c.signup?c.signup.dec9:'—')}</td><td class="n">${box(c.key,'start')}</td><td class="n">${box(c.key,'end')}</td><td class="n">${box(c.key,'bench')}</td></tr>`).join('');
+}
+
+/* ---------- DKP views ---------- */
+let dkView='overview',dkSel='',dkNightSel='',dkPSort=['draft',-1],dkLSort=['at',-1],dkPClass='';
+const DV=[['overview','Overview'],['people','People'],['nights','Raid nights'],['loot','Loot'],['enter','Enter & fix']];
+const ymd=t=>new Date(t).toLocaleDateString('en-CA');
+const dayL=d=>new Date(d+'T12:00:00').toLocaleDateString([], {weekday:'short',month:'short',day:'numeric'});
+let S=null;
+function dkCompute(){
+ const nights=dk.nights.slice().sort((a,b)=>a.at.localeCompare(b.at));
+ const nightOf=t=>{if(t.night)return t.night;if(t.kind==='decay')return '';const d=ymd(t.at);let best='';for(const n of nights){if(n.at<=t.at&&(new Date(t.at)-new Date(n.at))<30*3600e3)best=n.id;if(n.date===d&&!best)best=n.id}return best};
+ const nkey={};nights.forEach(n=>{nkey[n.id]=n.date+'|'+(n.group||'')});const nk=id=>nkey[id]||id;
+ const P={},cap=dk.settings.cap;
+ dk.people.forEach(p=>{P[p.person]={...p,earned:0,spent:0,decay:0,items:[],nc:{},adj:0,overCap:0,nids:new Set(),present:new Set(),full:new Set(),line:[],bal:0,first:''}});
+ for(const t of dk.tx){
+  const p=P[t.person];if(!p)continue;
+  t.n=nightOf(t);
+  // Count what actually moved the balance, so Balance = Earned + Adjusted − Spent − Decay.
+  const was=p.bal;p.bal=t.delta>=0?Math.min(cap,p.bal+t.delta):Math.max(0,p.bal+t.delta);const got=p.bal-was;p.line.push([t.at,p.bal,t.status]);
+  if(t.delta>0&&got<t.delta)p.overCap+=t.delta-got;
+  if(t.kind==='award'){p.spent-=got;p.items.push(t)}else if(t.kind==='decay')p.decay-=got;else if(t.kind==='adjust'||t.kind==='fine')p.adj+=got;else p.earned+=got;
+  if(t.n&&['attend-start','attend-end','bench','attend-fix'].includes(t.kind)){const c=(p.nc[t.n]=p.nc[t.n]||{}),k=t.kind==='attend-fix'?t.undo:t.kind;c[k]=(c[k]||0)+(t.kind==='attend-fix'?-1:1)}
+ }
+ // Optional nights earn DKP but don't count toward attendance.
+ const regular=nights.filter(n=>(n.kind||'raid')==='raid');
+ // Optional raids and non-raid events are kept as counts, for the record.
+ Object.values(P).forEach(p=>{p.opt=0;p.ev=0;for(const n of nights){if(n.kind!=='optional'&&n.kind!=='other')continue;const c=p.nc[n.id];if(c&&(c['attend-start']>0||c['attend-end']>0||c.bench>0))n.kind==='optional'?p.opt++:p.ev++}});
+ Object.values(P).forEach(p=>{for(const n of regular){const c=p.nc[n.id];if(!c)continue;if(c['attend-start']>0||c.bench>0){p.present.add(nk(n.id));p.nids.add(n.id);if(!p.first)p.first=nk(n.id)}if(c['attend-end']>0||c.bench>0)p.full.add(nk(n.id))}});
+ const order=[...new Set(regular.map(n=>nk(n.id)))],idOrder=nights.map(n=>n.id);
+ Object.values(P).forEach(p=>{const i=order.indexOf(p.first);p.held=i<0?0:order.length-i;p.att=p.held?Math.min(1,p.present.size/p.held):0;p.last=[...p.nids].sort((a,b)=>idOrder.indexOf(b)-idOrder.indexOf(a))[0]||''});
+ S={P,nights,byNight:Object.fromEntries(nights.map(n=>[n.id,n]))};
+}
+const nLabel=id=>{const n=S.byNight[id];return n?dayL(n.date)+(n.group?' · '+n.group:''):''};
+const pct=x=>Math.round(x*100)+'%';
+const bars=(rows,unit='')=>{const max=Math.max(1,...rows.map(r=>r[1]));return rows.map(([l,v,sub])=>`<div style="display:grid;grid-template-columns:110px 1fr 54px;gap:10px;align-items:center;font-size:14px;margin:4px 0"><span style="color:#AEA49A;white-space:nowrap">${esc(l)}</span><div style="height:14px;background:#241E1C;border-radius:3px"><div style="height:14px;width:${(v/max*100).toFixed(1)}%;background:${sub||'#A3BC6E'};border-radius:3px"></div></div><span class="n" style="text-align:right;color:#F1ECE6">${v}${unit}</span></div>`).join('')};
+function drawDkViews(){
+ $('dkViews').innerHTML=DV.map(([k,l])=>`<button type="button" data-dv-go="${k}" style='${G.chipStyle(dkView===k||(dkView==='person'&&k==='people'))};min-height:38px'>${l.toUpperCase()}</button>`).join('');
+ document.querySelectorAll('[data-dv]').forEach(el=>{el.hidden=el.dataset.dv!==dkView});
+ if(dkView==='overview')drawOverview();if(dkView==='people')drawPeople();if(dkView==='person')drawPerson();if(dkView==='nights')drawNights();if(dkView==='loot')drawLoot();
+}
+$('dkViews').addEventListener('click',e=>{const b=e.target.closest('[data-dv-go]');if(!b)return;dkView=b.dataset.dvGo;drawDkViews();if(dkView==='enter')syncNightForm()});
+function drawOverview(){
+ const ps=Object.values(S.P),cap=dk.settings.cap,tot=ps.reduce((a,p)=>a+p.draft,0),items=dk.tx.filter(t=>t.kind==='award').length;
+ $('dkTally').innerHTML=[['People',ps.length],['DKP in the guild',tot],['Average',ps.length?Math.round(tot/ps.length):0],['At the cap',ps.filter(p=>p.draft>=cap).length],['Raid nights',S.nights.length],['Items awarded',items]].map(([l,n])=>`<div class="md-card"><span class="md-lab">${esc(l.toUpperCase())}</span><strong style="font:700 clamp(26px,3.6vw,36px)/1.05 Cinzel,serif;color:#F7F2EC">${n}</strong></div>`).join('');
+ const step=Math.max(10,Math.ceil(cap/5/10)*10),buckets=[];
+ for(let lo=0;lo<cap;lo+=step){const hi=Math.min(cap-1,lo+step-1);buckets.push([`${lo}–${hi}`,ps.filter(p=>p.draft>=lo&&p.draft<=hi).length])}
+ buckets.push([`${cap} (cap)`,ps.filter(p=>p.draft>=cap).length,'#CDB07C']);
+ $('dkDist').innerHTML=bars(buckets)+'<p style="font-size:13px;color:#8F857C;margin-top:6px">People per balance range, including draft changes.</p>';
+ const sp=S.nights.map(n=>[dayL(n.date)+(n.group?' '+n.group:''),-dk.tx.filter(t=>t.kind==='award'&&t.n===n.id).reduce((a,t)=>a+t.delta,0),'#D96A5F']);
+ $('dkSpent').innerHTML=sp.length?bars(sp,''):'<p style="color:#8F857C">No raid nights yet.</p>';
+}
+const PCOLS=[['name','Person'],['cls','Class'],['draft','Balance'],['earned','Earned'],['adj','Adjusted'],['spent','Spent'],['decay','Decay'],['items','Items'],['att','Attendance'],['last','Last raid']];
+function drawPeople(){
+ const q=low($('dkPQ').value).trim(),cls=[...new Set(Object.values(S.P).map(p=>p.cls).filter(Boolean))].sort();
+ $('dkPCls').innerHTML=['',...cls].map(c=>`<button type="button" data-pc="${esc(c)}" style='${G.chipStyle(dkPClass===c)};min-height:34px;text-transform:none;letter-spacing:.02em'>${c?G.dot(c)+esc(c):'All classes'}</button>`).join('');
+ $('dkPHead').innerHTML=PCOLS.map(([k,l])=>`<th class="${['draft','earned','adj','spent','decay','items','att'].includes(k)?'n':''}"><button type="button" class="link-btn" data-ps="${k}" style="color:inherit;font:inherit;letter-spacing:inherit">${l}${dkPSort[0]===k?(dkPSort[1]<0?' ↓':' ↑'):''}</button></th>`).join('');
+ const val=(p,k)=>k==='items'?p.items.length:k==='last'?(S.byNight[p.last]?.at||''):p[k];
+ const list=Object.values(S.P).filter(p=>(!q||low(p.name).includes(q)||p.alts.some(a=>low(a).includes(q)))&&(!dkPClass||p.cls===dkPClass))
+  .sort((a,b)=>{const x=val(a,dkPSort[0]),y=val(b,dkPSort[0]);return (typeof x==='string'?String(x).localeCompare(y):x-y)*dkPSort[1]||a.name.localeCompare(b.name)});
+ const cap=dk.settings.cap;
+ $('dkPRows').innerHTML=list.map(p=>`<tr><td data-l="Person"><button type="button" class="link-btn" data-person="${esc(p.person)}" style="color:#F1ECE6;font-weight:600">${esc(p.name)}</button>${p.alts.length?`<span style="color:#8F857C;font-size:13px"> +${p.alts.length} alt${p.alts.length>1?'s':''}</span>`:''}</td><td data-l="Class">${p.cls?G.dot(p.cls)+esc(p.cls):'—'}</td><td data-l="Balance" class="n" style="color:${p.draft>=cap?'#CDB07C':'#F1ECE6'};font-weight:600">${p.draft}${p.draft!==p.approved?`<span style="display:block;color:#CDB07C;font-weight:400;font-size:12px">${p.draft-p.approved>0?'+':''}${p.draft-p.approved} waiting</span>`:''}</td><td data-l="Earned" class="n">${p.earned}</td><td data-l="Adjusted" class="n" style="color:${p.adj?'#F1ECE6':'#8F857C'}">${p.adj>0?'+':''}${p.adj}</td><td data-l="Spent" class="n">${p.spent}</td><td data-l="Decay" class="n">${p.decay}</td><td data-l="Items" class="n">${p.items.length}</td><td data-l="Attendance" class="n">${p.held?`${pct(p.att)} <span style="color:#8F857C;font-size:13px">${p.present.size}/${p.held}</span>`:'—'}${p.opt||p.ev?`<span style="display:block;color:#8F857C;font-size:13px">${[p.opt?`+${p.opt} optional`:'',p.ev?`${p.ev} event${p.ev>1?'s':''}`:''].filter(Boolean).join(' · ')}</span>`:''}</td><td data-l="Last raid" style="color:#AEA49A;white-space:nowrap">${esc(p.last?nLabel(p.last):'—')}</td></tr>`).join('')||'<tr><td colspan="10" style="color:#8F857C">Nobody matches.</td></tr>';
+}
+$('dkPQ').addEventListener('input',drawPeople);
+$('dkPCls').addEventListener('click',e=>{const b=e.target.closest('[data-pc]');if(b){dkPClass=b.dataset.pc;drawPeople()}});
+$('dkPHead').addEventListener('click',e=>{const b=e.target.closest('[data-ps]');if(!b)return;const k=b.dataset.ps;dkPSort=dkPSort[0]===k?[k,-dkPSort[1]]:[k,['name','cls'].includes(k)?1:-1];drawPeople()});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-person]');if(!b||!S)return;dkSel=b.dataset.person;dkView='person';drawDkViews();window.scrollTo({top:$('dkViews').getBoundingClientRect().top+scrollY-20})});
+$('dkBack').addEventListener('click',()=>{dkView='people';drawDkViews()});
+const KLINE=t=>`${esc(KIND[t.kind]||t.kind)}${t.item?': '+esc(t.item):''}${t.note&&!['start','bench'].includes(t.kind)?' · '+esc(t.note):''}`;
+const SRCL={manual:'Entered by hand',edit:'Changed later',auto:'Automatic',example:'Example data',addon:'From the addon',bot:'From the Discord bot'};
+const srcTag=t=>{const s=t.source||'manual',w=`${SRCL[s]||s}${t.by&&s!=='auto'?' by '+t.by:''}${t.entered?' · '+whenL(t.entered):''}`;return `<span style="display:block;font-size:12px;color:${s==='edit'?'#CDB07C':'#8F857C'}" title="${esc(w)}">${esc(w)}</span>`};
+const txRow=(t,showWho)=>`<tr><td data-l="What">${showWho?`<button type="button" class="link-btn" data-person="${esc(t.person)}" style="color:#F1ECE6">${esc(S.P[t.person]?.name||t.person)}</button> · `:''}${KLINE(t)}${t.charName&&S.P[t.person]&&t.charName!==S.P[t.person].name?` <span style="color:#8F857C">(on ${esc(t.charName)})</span>`:''}${srcTag(t)}</td><td data-l="Change" class="n" style="color:${t.delta<0?'#D96A5F':'#A3BC6E'}">${t.delta>0?'+':''}${t.delta}</td><td data-l="Status">${t.status==='draft'?'<span style="color:#CDB07C">Draft</span>':'<span style="color:#8F857C">Approved</span>'}</td><td>${t.status==='draft'?`<button type="button" class="link-btn" data-dk-rm="${esc(t.id)}">Remove</button>`:''}</td></tr>`;
+function chart(line,cap){
+ if(line.length<2)return '';
+ const W=640,H=160,t0=new Date(line[0][0]).getTime(),t1=new Date(line[line.length-1][0]).getTime()||t0+1,x=t=>((new Date(t).getTime()-t0)/Math.max(1,t1-t0))*(W-40)+30,y=v=>H-20-(v/cap)*(H-36);
+ let d='';line.forEach(([t,v],i)=>{d+=(i?`H${x(t).toFixed(1)}V${y(v).toFixed(1)}`:`M${x(t).toFixed(1)} ${y(v).toFixed(1)}`)});
+ return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Balance over time" style="width:100%;height:auto;max-height:200px"><line x1="30" x2="${W-10}" y1="${y(cap)}" y2="${y(cap)}" stroke="#CDB07C" stroke-dasharray="4 4" stroke-width="1"/><text x="${W-12}" y="${y(cap)-4}" fill="#CDB07C" font-size="11" text-anchor="end">cap ${cap}</text><line x1="30" x2="${W-10}" y1="${y(0)}" y2="${y(0)}" stroke="#362D2A"/><path d="${d}" fill="none" stroke="#A3BC6E" stroke-width="2.5"/><text x="30" y="${H-4}" fill="#8F857C" font-size="11">${esc(dayL(ymd(line[0][0])))}</text><text x="${W-10}" y="${H-4}" fill="#8F857C" font-size="11" text-anchor="end">${esc(dayL(ymd(line[line.length-1][0])))}</text></svg>`;
+}
+function drawPerson(){
+ const p=S.P[dkSel];if(!p){$('dkPerson').innerHTML='<p style="color:#8F857C">Not found.</p>';return}
+ const mine=dk.tx.filter(t=>t.person===p.person),groups=new Map();
+ mine.slice().reverse().forEach(t=>{const k=t.n?'n:'+t.n:'d:'+ymd(t.at);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(t)});
+ const head=k=>k.startsWith('n:')?'Raid night · '+nLabel(k.slice(2)):dayL(k.slice(2));
+ $('dkPerson').innerHTML=`<div class="md-card" style="gap:12px">
+  <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;align-items:baseline"><h2 style="font-size:clamp(24px,3.4vw,34px)">${p.cls?G.dot(p.cls):''}${esc(p.name)}</h2><span style="color:#AEA49A">${p.alts.length?'Alts: '+esc(p.alts.join(', ')):'No alts linked'}</span></div>
+  <div style="display:flex;flex-wrap:wrap;gap:22px;align-items:baseline"><strong style="font:700 48px/1 Cinzel,serif;color:#CDB07C">${p.draft}</strong><span style="color:#AEA49A">approved ${p.approved} · earned ${p.earned}${p.adj?` · adjusted ${p.adj>0?'+':''}${p.adj}`:''} · spent ${p.spent} · decay ${p.decay}${p.overCap?` · <span title="Points that would have gone over the cap">${p.overCap} lost to the cap</span>`:''} · ${p.items.length} item${p.items.length===1?'':'s'} · attendance ${p.held?pct(p.att)+` (${p.present.size}/${p.held}, ${p.full.size} full)`:'—'}</span></div>
+  ${chart(p.line,dk.settings.cap)}
+  <div style="display:flex;flex-wrap:wrap;gap:8px"><button type="button" class="rs-btn" data-prefill="adj">ADD ADJUSTMENT</button><button type="button" class="rs-btn" data-prefill="award">ADD MISSED AWARD</button></div>
+ </div>`+[...groups].map(([k,list])=>`<div><span class="md-lab" style="display:block;margin:6px 0">${esc(head(k).toUpperCase())}</span><div class="rs-wrap"><table class="rs-table tx-table"><colgroup><col><col style="width:80px"><col style="width:110px"><col style="width:90px"></colgroup><tbody>${list.map(t=>txRow(t,false)).join('')}</tbody></table></div></div>`).join('');
+}
+$('dkPerson').addEventListener('click',e=>{const b=e.target.closest('[data-prefill]');if(!b)return;const p=S.P[dkSel];dkView='enter';drawDkViews();if(b.dataset.prefill==='adj'){$('dkJChar').value=p.name;$('dkJAmt').focus()}else{$('dkAChar').value=p.name;$('dkAItem').focus()}});
+function drawNights(){
+ const ns=S.nights.slice().reverse();
+ if(!dkNightSel||!S.byNight[dkNightSel])dkNightSel=ns[0]?.id||'';
+ $('dkNList').innerHTML=ns.map(n=>`<button type="button" data-ng="${esc(n.id)}" style='${G.chipStyle(dkNightSel===n.id)};min-height:36px;text-transform:none;letter-spacing:.02em'>${esc(dayL(n.date))}${n.group?' · '+esc(n.group):''}${n.kind==='optional'?' · optional':n.kind==='other'?' · not a raid':''}</button>`).join('')||'<p style="color:#8F857C">No raid nights yet.</p>';
+ const n=S.byNight[dkNightSel];if(!n){$('dkNight1').innerHTML='';return}
+ const lines=dk.tx.filter(t=>t.n===n.id),who=new Map();
+ lines.forEach(t=>{if(!['start','attend-start','attend-end','bench','attend-fix'].includes(t.kind))return;const e=who.get(t.person)||{s:0,e:0,b:0,pts:0,st:0,ed:null};if(t.source==='edit')e.ed=t;const k=t.kind==='attend-fix'?t.undo:t.kind,d=t.kind==='attend-fix'?-1:1;if(k==='attend-start')e.s+=d;if(k==='attend-end')e.e+=d;if(k==='bench')e.b+=d;if(t.kind==='start')e.st+=t.delta;else e.pts+=t.delta;who.set(t.person,e)});
+ for(const [k,e] of who)if(e.s<=0&&e.e<=0&&e.b<=0&&!e.st)who.delete(k);
+ if(dkNightEdit===n.id)return drawNightEdit(n,who);
+ const awards=lines.filter(t=>t.kind==='award'),other=lines.filter(t=>t.kind==='adjust'||(t.kind==='attend-fix')||(t.status==='draft'&&t.note==='Attendance fix'));
+ const yes='<span style="color:#A3BC6E">Yes</span>',no='<span style="color:#8F857C">—</span>';
+ $('dkNight1').innerHTML=`<div class="md-card" style="gap:12px"><h2 style="font-size:clamp(22px,3vw,28px)">${esc(dayL(n.date))}${n.group?' · '+esc(n.group):''}</h2>
+  <p style="color:#AEA49A">${who.size} ${who.size===1?'person':'people'} · ${[...who.values()].filter(e=>e.b>0).length} benched · ${awards.length} item${awards.length===1?"":"s"} for ${-awards.reduce((a,t)=>a+t.delta,0)} DKP · entered by ${esc(n.by||'')}</p>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:14px">
+  <div><span class="md-lab" style="display:block;margin-bottom:6px">ATTENDANCE</span><div class="rs-wrap"><table class="rs-table"><thead><tr><th>Person</th><th>Start</th><th>End</th><th>Bench</th><th class="n">Points</th></tr></thead><tbody>${[...who].sort((a,b)=>(S.P[a[0]]?.name||'').localeCompare(S.P[b[0]]?.name||'')).map(([pp,e])=>`<tr><td data-l="Person"><button type="button" class="link-btn" data-person="${esc(pp)}" style="color:#F1ECE6">${esc(S.P[pp]?.name||pp)}</button>${e.ed?`<span style="display:block;font-size:12px;color:#CDB07C">Changed later by ${esc(e.ed.by||'?')} · ${esc(whenL(e.ed.entered||e.ed.at))}</span>`:''}</td><td data-l="Start">${e.s>0?yes:no}</td><td data-l="End">${e.e>0?yes:no}</td><td data-l="Bench">${e.b>0?yes:no}</td><td data-l="Points" class="n">+${e.pts}${e.st?`<span style="display:block;color:#8F857C;font-size:12px">+${e.st} starting DKP</span>`:''}</td></tr>`).join('')}</tbody></table></div><div style="margin-top:8px"><button type="button" class="rs-btn" data-nedit="${esc(n.id)}">EDIT ATTENDANCE</button></div></div>
+  <div><span class="md-lab" style="display:block;margin-bottom:6px">LOOT AND ADJUSTMENTS</span><div class="rs-wrap"><table class="rs-table tx-table"><colgroup><col><col style="width:80px"><col style="width:110px"><col style="width:90px"></colgroup><tbody>${[...awards,...other].map(t=>txRow(t,true)).join('')||'<tr><td style="color:#8F857C">Nothing awarded.</td></tr>'}</tbody></table></div></div>
+  </div></div>`;
+}
+$('dkNList').addEventListener('click',e=>{const b=e.target.closest('[data-ng]');if(b){dkNightSel=b.dataset.ng;dkNightEdit='';drawNights()}});
+let dkNightEdit='',dkNE=null;
+function drawNightEdit(n,who){
+ if(!dkNE||dkNE.id!==n.id){dkNE={id:n.id,rows:new Map([...who].map(([pp,e])=>[pp,{s:e.s>0,e:e.e>0,b:e.b>0}]))}}
+ const box=(pp,f,v)=>`<input type="checkbox" data-ne="${esc(pp)}" data-f="${f}" ${v?'checked':''} style="width:20px;height:20px;accent-color:#A3BC6E">`;
+ const rows=[...dkNE.rows].sort((a,b)=>(S.P[a[0]]?.name||'').localeCompare(S.P[b[0]]?.name||''));
+ $('dkNight1').innerHTML=`<div class="md-card" style="gap:12px;border-color:#CDB07C"><h2 style="font-size:clamp(22px,3vw,28px)">Editing ${esc(dayL(n.date))}${n.group?' · '+esc(n.group):''}</h2>
+  <p style="color:#AEA49A;font-size:15px">Tick what actually happened. Bench gives full points on its own, so tick it for anyone who was sat for any part of the night. Untick everything to take someone off the night. Changes go in as drafts; anything already on an approved sheet gets a correction line instead of being erased.</p>
+  <div class="rs-wrap"><table class="rs-table"><thead><tr><th>Person</th><th>Start</th><th>End</th><th>Bench</th></tr></thead><tbody>${rows.map(([pp,r])=>`<tr><td data-l="Person">${esc(S.P[pp]?.name||pp)}</td><td data-l="Start">${box(pp,'s',r.s)}</td><td data-l="End">${box(pp,'e',r.e)}</td><td data-l="Bench">${box(pp,'b',r.b)}</td></tr>`).join('')||'<tr><td colspan="4" style="color:#8F857C">Nobody on this night yet.</td></tr>'}</tbody></table></div>
+  <div style="display:flex;flex-wrap:wrap;gap:8px"><input class="md-in" id="neAdd" list="dkChars" placeholder="Add someone who was there" style="max-width:300px"><button type="button" class="rs-btn" id="neAddGo">ADD</button></div>
+  <div style="display:flex;flex-wrap:wrap;gap:8px"><button type="button" class="rs-btn rs-btn-p" id="neSave">SAVE CHANGES</button><button type="button" class="rs-btn" id="neCancel">CANCEL</button></div></div>`;
+}
+$('dkNight1').addEventListener('click',e=>{
+ const ed=e.target.closest('[data-nedit]');if(ed){dkNightEdit=ed.dataset.nedit;dkNE=null;drawNights();return}
+ if(e.target.id==='neCancel'){dkNightEdit='';dkNE=null;drawNights();return}
+ if(e.target.id==='neAddGo'){const k=charKey($('neAdd').value);const c=(data?.characters||[]).find(x=>x.key===k);if(!c){$('msg').textContent='Pick a character from the list.';return}const pp=c.alt_of||c.key;if(!dkNE.rows.has(pp))dkNE.rows.set(pp,{s:true,e:true,b:false});if(!S.P[pp])S.P[pp]={name:c.name};drawNights();return}
+ if(e.target.id==='neSave'){const body={night:dkNE.id,start:[],end:[],bench:[]};for(const [pp,r] of dkNE.rows){if(r.s)body.start.push(pp);if(r.e)body.end.push(pp);if(r.b)body.bench.push(pp)}
+  dkDo('dkp-night-edit',body,d=>d.changes?`Saved ${d.changes} change${d.changes===1?'':'s'} to that night as drafts.`:'Nothing changed.',()=>{dkNightEdit='';dkNE=null});return}
+});
+$('dkNight1').addEventListener('change',e=>{const b=e.target.closest('[data-ne]');if(!b)return;const r=dkNE.rows.get(b.dataset.ne);r[b.dataset.f]=b.checked});
+const LCOLS=[['at','Date'],['item','Item'],['name','Winner'],['price','Price'],['status','Status']];
+function drawLoot(){
+ const q=low($('dkLQ').value).trim();
+ $('dkLHead').innerHTML=LCOLS.map(([k,l])=>`<th class="${k==='price'?'n':''}"><button type="button" class="link-btn" data-ls="${k}" style="color:inherit;font:inherit;letter-spacing:inherit">${l}${dkLSort[0]===k?(dkLSort[1]<0?' ↓':' ↑'):''}</button></th>`).join('');
+ const rows=dk.tx.filter(t=>t.kind==='award').map(t=>({...t,name:S.P[t.person]?.name||t.person,price:-t.delta}))
+  .filter(t=>!q||low(t.item).includes(q)||low(t.name).includes(q)||low(t.charName).includes(q))
+  .sort((a,b)=>{const k=dkLSort[0],x=a[k],y=b[k];return (typeof x==='number'?x-y:String(x).localeCompare(String(y)))*dkLSort[1]});
+ $('dkLRows').innerHTML=rows.map(t=>`<tr><td data-l="Date" style="white-space:nowrap;color:#AEA49A">${esc(t.n?nLabel(t.n):dayL(ymd(t.at)))}</td><td data-l="Item" style="color:#B56CF5">${esc(t.item)}</td><td data-l="Winner"><button type="button" class="link-btn" data-person="${esc(t.person)}" style="color:#F1ECE6">${esc(t.name)}</button>${t.charName&&t.charName!==t.name?` <span style="color:#8F857C">(on ${esc(t.charName)})</span>`:''}</td><td data-l="Price" class="n">${t.price}</td><td data-l="Status">${t.status==='draft'?'<span style="color:#CDB07C">Draft</span>':'<span style="color:#8F857C">Approved</span>'}</td></tr>`).join('')||'<tr><td colspan="5" style="color:#8F857C">No loot yet.</td></tr>';
+}
+$('dkLQ').addEventListener('input',drawLoot);
+$('dkLHead').addEventListener('click',e=>{const b=e.target.closest('[data-ls]');if(!b)return;const k=b.dataset.ls;dkLSort=dkLSort[0]===k?[k,-dkLSort[1]]:[k,['item','name','status'].includes(k)?1:-1];drawLoot()});
+['dkPerson','dkNight1'].forEach(id=>$(id).addEventListener('click',e=>{const b=e.target.closest('[data-dk-rm]');if(b)confirmBtn(b,'Sure?',()=>dkDo('dkp-tx-delete',{id:b.dataset.dkRm},'Draft change removed.'))}));
+
+$('dkQ').addEventListener('input',drawDkRows);
+$('dkRows').addEventListener('change',e=>{const b=e.target.closest('[data-tk]');if(!b)return;const set=tick[b.dataset.tk];b.checked?set.add(b.dataset.k):set.delete(b.dataset.k)});
+$('dkFill').addEventListener('click',async()=>{
+ // Use the raid event on the night's date; fall back to the event picked on the Signups tab.
+ const d=$('dkDate').value, evs=(data.events||[]).filter(e=>e.date===d), ev=($('dkKind').value==='other'?evs.find(e=>e.type!=='raid'):evs.find(e=>e.type==='raid'))||evs[0];
+ let chars=data.characters;
+ if(ev&&ev.id!==data.event?.id){try{chars=(await oapi('data',{event:ev.id})).characters}catch(_){}}
+ $('msg').textContent=ev?`Ticked from the signups for ${ev.title}.`:`No raid event on that date, so this used the signups for ${data.event?.title||'the selected event'}.`;
+ chars.filter(c=>c.signup&&(c.signup.dec9==='Yes'||c.signup.dec9==='Probably')).forEach(c=>{tick.start.add(c.key);tick.end.add(c.key)});drawDkRows()});
+$('dkClear').addEventListener('click',()=>{Object.values(tick).forEach(x=>x.clear());drawDkRows()});
+
+function csvDl(name,rows){
+ const cell=v=>{v=v==null?'':String(v);return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+ const blob=new Blob(['﻿'+rows.map(r=>r.map(cell).join(',')).join('\r\n')],{type:'text/csv'});
+ const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
+const today=()=>new Date().toISOString().slice(0,10);
+$('dkCsvBal').addEventListener('click',()=>{if(!S)return;
+ csvDl(`mystic-dragons-dkp-balances-${today()}.csv`,[['Person','Alts','Class','Approved balance','Balance with drafts','Earned','Adjusted','Spent','Decay','Items','Raid nights attended','Raid nights since first','Attendance %','Optional raids attended','Other events attended','Last raid'],
+  ...Object.values(S.P).sort((a,b)=>b.draft-a.draft).map(p=>[p.name,p.alts.join('; '),p.cls||'',p.approved,p.draft,p.earned,p.adj,p.spent,p.decay,p.items.length,p.present.size,p.held,p.held?Math.round(p.att*100):'',p.opt||0,p.ev||0,p.last?(S.byNight[p.last]?.date||''):''])])});
+$('dkCsvTx').addEventListener('click',()=>{if(!S)return;
+ csvDl(`mystic-dragons-dkp-ledger-${today()}.csv`,[['When (UTC)','Raid night','Group','Person','Character','Type','Item','Note','Change','Status','Entered by','Source','Entered at (UTC)'],
+  ...dk.tx.map(t=>{const n=S.byNight[t.n];return [t.at,n?n.date:'',n?.group||'',S.P[t.person]?.name||t.person,t.charName||'',KIND[t.kind]||t.kind,t.item||'',['start','decay','bench'].includes(t.kind)?'':(t.note||''),t.delta,t.status==='draft'?'Draft':'Approved',t.by||'',SRCL[t.source]||t.source||'',t.entered||'']})])});
+let dkAud=[],dkArc=[];
+function whenL(t){return new Date(t).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}
+function drawAudit(){
+ $('dkAudit').innerHTML=dkAud.slice().reverse().slice(0,60).map(a=>`<tr><td data-l="When" style="white-space:nowrap;color:#AEA49A">${esc(whenL(a.at))}</td><td data-l="Who">${esc(a.by||'Site')}</td><td data-l="What happened">${esc(a.summary||a.action)}</td></tr>`).join('')||'<tr><td colspan="3" style="color:#8F857C">Nothing yet.</td></tr>';
+ $('dkArch').innerHTML=dkArc.map(a=>`<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center"><button type="button" class="link-btn" data-arch="${esc(a.at)}">Download</button><span style="color:#CFC7BE">${esc(whenL(a.at))} · before “${esc(a.why||'wipe')}” by ${esc(a.by||'?')} · ${a.lines} lines, ${a.nights} nights</span></div>`).join('')||'<span style="color:#8F857C">No backups yet. One is made automatically the first time anything wipes DKP data.</span>';
+}
+$('dkCsvAudit').addEventListener('click',()=>csvDl(`mystic-dragons-dkp-paper-trail-${today()}.csv`,[['When (UTC)','Who','Action','What happened','Details'],
+ ...dkAud.map(a=>{const {at,by,action,summary,...rest}=a;return [at,by||'Site',action,summary||'',Object.keys(rest).length?JSON.stringify(rest):'']})]));
+$('dkArch').addEventListener('click',async e=>{const b=e.target.closest('[data-arch]');if(!b)return;
+ try{const a=await oapi('dkp-archives',{at:b.dataset.arch});const nb=Object.fromEntries(a.nights.map(n=>[n.id,n])),nm=k=>(data?.characters||[]).find(c=>c.key===k)?.name||k;
+  csvDl(`mystic-dragons-dkp-backup-${a.at.slice(0,16).replace(':','')}.csv`,[['When (UTC)','Raid night','Group','Person','Character','Type','Item','Note','Change','Status','Entered by'],
+   ...a.tx.sort((x,y)=>x.at.localeCompare(y.at)||(x.ord||0)-(y.ord||0)).map(t=>[t.at,nb[t.night]?.date||'',nb[t.night]?.group||'',nm(t.person),nm(t.char||''),KIND[t.kind]||t.kind,t.item||'',['start','decay','bench'].includes(t.kind)?'':(t.note||''),t.delta,t.status==='draft'?'Draft':'Approved',t.by||''])])}catch(err){$('msg').textContent=err.message}});
+$('dkGit').addEventListener('click',()=>dkDo('dkp-backup',{},d=>d.unchanged?'Nothing changed since the last backup.':'Backed up to GitHub.'));
+
+// In-game addon: sheet out, results in. Same checksum as the addon (Data.lua): (sum*31 + byte) % 1000003 over the UTF-8 bytes.
+const mdSum=t=>{let s=0;for(const b of new TextEncoder().encode(t))s=(s*31+b)%1000003;return String(s)};
+let addonRows=null,addonLm='';
+$('dkAddonCopy').addEventListener('click',async()=>{
+ try{const d=await oapi('dkp-addon-sheet');
+  try{await navigator.clipboard.writeText(d.text);$('dkAddonMsg').textContent=`Copied: ${d.people} ${d.people===1?'person':'people'}, approved ${d.approvedAt?when(d.approvedAt):'(nothing approved yet)'}. In game: /mdkp import, then Ctrl+V. It spreads to everyone online with the addon.`}
+  catch(_){$('dkAddonMsg').innerHTML='Copy this, then in game: /mdkp import and Ctrl+V.<br><textarea class="md-in" rows="3" readonly style="font-family:monospace;font-size:12px;margin-top:6px">'+esc(d.text)+'</textarea>'}
+  $('dkAddonMsg').hidden=false}catch(e){$('msg').textContent=e.message}});
+$('dkAddonPaste').addEventListener('click',()=>{$('dkAddonBox').hidden=!$('dkAddonBox').hidden;$('dkAddonText').focus()});
+$('dkAddonText').addEventListener('input',()=>{
+ const t=$('dkAddonText').value.replace(/\s*\n\s*/g,'').trim();addonRows=null;$('dkAddonGo').hidden=true;
+ if(!t){$('dkAddonPrev').innerHTML='';return}
+ const m=t.match(/^MDKPR1:([^#]*)#(.*)#(\d+)$/);
+ if(!m){$('dkAddonPrev').innerHTML='<p style="color:#D96A5F">That isn’t an export from the addon. In game: /mdkp export, Ctrl+C.</p>';return}
+ if(mdSum(m[2])!==m[3]){$('dkAddonPrev').innerHTML='<p style="color:#D96A5F">The paste got cut off or changed. Copy it again in game.</p>';return}
+ const head=Object.fromEntries(m[1].split(',').map(x=>x.split('=')));addonLm=head.lm||'';
+ addonRows=m[2]?m[2].split(';').map(r=>{const [seq,at,itemId,item,winner,price,kind]=r.split('=');return{seq,at,itemId,item,winner,price,kind}}):[];
+ const known=new Set((data?.characters||[]).map(c=>c.name.toLowerCase()));
+ $('dkAddonPrev').innerHTML=`<p style="font-size:14px;color:#CFC7BE">${addonRows.length} result${addonRows.length===1?'':'s'} from ${esc(addonLm)}’s addon (version ${esc(head.v||'?')}):</p><div class="rs-wrap"><table class="rs-table"><thead><tr><th>When</th><th>Item</th><th>Winner</th><th class="n">DKP</th></tr></thead><tbody>${addonRows.map(r=>`<tr><td data-l="When" style="color:#AEA49A">${esc(whenL(new Date(r.at*1000).toISOString()))}</td><td data-l="Item">${esc(r.item)}${r.kind&&r.kind!=='bid'?` <span style="color:#8F857C">(${r.kind==='live'?'live auction':r.kind==='roll'?'rolled off':esc(r.kind)})</span>`:''}</td><td data-l="Winner">${esc(r.winner)}${known.has(String(r.winner).toLowerCase())?'':' <span style="color:#D96A5F">not on the site</span>'}</td><td data-l="DKP" class="n">${esc(r.price)}</td></tr>`).join('')}</tbody></table></div>`;
+ $('dkAddonGo').hidden=!addonRows.length});
+$('dkAddonGo').addEventListener('click',()=>{if(!addonRows)return;dkDo('dkp-addon-import',{lm:addonLm,rows:addonRows},d=>`Added ${d.added} award${d.added===1?'':'s'} as drafts${d.skipped?`, skipped ${d.skipped} already on the site`:''}.`+(d.problems.length?' '+d.problems.join(' '):''),()=>{$('dkAddonText').value='';$('dkAddonPrev').innerHTML='';$('dkAddonGo').hidden=true;addonRows=null})});
+
+let dkBusy=false;
+const dkDo=async(path,body,done,after)=>{if(dkBusy)return;dkBusy=true;$('msg').textContent='Working…';try{const d=await oapi(path,body);$('msg').textContent=typeof done==='function'?done(d):done;if(after)after();await loadDkp()}catch(e){$('msg').textContent=e.message}finally{dkBusy=false}};
+// Picking a date that's already entered loads that night into the boxes, and saving edits it.
+let dkFormNight='';
+function nightKind(kind,pts){$('dkKind').value=kind;$('dkPtsBox').hidden=kind!=='optional';
+ $('dkPtsS').value=pts?pts.start:(dk?.settings?.attendStart??5);$('dkPtsE').value=pts?pts.end:(dk?.settings?.attendEnd??5)}
+function kindFromEvent(){const evs=(data.events||[]).filter(e=>e.date===$('dkDate').value),ev=evs.find(e=>e.type==='raid')||evs[0];nightKind(!ev?'raid':ev.type!=='raid'?'other':ev.optional?'optional':'raid',ev&&ev.pts)}
+$('dkKind').addEventListener('change',()=>nightKind($('dkKind').value,null));
+function syncNightForm(){
+ if(!S)return;const d=$('dkDate').value,g=$('dkGroup').value.trim().toLowerCase();
+ const n=S.nights.find(x=>x.date===d&&(x.group||'').toLowerCase()===g);
+ $('dkKind').disabled=!!n;
+ if(!n){if(dkFormNight){Object.values(tick).forEach(x=>x.clear())}dkFormNight='';kindFromEvent();$('dkNightMode').hidden=true;$('dkNightGo').textContent='SAVE RAID NIGHT';drawDkRows();return}
+ dkFormNight=n.id;nightKind(n.kind||'raid',n.pts);Object.values(tick).forEach(x=>x.clear());
+ const c={};dk.tx.filter(t=>t.n===n.id&&['attend-start','attend-end','bench','attend-fix'].includes(t.kind)).forEach(t=>{const k=t.kind==='attend-fix'?t.undo:t.kind,e=(c[t.person]=c[t.person]||{char:t.char||t.person});e[k]=(e[k]||0)+(t.kind==='attend-fix'?-1:1)});
+ for(const e of Object.values(c)){if(e['attend-start']>0)tick.start.add(e.char);if(e['attend-end']>0)tick.end.add(e.char);if(e.bench>0)tick.bench.add(e.char)}
+ $('dkNightMode').hidden=false;$('dkNightMode').textContent=`${dayL(n.date)}${n.group?' · '+n.group:''} is already entered, so the boxes show what’s recorded for it. Saving changes that night (the same as Edit attendance under Raid nights), and anything you change is marked as changed later. For a second raid on the same date, type a group name.`;
+ $('dkNightGo').textContent='SAVE CHANGES TO THIS NIGHT';drawDkRows();
+}
+['dkDate','dkGroup'].forEach(id=>$(id).addEventListener('input',syncNightForm));
+$('dkNight').addEventListener('submit',e=>{e.preventDefault();
+ if(dkFormNight)return dkDo('dkp-night-edit',{night:dkFormNight,start:[...tick.start],end:[...tick.end],bench:[...tick.bench]},d=>d.changes?`Saved ${d.changes} change${d.changes===1?'':'s'} to that night as drafts.`:'Nothing changed.',()=>{dkFormNight='';syncNightForm()});
+ dkDo('dkp-night',{date:$('dkDate').value,group:$('dkGroup').value,kind:$('dkKind').value,ptsStart:$('dkPtsS').value,ptsEnd:$('dkPtsE').value,start:[...tick.start],end:[...tick.end],bench:[...tick.bench]},d=>`Raid night saved for ${d.people} ${d.people===1?'person':'people'}. It’s a draft until you approve the sheet.`,()=>{Object.values(tick).forEach(x=>x.clear());$('dkGroup').value=''})});
+$('dkAward').addEventListener('submit',e=>{e.preventDefault();dkDo('dkp-award',{char:charKey($('dkAChar').value),item:$('dkAItem').value,amount:$('dkAAmt').value},'Award added as a draft.',()=>{['dkAChar','dkAItem','dkAAmt'].forEach(i=>$(i).value='')})});
+$('dkAdj').addEventListener('submit',e=>{e.preventDefault();dkDo('dkp-adjust',{char:charKey($('dkJChar').value),amount:$('dkJAmt').value,note:$('dkJNote').value,type:$('dkJType').value},'Adjustment added as a draft.',()=>{['dkJChar','dkJAmt','dkJNote'].forEach(i=>$(i).value='')})});
+$('dkLink').addEventListener('submit',e=>{e.preventDefault();dkDo('dkp-link',{alt:charKey($('dkLAlt').value),main:charKey($('dkLMain').value)||'x'},'Linked. That alt now shares its main’s DKP.',()=>{$('dkLAlt').value='';$('dkLMain').value=''})});
+$('dkLinks').addEventListener('click',e=>{const b=e.target.closest('[data-dk-unlink]');if(b)dkDo('dkp-link',{alt:b.dataset.dkUnlink},'Unlinked.')});
+$('dkSet').addEventListener('submit',e=>{e.preventDefault();const body={};document.querySelectorAll('[data-set]').forEach(i=>{body[i.dataset.set]=i.value});dkDo('dkp-settings',body,'Settings saved. They apply to changes added from now on.')});
+$('dkDrafts').addEventListener('click',e=>{const b=e.target.closest('[data-dk-rm]');if(b)confirmBtn(b,'Sure?',()=>dkDo('dkp-tx-delete',{id:b.dataset.dkRm},'Draft change removed.'))});
+$('dkReset').addEventListener('click',e=>confirmBtn(e.target,'REALLY DELETE EVERYTHING?',()=>dkDo('dkp-reset',{confirm:$('dkResetTxt').value.trim()},d=>`All DKP data deleted (${d.removed} records).`,()=>{$('dkResetTxt').value=''})));
+$('dkDemoRow').hidden=!/^dev--|localhost/.test(location.hostname);
+$('dkDemo').addEventListener('click',e=>confirmBtn(e.target,'REPLACE ALL DKP WITH EXAMPLES?',()=>dkDo('dkp-demo',{},d=>`Example data added: ${d.nights} raid nights for ${d.raiders} raiders. The last night is still a draft to review.`)));
+$('dkApprove').addEventListener('click',e=>confirmBtn(e.target,'APPROVE? THIS MAKES IT OFFICIAL',()=>dkDo('dkp-approve',{},d=>`Sheet approved: ${d.changes} changes, ${d.people} people. `+(d.backup?.ok||d.backup?.unchanged?'Backed up to GitHub.':d.backup?.error?'GitHub backup failed: '+d.backup.error:'GitHub backups aren’t set up yet.'))));
+
+/* ---------- events ---------- */
+let evCur='', evMode='', chLoaded=false, showPast=false;
+const EVL={raid:{Yes:'Yes',Probably:'Probably','Not sure yet':'Not sure yet',No:'No'},other:{Yes:'Going',Probably:'Maybe','Not sure yet':'Not sure yet',No:'Can’t make it'}};
+const evNow=()=>data?.event||null, evLab=v=>(EVL[evNow()?.type]||EVL.raid)[v]||v;
+const todayET=()=>new Date().toLocaleDateString('en-CA',{timeZone:'America/New_York'});
+function drawEvents(){
+ const all=(data.events||[]).slice().sort((a,b)=>(a.date+a.start).localeCompare(b.date+b.start)), t=todayET();
+ const up=all.filter(e=>e.date>=t), past=all.filter(e=>e.date<t).reverse();
+ const cur=evNow()?.id;
+ const card=e=>{const on=e.id===cur,c=e.counts,L=EVL[e.type]||EVL.raid;
+  return `<div data-evs="${esc(e.id)}" role="button" tabindex="0" style="cursor:pointer;display:flex;flex-direction:column;gap:6px;padding:14px 16px;border-radius:6px;background:${on?'#211C17':'#181415'};border:1px solid ${on?'#CDB07C':'#362D2A'}${e.date<t?';opacity:.65':''}">
+   <span style="font-family:'Barlow Condensed',sans-serif;font-weight:600;font-size:13px;letter-spacing:.16em;color:${e.type!=='raid'?'#8FA8D9':e.optional?'#CDB07C':'#A3BC6E'}">${e.type!=='raid'?'NOT A RAID · NO DKP':e.optional?`OPTIONAL RAID · ${e.pts?e.pts.start+e.pts.end:0} DKP`:'RAID NIGHT · DKP'}</span>
+   <span style="font-size:18px;color:#F1ECE6;font-weight:600">${esc(e.title)}</span>
+   <span style="font-size:14px;color:#AEA49A">${esc(e.when)}</span>
+   ${c?`<span style="font-size:14px;color:#CFC7BE">${c.yes} ${esc(L.Yes.toLowerCase())} · ${c.maybe} ${esc(L.Probably.toLowerCase())}</span>`:''}
+   <span style="font-size:13px;color:#8F857C">${e.board?'Signup post in Discord':'No signup post yet'}${e.discord?' · in Discord Events':''}</span>
+   <div style="display:flex;gap:8px;margin-top:4px"><button type="button" class="rs-btn" data-eved="${esc(e.id)}" style="min-height:32px;padding:4px 12px;font-size:14px">EDIT</button>${on?'<span style="align-self:center;font-size:13px;color:#CDB07C">Showing signups below</span>':''}</div></div>`};
+ $('evCards').innerHTML=up.map(card).join('')+(showPast?past.map(card).join(''):'')+
+  `<button type="button" id="evNew" style="min-height:140px;border:1px dashed #4A3F2C;border-radius:6px;background:none;color:#CDB07C;font-family:'Barlow Condensed',sans-serif;font-weight:600;letter-spacing:.14em;font-size:16px;cursor:pointer">+ NEW EVENT</button>`;
+ $('evPast').hidden=!past.length;$('evPast').textContent=showPast?'Hide past events':`Show past events (${past.length})`;
+ $('ansHead').textContent=evNow()?.type==='other'?'Coming?':'Raiding?';
+ $('sTitle').textContent=evNow()?`Signups: ${evNow().title}`:'';
+}
+$('evPast').addEventListener('click',()=>{showPast=!showPast;drawEvents()});
+async function loadChannels(){
+ if(chLoaded)return;
+ try{const d=await oapi('discord-channels');if(d.error){$('evOut').textContent='Discord: '+d.error;return}chLoaded=true;
+  (d.voice||[]).forEach(c=>{const o=document.createElement('option');o.value=c.id;o.textContent='voice: '+c.name;$('evWhere').appendChild(o)});
+  (d.text||[]).forEach(c=>{const o=document.createElement('option');o.value=c.id;o.textContent='#'+c.name;$('evPostCh').appendChild(o)});
+  if(evMode==='edit')$('evWhere').value=evNow()?.channel||''}catch(e){$('evOut').textContent='Discord: '+e.message}
+}
+function openEvent(mode){
+ evMode=mode;const e=mode==='new'?{title:'',type:'raid',date:'',start:'21:00',end:'23:00',note:'',channel:'',discord:'',board:false}:evNow();
+ $('evDlgTitle').textContent=mode==='new'?'New event':`Edit: ${e.title}`;
+ $('evSave').textContent=mode==='new'?'CREATE EVENT':'SAVE CHANGES';
+ $('evTitle').value=e.title;$('evType').value=e.optional?'optional':e.type;$('evPtsS').value=e.pts?e.pts.start:(dk?.settings?.attendStart??5);$('evPtsE').value=e.pts?e.pts.end:(dk?.settings?.attendEnd??5);$('evPts').hidden=!e.optional;$('evDate').value=e.date;$('evStart').value=e.start;$('evEnd').value=e.end;$('evNote').value=e.note||'';
+ $('evDiscord').checked=!!e.discord;$('evWhere').value=e.channel||'';$('evPostCh').value='';
+ $('evPostCh').options[0].textContent=e.board?'leave the existing post':'don’t post it';
+ $('evDel').hidden=mode==='new';
+ $('evOut').innerHTML=mode==='new'?'':[e.discord?`<a href="${esc(e.discord)}" target="_blank" rel="noopener" style="color:#A3BC6E">Open in Discord Events</a>`:'',e.board?'Its signup post is in Discord. Pick a channel to post another.':''].filter(Boolean).join(' · ');
+ $('evDlg').showModal();loadChannels();if(mode==='new')$('evTitle').focus();
+}
+$('evCards').addEventListener('click',async e=>{
+ if(e.target.closest('#evNew')){openEvent('new');return}
+ const ed=e.target.closest('[data-eved]');
+ if(ed){if(ed.dataset.eved!==evNow()?.id){evCur=ed.dataset.eved;await load()}openEvent('edit');return}
+ const c=e.target.closest('[data-evs]');if(c&&c.dataset.evs!==evNow()?.id){evCur=c.dataset.evs;await load()}});
+$('evType').addEventListener('change',()=>{$('evPts').hidden=$('evType').value!=='optional'});
+$('evX').addEventListener('click',()=>$('evDlg').close());$('evCancel').addEventListener('click',()=>$('evDlg').close());
+$('evSave').addEventListener('click',async()=>{
+ const b=$('evSave');b.disabled=true;$('evOut').textContent='Saving…';
+ try{const d=await oapi('event-save',{id:evMode==='new'?'':evNow().id,title:$('evTitle').value,type:$('evType').value,ptsStart:$('evPtsS').value,ptsEnd:$('evPtsE').value,date:$('evDate').value,start:$('evStart').value,end:$('evEnd').value,note:$('evNote').value,discord:$('evDiscord').checked,channel:$('evDiscord').checked?$('evWhere').value:undefined});
+  const notes=[];
+  if(d.discordError)notes.push('Discord event: '+d.discordError);
+  if($('evPostCh').value){try{await oapi('event-post',{id:d.event.id,channel:$('evPostCh').value})}catch(x){notes.push('Signup post: '+x.message)}}
+  evCur=d.event.id;await load();
+  if(notes.length){$('evOut').innerHTML='<span style="color:#D96A5F">Saved, but: '+esc(notes.join(' '))+'</span>';evMode='edit';$('evSave').textContent='SAVE CHANGES';$('evDel').hidden=false}
+  else{$('evDlg').close();$('msg').textContent=evMode==='new'?'Event created.':'Event saved.'}}
+ catch(e){$('evOut').textContent=e.message}finally{b.disabled=false}});
+$('evDel').addEventListener('click',async()=>{
+ const t=prompt(`Delete “${evNow().title}”, its signups, its Discord event and signup post? Type DELETE to confirm.`);
+ if(t!=='DELETE')return;
+ try{await oapi('event-delete',{id:evNow().id,confirm:'DELETE'});evCur='';$('evDlg').close();await load();$('msg').textContent='Event deleted.'}catch(e){$('evOut').textContent=e.message}});
 
 function drawSignups(){
  const all=data.characters.filter(c=>c.signup), D=['Yes','Probably','Not sure yet','No'];
- $('tally').innerHTML=[...D.map(d=>[d,all.filter(c=>c.signup.dec9===d).length]),['Total',all.length]].map(([l,n])=>`<div class="md-card"><span class="md-lab">${esc(l.toUpperCase())}</span><strong style="font:700 clamp(26px,3.6vw,36px)/1.05 Cinzel,serif;color:#F7F2EC">${n}</strong></div>`).join('');
- $('sFilter').innerHTML=['all',...D].map(d=>`<button type="button" data-f="${d}" style='${G.chipStyle(sF===d)};min-height:38px'>${d==='all'?'ALL':d.toUpperCase()}</button>`).join('');
+ drawEvents();
+ $('tally').innerHTML=[...D.map(d=>[evLab(d),all.filter(c=>c.signup.dec9===d).length]),['Total',all.length]].map(([l,n])=>`<div class="md-card"><span class="md-lab">${esc(l.toUpperCase())}</span><strong style="font:700 clamp(26px,3.6vw,36px)/1.05 Cinzel,serif;color:#F7F2EC">${n}</strong></div>`).join('');
+ $('sFilter').innerHTML=['all',...D].map(d=>`<button type="button" data-f="${d}" style='${G.chipStyle(sF===d)};min-height:38px'>${d==='all'?'ALL':esc(evLab(d)).toUpperCase()}</button>`).join('');
  const list=all.filter(c=>sF==='all'||c.signup.dec9===sF).sort((a,b)=>D.indexOf(a.signup.dec9)-D.indexOf(b.signup.dec9)||a.name.localeCompare(b.name));
- $('sRows').innerHTML=list.map(c=>{const sg=c.signup;return `<tr><td data-l="Character"><strong>${esc(c.name)}</strong></td><td data-l="Discord">${esc(sg.discord||'—')}</td><td data-l="Class">${G.dot(c.cls)}${esc(c.cls)}</td><td data-l="Lvl" class="n">${esc(c.level)}</td><td data-l="Dec 9">${esc(sg.dec9)}</td><td data-l="Attunement / later">${esc(sg.attune||[sg.later,sg.eta].filter(Boolean).join(' · ')||'—')}</td><td data-l="Notes" style="max-width:280px;white-space:pre-wrap">${esc(sg.notes||'')}</td><td data-l="Saved" style="white-space:nowrap;color:#8F857C">${esc(when(sg.at))}</td><td><button type="button" class="link-btn" data-rm="${esc(c.key)}">Remove</button></td></tr>`}).join('')||'<tr><td colspan="9" style="color:#8F857C">No signups.</td></tr>';
+ $('sRows').innerHTML=list.map(c=>{const sg=c.signup;return `<tr><td data-l="Character"><strong>${esc(c.name)}</strong></td><td data-l="Discord">${esc(sg.discord||'—')}</td><td data-l="Class">${G.dot(c.cls)}${esc(c.cls)}</td><td data-l="Lvl" class="n">${esc(c.level)}</td><td data-l="Answer">${esc(evLab(sg.dec9))}</td><td data-l="Attunement / later">${esc(sg.attune||[sg.later,sg.eta].filter(Boolean).join(' · ')||'—')}</td><td data-l="Notes" style="max-width:280px;white-space:pre-wrap">${esc(sg.notes||'')}</td><td data-l="Saved" style="white-space:nowrap;color:#8F857C">${esc(when(sg.at))}</td><td><button type="button" class="link-btn" data-rm="${esc(c.key)}">Remove</button></td></tr>`}).join('')||'<tr><td colspan="9" style="color:#8F857C">No signups.</td></tr>';
 }
 $('sFilter').addEventListener('click',e=>{const b=e.target.closest('[data-f]');if(!b)return;sF=b.dataset.f;drawSignups()});
-$('sRows').addEventListener('click',e=>{const b=e.target.closest('[data-rm]');if(!b)return;confirmBtn(b,'Sure?',()=>act('remove-signup',b.dataset.rm,'Signup removed.'))});
+$('sRows').addEventListener('click',e=>{const b=e.target.closest('[data-rm]');if(!b)return;confirmBtn(b,'Sure?',()=>actEv('remove-signup',b.dataset.rm,'Signup removed.'))});
 
 function drawChars(){
  const q=low($('cQ').value);
  const list=data.characters.filter(c=>!q||low(c.name).includes(q)).sort((a,b)=>(a.synced&&a.in_guild?1:0)-(b.synced&&b.in_guild?1:0)||a.name.localeCompare(b.name));
- $('cRows').innerHTML=list.map(c=>{const guild=c.synced&&c.in_guild;return `<tr><td data-l="Character"><a href="/character?c=${encodeURIComponent(c.key)}" style="color:#F1ECE6"><strong>${esc(c.name)}</strong></a></td><td data-l="Source" style="color:${guild?'#AEA49A':'#CDB07C'}">${guild?'Guild roster':c.synced?'Left the guild':'Added by hand'}</td><td data-l="Class">${G.dot(c.cls)}${esc(c.cls)}</td><td data-l="Lvl" class="n">${esc(c.level)}</td><td data-l="Devices claimed" class="n">${c.claims}</td><td style="white-space:nowrap">${c.claims?`<button type="button" class="link-btn" data-rel="${esc(c.key)}">Release</button>`:''}${!guild?` <button type="button" class="link-btn" data-del="${esc(c.key)}" style="color:#D96A5F;margin-left:10px">Delete</button>`:''}</td></tr>`}).join('');
+ $('cRows').innerHTML=list.map(c=>{const guild=c.synced&&c.in_guild;return `<tr><td data-l="Character"><a href="/character?c=${encodeURIComponent(c.key)}" style="color:#F1ECE6"><strong>${esc(c.name)}</strong></a></td><td data-l="Source" style="color:${guild?'#AEA49A':'#CDB07C'}">${guild?'Guild roster':c.synced?'Left the guild':'Added by hand'}</td><td data-l="Class">${G.dot(c.cls)}${esc(c.cls)}</td><td data-l="Lvl" class="n">${esc(c.level)}</td><td data-l="Devices claimed" class="n">${c.claims}</td><td style="white-space:nowrap">${c.claims?`<button type="button" class="link-btn" data-rel="${esc(c.key)}">Release</button>`:''}${c.locked?` <button type="button" class="link-btn" data-unlock="${esc(c.key)}" style="margin-left:10px">Remove password</button>`:''}${!guild?` <button type="button" class="link-btn" data-del="${esc(c.key)}" style="color:#D96A5F;margin-left:10px">Delete</button>`:''}</td></tr>`}).join('');
 }
 $('cQ').addEventListener('input',drawChars);
 $('cRows').addEventListener('click',e=>{
  const r=e.target.closest('[data-rel]');if(r)confirmBtn(r,'Release all claims?',()=>act('release',r.dataset.rel,'Claims released. Anyone can claim it again.'));
+ const u=e.target.closest('[data-unlock]');if(u)confirmBtn(u,'Remove its password?',()=>act('clear-lock',u.dataset.unlock,'Password removed. The owner can set a new one on My characters.'));
  const d=e.target.closest('[data-del]');if(d)confirmBtn(d,'Delete for good?',()=>act('delete-char',d.dataset.del,'Character deleted.'));
 });
 
 function drawLog(){
- const label={claim:'Claimed','claim-again':'Claimed (another device)',create:'Added by hand',update:'Edited',signup:'Signed up',withdraw:'Removed signup',unclaim:'Unclaimed',merge:'Merged duplicate',verify:'Passed guild check',discord:'Changed Discord name',import:'Imported old signups','officer-login':'Officer logged in','officer-release':'Officer released claims','officer-delete':'Officer deleted','officer-remove-signup':'Officer removed signup','officer-post-summary':'Posted summary to Discord','discord-link':'Linked Discord to character'};
+ const label={event:'Made an event','event-edit':'Edited an event','event-delete':'Deleted an event','event-post':'Posted a signup message','discord-event':'Made a Discord event',claim:'Claimed','claim-again':'Claimed (another device)',create:'Added by hand',update:'Edited',signup:'Signed up',withdraw:'Removed signup',unclaim:'Unclaimed',merge:'Merged duplicate',verify:'Passed guild check',discord:'Changed Discord name',import:'Imported old signups','officer-login':'Officer logged in','officer-release':'Officer released claims','officer-delete':'Officer deleted','officer-remove-signup':'Officer removed signup','officer-post-summary':'Posted summary to Discord','discord-link':'Linked Discord to character',lock:'Set a character password',unlock:'Removed a character password','officer-clear-lock':'Officer removed a character password'};
  $('gRows').innerHTML=data.log.map(l=>{const extra=[l.by&&('by '+l.by),l.discord&&('Discord: '+l.discord),l.dec9&&('Dec 9: '+l.dec9),l.from&&('from '+l.from),l.changed&&('changed '+l.changed.join(', ')),'device '+l.device].filter(Boolean).join(' · ');return `<tr><td data-l="When" style="white-space:nowrap;color:#8F857C">${esc(when(l.at))}</td><td data-l="What">${esc(label[l.action]||l.action)}</td><td data-l="Character">${esc(l.character)}</td><td data-l="Details" style="color:#AEA49A;font-size:14px">${esc(extra)}</td></tr>`}).join('');
 }
 
@@ -242,7 +742,7 @@ $('botSetup').addEventListener('click',async()=>{
 });
 $('postNow').addEventListener('click',()=>confirmBtn($('postNow'),'POST IT?',async()=>{try{await oapi('post-summary');$('msg').textContent='Posted to Discord.'}catch(e){$('msg').textContent=e.message}}));
 async function load(){
- try{data=await oapi('data');$('app').hidden=false;$('whoLine').textContent='Logged in as '+(sess.who||'Officer')+'.';drawTabs();drawSignups();drawChars();drawLog();if(tab==='board')loadBoard()}
+ try{data=await oapi('data',{event:evCur});evCur=data.event?.id||evCur;$('app').hidden=false;$('whoLine').textContent='Logged in as '+(sess.who||'Officer')+'.';drawTabs();drawSignups();drawChars();drawLog();if(tab==='board')loadBoard();if(tab==='dkp')loadDkp()}
  catch(e){if(!$('login').hidden)return;$('msg').textContent=e.message}
 }
 if(sess&&sess.token)load();else showLogin();
