@@ -171,7 +171,10 @@ export async function draftSheet(s) {
 export async function approve(s, by, when) {
   const { cfg, st, drafts, balances } = await draftSheet(s);
   const at = when || stamp();
-  for (const t of drafts) { if (t.kind === 'start') st.started[t.person] = true; await s.setJSON(`dkp/tx/${t.id}`, { ...t, status: 'approved', approvedAt: at }); }
+  for (const t of drafts) if (t.kind === 'start') st.started[t.person] = true;
+  // Saved in batches at the same time (one by one was slow enough to run into Netlify's time limit).
+  for (let i = 0; i < drafts.length; i += 25)
+    await Promise.all(drafts.slice(i, i + 25).map(t => s.setJSON(`dkp/tx/${t.id}`, { ...t, status: 'approved', approvedAt: at })));
   const next = { ...st, approved: balances, approvedAt: at, approvedBy: by };
   await s.setJSON('dkp/state', next);
   await s.setJSON(`dkp/sheets/${at}`, { at, by, balances, changes: drafts.length, cap: cfg.cap });
@@ -270,7 +273,7 @@ export async function resetAll(s, by = '', why = 'Start over') {
 // the last one left as drafts to review. Uses the given characters as raiders.
 // Built a few nights per call (part 0, 1, 2...), because one request can't do all of it before Netlify cuts it off.
 // Part 0 clears everything first. Returns done: true after the last night.
-export const DEMO_PER_PART = 3;
+export const DEMO_PER_PART = 1;
 export async function seedDemo(s, raiders, charsByKey, by, part = 0) {
   if (part === 0) await resetAll(s, by, 'Fill with example data');
   SRC = 'example';
@@ -309,7 +312,8 @@ async function seedDemoInner(s, raiders, charsByKey, by, part) {
     const bench = kind === 'raid' && missing.length && rnd() < 0.4 ? [missing[0].key] : [];
     const start = here.map(c => c.key), end = here.filter(() => rnd() > 0.15).map(c => c.key);
     const group = kind === 'optional' ? 'Bonus night' : kind === 'other' ? 'Guild meeting' : '';
-    await recordNight(s, { date, group, kind, pts: kind === 'optional' ? { start: 3, end: 0 } : null, start, end, bench, by, at }, charsByKey);
+    const rec = await recordNight(s, { date, group, kind, pts: kind === 'optional' ? { start: 3, end: 0 } : null, start, end, bench, by, at }, charsByKey);
+    if (rec.duplicate) continue; // this night was already built (a retried request)
     // Loot on raid nights: 2–4 items to people who were there at the start, within what they can spend.
     if (kind === 'raid') {
       const { st } = await draftSheet(s);

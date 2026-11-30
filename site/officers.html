@@ -626,7 +626,9 @@ $('dkDemoRow').style.display=/^dev--|localhost/.test(location.hostname)?'flex':'
 $('dkDemo').addEventListener('click',e=>confirmBtn(e.target,'REPLACE ALL DKP WITH EXAMPLES?',async()=>{
  if(dkBusy)return;dkBusy=true;
  try{let d={done:false},part=0;
-  while(!d.done&&part<10){$('msg').textContent=`Building example data… ${d.built||0} of ${d.nights||12} nights`;d=await oapi('dkp-demo',{part});part++}
+  let tries=0;
+  while(!d.done&&part<20){$('msg').textContent=`Building example data… ${d.built||0} of ${d.nights||12} nights`;
+   try{d=await oapi('dkp-demo',{part});part++;tries=0}catch(x){if(++tries>2)throw x;await new Promise(r=>setTimeout(r,3000))}}
   $('msg').textContent=`Example data added: 5 weeks for ${d.raiders} raiders. ${d.vanished} stops coming after week 1 and ${d.vacation} misses weeks 2–4, so watch for their missed-week decay in the drafts. The last night is still a draft too.`;
  }catch(x){$('msg').textContent=x.message}finally{dkBusy=false}
  await loadDkp()}));
