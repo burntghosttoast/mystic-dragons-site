@@ -122,9 +122,11 @@ SlashCmdList.MDBIDS = function(input)
         elseif rest ~= "" then ns.Print("Pick a number of days between 14 and 730, like /mdkp keep 120.")
         else ns.Print("Keeping " .. (D.db.opts.keepDays or 120) .. " days of results (" .. #D.db.results .. " saved now). Change it with /mdkp keep <days>.") end
     elseif cmd == "night" then
-        if rest == "start" then ns.N.Start() elseif rest == "end" then ns.N.End("marked") elseif rest == "reopen" then ns.N.Reopen()
+        if rest == "start" then ns.N.StartFlow() elseif rest == "end" then ns.N.End("marked") elseif rest == "reopen" then ns.N.Reopen()
         else ns.Print((ns.N.Status()) .. ". /mdkp night start, /mdkp night end, /mdkp night reopen.") end
     elseif cmd == "group" then
+        -- Labels tonight's open night right away; usually the start-of-night box asks instead.
+        if ns.N.Open() and rest ~= "" then ns.N.SetGroup(rest) return end
         D.db.opts.group = rest ~= "" and rest or nil
         ns.Print(D.db.opts.group and ("Your raid nights are labeled \"" .. rest .. "\" on the site (handy when two raids run the same night). /mdkp group with nothing after it clears it.") or "Group label cleared.")
     elseif cmd == "start" then

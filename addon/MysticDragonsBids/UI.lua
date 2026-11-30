@@ -117,7 +117,7 @@ local function buildLM()
     lm.hist = button(lm, "History", 80, function() UI.ShowHistory() end); lm.hist:SetPoint("RIGHT", lm.endb, "LEFT", -6, 0)
     lm.bals = button(lm, "Balances", 80, function() UI.ShowBalances() end); lm.bals:SetPoint("RIGHT", lm.hist, "LEFT", -6, 0)
     -- Attendance: status and the Start / End of night button, top right.
-    lm.night = button(lm, "Start of night", 120, function() if ns.N.Open() then ns.N.End("marked") else ns.N.Start() end end)
+    lm.night = button(lm, "Start of night", 120, function() if ns.N.Open() then ns.N.End("marked") else ns.N.StartFlow() end end)
     lm.night:SetPoint("TOPRIGHT", -36, -8)
     lm.nightText = lm:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall"); lm.nightText:SetPoint("RIGHT", lm.night, "LEFT", -8, 0)
     lm.note = lm:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall"); lm.note:SetPoint("BOTTOM", 0, 18)

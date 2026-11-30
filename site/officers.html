@@ -165,7 +165,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center"><div style="display: flex; flex-wrap: wrap; gap: 8px" id="sFilter"></div><button type="button" id="botSetup" class="rs-btn" style="margin-left: auto">SET UP DISCORD BOT</button><button type="button" id="postNow" class="rs-btn">POST A REMINDER NOW</button></div>
 <p id="botOut" hidden style="font-size: 15px; color: #CFC7BE"></p>
 
-<div class="rs-wrap"><table class="rs-table"><thead><tr><th>Character</th><th>Discord</th><th>Class</th><th class="n">Lvl</th><th id="ansHead">Answer</th><th>Attunement / later</th><th>Notes</th><th>Saved</th><th></th></tr></thead><tbody id="sRows"></tbody></table></div>
+<div class="rs-wrap"><table class="rs-table"><thead><tr><th>Character</th><th>Discord</th><th>Class</th><th class="n">Lvl</th><th id="ansHead">Answer</th><th id="grpHead">Group</th><th>Attunement / later</th><th>Notes</th><th>Saved</th><th></th></tr></thead><tbody id="sRows"></tbody></table></div>
 </div>
 
 <!-- CHARACTERS -->
@@ -213,8 +213,9 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 <div id="dkPendNights" style="display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; font-size: 15px; color: #CFC7BE"></div>
 <div class="rs-wrap"><table class="rs-table"><thead><tr><th>Person</th><th class="n">Now</th><th>Attendance</th><th>Loot</th><th>Decay &amp; fines</th><th>Bonuses &amp; other</th><th class="n">After</th></tr></thead><tbody id="dkDrafts"></tbody></table></div>
 <div class="md-card" style="gap: 10px; border-color: #A3BC6E">
-<p style="font-size: 15px; color: #CFC7BE">Looked it all over? Approving makes these changes official: everyone’s balance updates, the addon gets the new sheet, and a backup goes to GitHub. Anything wrong, remove it above first (or fix it under Enter &amp; fix).</p>
-<div><button type="button" id="dkApprove" class="rs-btn rs-btn-p">APPROVE THESE CHANGES</button></div>
+<p style="font-size: 15px; color: #CFC7BE">Looked it all over? Approving makes changes official: balances update, the addon gets the new sheet, and a backup goes to GitHub. Approve one night at a time with the buttons at the top (handy when two groups raided the same night), or everything at once here.</p>
+<p id="dkSplitNote" hidden style="font-size: 15px; color: #CDB07C">Two groups raided the same night, so each loot master approves their own night with its button at the top. Use “Show only this night” to check just your group.</p>
+<div><button type="button" id="dkApprove" class="rs-btn rs-btn-p">APPROVE EVERYTHING</button></div>
 </div>
 </div>
 </div>
@@ -318,7 +319,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 <p style="font-size: 14px; color: #8F857C">A full copy of all DKP data is saved automatically right before anything wipes it. Each one downloads as a ledger spreadsheet.</p>
 <div id="dkArch" style="display: flex; flex-direction: column; gap: 6px"></div>
 </div>
-<div class="md-card" style="gap: 8px; border-color: #5A2A27">
+<div class="md-card" id="dkStartOver" style="gap: 8px; border-color: #5A2A27; display: none">
 <span class="md-lab" style="color: #D96A5F">START OVER</span>
 <p style="font-size: 15px; color: #CFC7BE">Deletes every raid night, award, adjustment, sheet and balance. Settings and alt links stay, and a backup is saved first. Use it to clear test data before raids start.</p>
 <div style="display: flex; flex-wrap: wrap; gap: 8px"><input class="md-in" id="dkResetTxt" placeholder="Type RESET" style="max-width: 200px"><button type="button" id="dkReset" class="rs-btn">DELETE ALL DKP DATA</button></div>
@@ -392,7 +393,7 @@ let dk=null;const tick={start:new Set(),end:new Set(),bench:new Set()};
 // A loot award's bid record, split up: bids highest first, people who only rolled, and people who clicked Pass.
 const bidsOf=t=>{const L=t.bids||[];return{bids:L.filter(b=>typeof b.amount==='number').sort((a,b)=>b.amount-a.amount),rolls:L.filter(b=>b.amount==null&&b.roll).sort((a,b)=>b.roll-a.roll),passed:L.filter(b=>b.amount==='pass'&&!b.roll)}};
 const KIND={start:'Starting DKP','attend-start':'Raid start','attend-end':'Raid end',bench:'Bench',award:'Loot',adjust:'Adjustment',decay:'Decay',fine:'Fine','attend-fix':'Attendance fix'};
-const SETL=[['cap','DKP cap'],['start','Starting DKP (first raid night)'],['attendStart','Points at raid start'],['attendEnd','Points at raid end'],['missFree','Weeks someone can miss before decay'],['missDecay','Decay per missed week after that'],['newWait','Weeks new raiders wait before spending (0 = right away)']];
+const SETL=[['cap','DKP cap'],['start','Starting DKP (first raid night)'],['attendStart','Points at raid start'],['attendEnd','Points at raid end'],['missFree','Weeks someone can miss before decay'],['missDecay','Decay per missed week after that'],['newWait','Weeks new raiders wait before spending (0 = right away)'],['groups','Raid group names, comma between (when two groups raid the same night)']];
 const charKey=v=>{v=String(v||'').trim().toLowerCase();const c=data.characters.find(x=>x.name.toLowerCase()===v);return c?c.key:''};
 // Switching back to the DKP tab shows what's already loaded right away, then refreshes quietly.
 // The paper trail and backups load alongside instead of after.
@@ -415,14 +416,25 @@ function drawDkp(){
  dkCompute(); // nights and stats first: the table below uses them
  // One row per person. Each change sits in its column; loot, decay, fines and bonuses can be edited or removed right there.
  // Attendance is edited per night (the links above the table), so its points always match who was there.
- {const byP=new Map();dk.drafts.forEach(t=>{if(!byP.has(t.person))byP.set(t.person,[]);byP.get(t.person).push(t)});
+ {const byP=new Map();if(dkPendOnly&&!dk.drafts.some(t=>t.night===dkPendOnly))dkPendOnly='';dk.drafts.filter(t=>!dkPendOnly||t.night===dkPendOnly).forEach(t=>{if(!byP.has(t.person))byP.set(t.person,[]);byP.get(t.person).push(t)});
   const pp=Object.fromEntries(dk.people.map(p=>[p.person,p]));
   const pn=[...new Set(dk.drafts.filter(t=>t.night).map(t=>t.night))].map(id=>S?.byNight?.[id]).filter(Boolean).sort((a,b)=>a.date.localeCompare(b.date));
-  $('dkPendNights').innerHTML=pn.length?'<span class="md-lab" style="margin-right:4px">NIGHTS IN THIS SHEET</span>'+pn.map(n=>`<span>${esc(nLabel(n.id))}${n.kind==='optional'?' (optional)':n.kind==='other'?' (not a raid)':''} · <button type="button" class="link-btn" data-dk-night="${esc(n.id)}">Edit attendance</button></span>`).join(''):'';
+  // Each night can be approved on its own (two groups the same night: each loot master approves theirs),
+  // and so can the changes that aren't tied to a night (decay, bonuses, fines).
+  const cnt=id=>dk.drafts.filter(t=>t.night===id).length, loose=dk.drafts.filter(t=>!t.night).length;
+  // Two groups raided the same night: each loot master approves their own, so there's no Approve everything.
+  const split=pn.some((n,i)=>pn.some((m,j)=>j!==i&&m.date===n.date));
+  $('dkApprove').style.display=split?'none':'';
+  $('dkSplitNote').hidden=!split;
+  $('dkPendNights').innerHTML=(pn.length||loose)?'<span class="md-lab" style="flex-basis:100%">WAITING FOR APPROVAL</span>'+pn.map(n=>`<span style="display:inline-flex;flex-wrap:wrap;gap:4px 10px;align-items:center;border:1px solid ${dkPendOnly===n.id?'#A3BC6E':'#362D2A'};border-radius:6px;padding:6px 10px"><b style="color:#F1ECE6">${esc(nLabel(n.id))}</b>${n.lm?` <span style="color:#AEA49A">loot master ${esc(n.lm)}</span>`:''} <button type="button" class="link-btn" data-pend-only="${esc(n.id)}">${dkPendOnly===n.id?'Show everyone':'Show only this night'}</button>${n.kind==='optional'?' <span style="color:#8F857C">optional</span>':n.kind==='other'?' <span style="color:#8F857C">not a raid</span>':''} <span style="color:#8F857C">${cnt(n.id)} change${cnt(n.id)===1?'':'s'}</span> <button type="button" class="link-btn" data-dk-night="${esc(n.id)}">Edit attendance</button> <button type="button" class="rs-btn rs-btn-p" data-appr-night="${esc(n.id)}" style="min-height:30px;padding:0 10px;font-size:13px">APPROVE THIS NIGHT</button></span>`).join('')
+   +(loose?`<span style="display:inline-flex;flex-wrap:wrap;gap:4px 10px;align-items:center;border:1px solid #362D2A;border-radius:6px;padding:6px 10px"><b style="color:#F1ECE6">Other changes</b> <span style="color:#8F857C">${loose} (decay, bonuses, fines…)</span> <button type="button" class="rs-btn rs-btn-p" data-appr-other style="min-height:30px;padding:0 10px;font-size:13px">APPROVE THESE</button></span>`:''):'';
   const multi=pn.length>1, AT={start:'Starting',['attend-start']:'Start',['attend-end']:'End',bench:'Bench',['attend-fix']:'Fix'};
   const amt=d=>`<b style="color:${d<0?'#D96A5F':'#A3BC6E'}">${d>0?'+':''}${d}</b>`;
   const chip=(t,label)=>`<div style="margin:2px 0">${label} ${amt(t.delta)}${t.kind==='attend-fix'||!['award','adjust','decay','fine'].includes(t.kind)?(t.kind==='attend-fix'||t.kind==='start'||t.kind==='bench'||t.kind==='attend-start'||t.kind==='attend-end'?'':''):` <span style="white-space:nowrap;font-size:13px"><button type="button" class="link-btn" data-dk-ed="${esc(t.id)}">edit</button> · <button type="button" class="link-btn" data-dk-rm="${esc(t.id)}">remove</button></span>`}</div>`;
-  $('dkDrafts').innerHTML=[...byP].sort((a,b)=>(a[1][0].name||'').localeCompare(b[1][0].name||'')).map(([p,list])=>{const P=pp[p]||{approved:0,draft:0},d=P.draft-P.approved;
+  $('dkDrafts').innerHTML=[...byP].sort((a,b)=>(a[1][0].name||'').localeCompare(b[1][0].name||'')).map(([p,list])=>{const P0=pp[p]||{approved:0,draft:0};
+   // "After" counts only the changes shown (when filtered to one night, just that night's), with the cap and the floor of 0.
+   let after=P0.approved;list.slice().sort((a,b)=>a.at.localeCompare(b.at)).forEach(t=>{after=t.delta>=0?Math.min(dk.settings.cap,after+t.delta):Math.max(0,after+t.delta)});
+   const P={...P0,draft:after},d=after-P0.approved;
    const att=list.filter(t=>AT[t.kind]),loot=list.filter(t=>t.kind==='award'),neg=list.filter(t=>t.kind==='decay'||t.kind==='fine'),oth=list.filter(t=>t.kind==='adjust');
    // Attendance reads as one short line: "Start +5, End +5" (with the date when the sheet covers several nights).
    const attTxt=[...new Set(att.map(t=>t.night||''))].map(nid=>{const ls=att.filter(t=>(t.night||'')===nid);return (multi&&nid?`<span style="color:#8F857C">${esc(dayL(S.byNight[nid]?.date||''))}:</span> `:'')+ls.map(t=>`<span style="white-space:nowrap">${AT[t.kind]}${t.kind==='attend-fix'&&t.undo?' ('+esc(AT[t.undo]||t.undo)+')':''} ${amt(t.delta)}</span>`).join(', ')}).map(x=>`<div style="margin:2px 0">${x}</div>`).join('');
@@ -435,7 +447,7 @@ function drawDkp(){
     <td data-l="Bonuses & other">${oth.map(t=>chip(t,esc(t.note||'Adjustment'))).join('')||'<span style="color:#8F857C">—</span>'}</td>
     <td data-l="After" class="n"><b style="color:#F1ECE6">${P.draft}</b> <span style="font-size:13px;color:${d<0?'#D96A5F':d>0?'#A3BC6E':'#8F857C'}">(${d>0?'+':''}${d})</span></td></tr>`}).join('')||'<tr><td colspan="7" style="color:#8F857C">No draft changes.</td></tr>';}
  $('dkLinks').innerHTML=dk.links.map(l=>`<div>${esc(l.name)} → ${esc(l.mainName)} <button type="button" class="link-btn" data-dk-unlink="${esc(l.key)}">Unlink</button></div>`).join('')||'<span style="color:#8F857C">No alts linked yet.</span>';
- $('dkSetRows').innerHTML=SETL.map(([k,l])=>`<label for="dkS-${k}">${l}</label><input class="md-in" type="number" id="dkS-${k}" data-set="${k}" value="${esc(dk.settings[k])}">`).join('');
+ $('dkSetRows').innerHTML=SETL.map(([k,l])=>k==='groups'?`<label for="dkS-${k}" style="grid-column:1/-1">${l}</label><input class="md-in" type="text" id="dkS-${k}" data-set="${k}" value="${esc(dk.settings[k]||'')}" style="grid-column:1/-1" placeholder="Fang, Claw">`:`<label for="dkS-${k}">${l}</label><input class="md-in" type="number" id="dkS-${k}" data-set="${k}" value="${esc(dk.settings[k])}">`).join('');
  drawDkViews();
 }
 function drawDkRows(){
@@ -447,7 +459,7 @@ function drawDkRows(){
 }
 
 /* ---------- DKP views ---------- */
-let dkView='overview',dkSel='',dkNightSel='',dkPSort=['draft',-1],dkLSort=['at',-1],dkPClass='';
+let dkPendOnly='',dkView='overview',dkSel='',dkNightSel='',dkPSort=['draft',-1],dkLSort=['at',-1],dkPClass='';
 const DV=[['overview','Overview'],['pending','To approve'],['people','People'],['nights','Raid nights'],['loot','Loot'],['enter','Enter & fix']];
 const ymd=t=>new Date(t).toLocaleDateString('en-CA');
 const dayL=d=>new Date(d+'T12:00:00').toLocaleDateString([], {weekday:'short',month:'short',day:'numeric'});
@@ -617,7 +629,7 @@ let dkArcAll=false;
 function drawAudit(){
  $('dkAudit').innerHTML=dkAud.slice().reverse().slice(0,60).map(a=>`<tr><td data-l="When" style="white-space:nowrap;color:#AEA49A">${esc(whenL(a.at))}</td><td data-l="Who">${esc(a.by||'Site')}</td><td data-l="What happened">${esc(a.summary||a.action)}</td></tr>`).join('')||'<tr><td colspan="3" style="color:#8F857C">Nothing yet.</td></tr>';
  // The newest 3; the rest behind "Show all", in a scrolling box.
- const arcRow=a=>`<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center"><button type="button" class="link-btn" data-arch="${esc(a.at)}">Download</button><span style="color:#CFC7BE">${esc(whenL(a.at))} · before “${esc(a.why||'wipe')}” by ${esc(a.by||'?')} · ${a.lines} lines, ${a.nights} nights</span></div>`;
+ const arcRow=a=>`<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center"><button type="button" class="link-btn" data-arch="${esc(a.at)}">Download</button><span style="color:#CFC7BE">${esc(whenL(a.at))} · before “${esc(a.why||'wipe')}” by ${esc(a.by||'?')} · ${a.lines} lines, ${a.nights} nights</span>${/^dev--|localhost/.test(location.hostname)?`<button type="button" class="link-btn" data-arch-del="${esc(a.at)}" style="color:#D96A5F">Delete</button>`:''}</div>`;
  const arcs=dkArc.slice().sort((a,b)=>b.at.localeCompare(a.at));
  $('dkArch').innerHTML=!arcs.length?'<span style="color:#8F857C">No backups yet. One is made automatically the first time anything wipes DKP data.</span>'
   :arcs.slice(0,3).map(arcRow).join('')+(arcs.length>3?(dkArcAll?`<div style="display:flex;flex-direction:column;gap:6px;max-height:260px;overflow:auto;border-top:1px solid #362D2A;padding-top:6px">${arcs.slice(3).map(arcRow).join('')}</div><button type="button" class="link-btn" data-arch-all style="align-self:flex-start">Show fewer</button>`
@@ -625,7 +637,8 @@ function drawAudit(){
 }
 $('dkCsvAudit').addEventListener('click',()=>csvDl(`mystic-dragons-dkp-paper-trail-${today()}.csv`,[['When (UTC)','Who','Action','What happened','Details'],
  ...dkAud.map(a=>{const {at,by,action,summary,...rest}=a;return [at,by||'Site',action,summary||'',Object.keys(rest).length?JSON.stringify(rest):'']})]));
-$('dkArch').addEventListener('click',async e=>{if(e.target.closest('[data-arch-all]')){dkArcAll=!dkArcAll;drawAudit();return}const b=e.target.closest('[data-arch]');if(!b)return;
+$('dkArch').addEventListener('click',async e=>{if(e.target.closest('[data-arch-all]')){dkArcAll=!dkArcAll;drawAudit();return}
+ const del=e.target.closest('[data-arch-del]');if(del)return confirmBtn(del,'Delete for good?',async()=>{try{await oapi('dkp-archive-delete',{at:del.dataset.archDel});dkArc=dkArc.filter(a=>a.at!==del.dataset.archDel);drawAudit();$('msg').textContent='Backup deleted.'}catch(x){$('msg').textContent=x.message}});const b=e.target.closest('[data-arch]');if(!b)return;
  try{const a=await oapi('dkp-archives',{at:b.dataset.arch});const nb=Object.fromEntries(a.nights.map(n=>[n.id,n])),nm=k=>(data?.characters||[]).find(c=>c.key===k)?.name||k;
   csvDl(`mystic-dragons-dkp-backup-${a.at.slice(0,16).replace(':','')}.csv`,[['When (UTC)','Raid night','Group','Person','Character','Type','Item','Note','Change','Status','Entered by'],
    ...a.tx.sort((x,y)=>x.at.localeCompare(y.at)||(x.ord||0)-(y.ord||0)).map(t=>[t.at,nb[t.night]?.date||'',nb[t.night]?.group||'',nm(t.person),nm(t.char||''),KIND[t.kind]||t.kind,t.item||'',['start','decay','bench'].includes(t.kind)?'':(t.note||''),t.delta,t.status==='draft'?'Draft':'Approved',t.by||''])])}catch(err){$('msg').textContent=err.message}});
@@ -682,7 +695,13 @@ $('dkAdj').addEventListener('submit',e=>{e.preventDefault();dkDo('dkp-adjust',{c
 $('dkLink').addEventListener('submit',e=>{e.preventDefault();dkDo('dkp-link',{alt:charKey($('dkLAlt').value),main:charKey($('dkLMain').value)||'x'},'Linked. That alt now shares its main’s DKP.',()=>{$('dkLAlt').value='';$('dkLMain').value=''})});
 $('dkLinks').addEventListener('click',e=>{const b=e.target.closest('[data-dk-unlink]');if(b)dkDo('dkp-link',{alt:b.dataset.dkUnlink},'Unlinked.')});
 $('dkSet').addEventListener('submit',e=>{e.preventDefault();const body={};document.querySelectorAll('[data-set]').forEach(i=>{body[i.dataset.set]=i.value});dkDo('dkp-settings',body,'Settings saved. They apply to changes added from now on.')});
-$('dkPendNights').addEventListener('click',e=>{const n=e.target.closest('[data-dk-night]');if(n){dkNightSel=n.dataset.dkNight;dkNightEdit=n.dataset.dkNight;dkView='nights';drawDkViews()}});
+$('dkPendNights').addEventListener('click',e=>{
+ const po=e.target.closest('[data-pend-only]');if(po){dkPendOnly=dkPendOnly===po.dataset.pendOnly?'':po.dataset.pendOnly;drawDkp();return}
+ const an=e.target.closest('[data-appr-night]'),ao=e.target.closest('[data-appr-other]');
+ const said=d=>`Approved ${d.changes} change${d.changes===1?'':'s'}.`+(d.left?` ${d.left} still waiting.`:' Nothing left waiting.');
+ if(an)return confirmBtn(an,'APPROVE THIS NIGHT?',()=>dkDo('dkp-approve',{night:an.dataset.apprNight},said));
+ if(ao)return confirmBtn(ao,'APPROVE THESE?',()=>dkDo('dkp-approve',{other:true},said));
+ const n=e.target.closest('[data-dk-night]');if(n){dkNightSel=n.dataset.dkNight;dkNightEdit=n.dataset.dkNight;dkView='nights';drawDkViews()}});
 $('dkDrafts').addEventListener('click',e=>{
  const b=e.target.closest('[data-dk-rm]');if(b)return confirmBtn(b,'Sure?',()=>dkDo('dkp-tx-delete',{id:b.dataset.dkRm},'Draft change removed.'));
  const n=e.target.closest('[data-dk-night]');if(n){dkNightSel=n.dataset.dkNight;dkNightEdit=n.dataset.dkNight;dkView='nights';drawDkViews();return}
@@ -709,6 +728,8 @@ $('dkQuick').addEventListener('submit',e=>{e.preventDefault();const k=$('dkQType
  else dkDo('dkp-adjust',{char:ch,amount:amt,note:$('dkQText').value,type:k},'Added as a draft.',done)});
 $('dkReset').addEventListener('click',e=>confirmBtn(e.target,'REALLY DELETE EVERYTHING?',()=>dkDo('dkp-reset',{confirm:$('dkResetTxt').value.trim()},d=>`All DKP data deleted (${d.removed} records).`,()=>{$('dkResetTxt').value=''})));
 $('dkDemoRow').style.display=/^dev--|localhost/.test(location.hostname)?'flex':'none';
+// Start over (and example data) only on the preview site.
+$('dkStartOver').style.display=/^dev--|localhost/.test(location.hostname)?'flex':'none';
 $('dkDemo').addEventListener('click',e=>confirmBtn(e.target,'REPLACE ALL DKP WITH EXAMPLES?',async()=>{
  if(dkBusy)return;dkBusy=true;
  try{let d={done:false},part=0;
@@ -792,9 +813,14 @@ function drawSignups(){
  $('tally').innerHTML=[...D.map(d=>[evLab(d),all.filter(c=>c.signup.dec9===d).length]),['Total',all.length]].map(([l,n])=>`<div class="md-card"><span class="md-lab">${esc(l.toUpperCase())}</span><strong style="font:700 clamp(26px,3.6vw,36px)/1.05 Cinzel,serif;color:#F7F2EC">${n}</strong></div>`).join('');
  $('sFilter').innerHTML=['all',...D].map(d=>`<button type="button" data-f="${d}" style='${G.chipStyle(sF===d)};min-height:38px'>${d==='all'?'ALL':esc(evLab(d)).toUpperCase()}</button>`).join('');
  const list=all.filter(c=>sF==='all'||c.signup.dec9===sF).sort((a,b)=>String(b.signup.at||'').localeCompare(String(a.signup.at||''))||a.name.localeCompare(b.name)); // newest saves first
- $('sRows').innerHTML=list.map(c=>{const sg=c.signup;return `<tr><td data-l="Character"><strong>${esc(c.name)}</strong></td><td data-l="Discord">${esc(sg.discord||'—')}</td><td data-l="Class">${G.dot(c.cls)}${esc(c.cls)}</td><td data-l="Lvl" class="n">${esc(c.level)}</td><td data-l="Answer">${esc(evLab(sg.dec9))}</td><td data-l="Attunement / later">${esc(sg.attune||[sg.later,sg.eta].filter(Boolean).join(' · ')||'—')}</td><td data-l="Notes" style="max-width:280px;white-space:pre-wrap">${esc(sg.notes||'')}</td><td data-l="Saved" style="white-space:nowrap;color:#8F857C">${esc(when(sg.at))}</td><td><button type="button" class="link-btn" data-rm="${esc(c.key)}">Remove</button></td></tr>`}).join('')||'<tr><td colspan="9" style="color:#8F857C">No signups.</td></tr>';
+ $('sRows').innerHTML=list.map(c=>{const sg=c.signup;return `<tr><td data-l="Character"><strong>${esc(c.name)}</strong></td><td data-l="Discord">${esc(sg.discord||'—')}</td><td data-l="Class">${G.dot(c.cls)}${esc(c.cls)}</td><td data-l="Lvl" class="n">${esc(c.level)}</td><td data-l="Answer">${esc(evLab(sg.dec9))}</td><td data-l="Group">${evNow()?.type==='raid'&&['Yes','Probably','Not sure yet'].includes(sg.dec9)?`<select class="md-in" data-grp="${esc(c.key)}" style="min-height:32px;padding:2px 6px;font-size:14px;width:auto"><option value="">—</option>${GROUPS().map(g=>`<option${sg.group===g?' selected':''}>${esc(g)}</option>`).join('')}${sg.group&&!GROUPS().includes(sg.group)?`<option selected>${esc(sg.group)}</option>`:''}</select>`:'<span style="color:#8F857C">—</span>'}</td><td data-l="Attunement / later">${esc(sg.attune||[sg.later,sg.eta].filter(Boolean).join(' · ')||'—')}</td><td data-l="Notes" style="max-width:280px;white-space:pre-wrap">${esc(sg.notes||'')}</td><td data-l="Saved" style="white-space:nowrap;color:#8F857C">${esc(when(sg.at))}</td><td><button type="button" class="link-btn" data-rm="${esc(c.key)}">Remove</button></td></tr>`}).join('')||'<tr><td colspan="10" style="color:#8F857C">No signups.</td></tr>';
 }
 $('sFilter').addEventListener('click',e=>{const b=e.target.closest('[data-f]');if(!b)return;sF=b.dataset.f;drawSignups()});
+// Group names come from DKP settings (loaded with the DKP tab); fall back to the defaults.
+const GROUPS=()=>String(dk?.settings?.groups||data?.groups||'Fang, Claw').split(',').map(x=>x.trim()).filter(Boolean);
+$('sRows').addEventListener('change',async e=>{const sel=e.target.closest('[data-grp]');if(!sel)return;
+ try{await oapi('signup-group',{key:sel.dataset.grp,event:evCur,group:sel.value});$('msg').textContent=sel.value?`Planned for ${sel.value}.`:'Group cleared.';
+  const c=data.characters.find(x=>x.key===sel.dataset.grp);if(c&&c.signup)c.signup.group=sel.value||undefined}catch(x){$('msg').textContent=x.message}});
 $('sRows').addEventListener('click',e=>{const b=e.target.closest('[data-rm]');if(!b)return;confirmBtn(b,'Sure?',()=>actEv('remove-signup',b.dataset.rm,'Signup removed.'))});
 
 function drawChars(){

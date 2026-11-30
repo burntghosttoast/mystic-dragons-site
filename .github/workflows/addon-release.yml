@@ -4,8 +4,8 @@ name: Release addon to CurseForge
 on:
   push:
     tags: ['addon-v*']
-    # Also when the addon's version changes on dev or main (the script skips the upload if the version didn't change).
-    branches: [dev, main]
+    # Also when the addon's version changes on dev (only dev, so merging to main never uploads the same version twice) (the script skips the upload if the version didn't change).
+    branches: [dev]
     paths: ['addon/MysticDragonsBids/MysticDragonsBids.toc']
   workflow_dispatch:
 jobs:

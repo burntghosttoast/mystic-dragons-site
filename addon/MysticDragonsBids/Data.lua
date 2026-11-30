@@ -56,6 +56,13 @@ function D.ParseSheet(text)
                     wait = tonumber(h.wait), raids = {} }
     -- raids: scheduled raid times, start-end in unix seconds, so the addon knows when tonight ends.
     for a, b in (h.raids or ""):gmatch("(%d+)%-(%d+)") do table.insert(sheet.raids, { tonumber(a), tonumber(b) }) end
+    -- groups: raid group names. ga: who officers planned for which group for the next raid ("name~group").
+    sheet.groups, sheet.ga = {}, {}
+    for raw in (h.groups or ""):gmatch("[^/]+") do local g = raw:gsub("^%s+", ""):gsub("%s+$", ""); if g ~= "" then table.insert(sheet.groups, g) end end
+    for n, g in (h.ga or ""):gmatch("([^/~]+)~([^/]+)") do sheet.ga[C.Key(n) or ""] = g end
+    -- pend: loot the site hasn't approved yet, "loot master~number" separated by /.
+    sheet.pend = {}
+    for lm, seq in (h.pend or ""):gmatch("([^/~]+)~(%d+)") do sheet.pend[(C.Key(lm) or "") .. "~" .. seq] = true end
     for rec in body:gmatch("[^;]+") do
         local name, bal, alts, from = rec:match("^([^=]+)=(%-?%d+)=?([^=]*)=?(.*)$")
         local key = C.Key(name)
@@ -127,7 +134,13 @@ end
 
 -- Results that come off balances: anything won after the sheet was approved (the sheet can't include
 -- those yet). Re-importing the same or a re-copied sheet mid-raid doesn't give DKP back.
-local function after(r, s) return (r.at or 0) > D.IsoToUnix(s and s.at) end
+-- Whether an award still comes off balances: it happened after the sheet was approved, or the site says it's
+-- still waiting for approval (with split approvals, another group's night can be pending while a later sheet is out).
+local function after(r, s)
+    if (r.at or 0) > D.IsoToUnix(s and s.at) then return true end
+    local p = s and s.pend
+    return p ~= nil and p[(C.Key(r.lm or C.PlayerName()) or "") .. "~" .. tostring(r.seq)] == true
+end
 
 -- What a person can spend tonight: the approved sheet, minus anything already won since it was approved.
 -- New raiders can't spend during their first week of raids (weeks run Tuesday to Monday).
@@ -230,7 +243,7 @@ function D.ExportString()
     if D.IsOfficer() then
         for _, r in pairs(D.db.log) do
             if not r.undone and (r.at or 0) > since and r.lm then
-                local item = r.itemName or ((C.ItemInfo(r.itemId)) or ("Item " .. (r.itemId or "?")))
+                local item = r.itemName or (r.itemId and C.ItemInfo(r.itemId)) or ("Item " .. (r.itemId or "?"))
                 rows[#rows + 1] = table.concat({ r.seq, r.at, r.itemId or 0, clean(item), clean(r.winner), r.price or 0, r.kind or "bid", clean(r.lm) }, "=")
             end
         end

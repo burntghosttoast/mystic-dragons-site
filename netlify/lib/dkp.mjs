@@ -14,7 +14,8 @@
 // A character's person is its main: char.alt_of when set, otherwise its own key.
 
 // newWait: weeks a new raider waits before they can spend (0 = right away). Weeks run Tuesday to Monday.
-export const DEFAULTS = { cap: 100, start: 20, attendStart: 5, attendEnd: 5, decay: 5, missFree: 2, missDecay: 10, newWait: 0 };
+// groups: names for raid groups when two raid the same night (the addon asks which one a night is).
+export const DEFAULTS = { cap: 100, start: 20, attendStart: 5, attendEnd: 5, decay: 5, missFree: 2, missDecay: 10, newWait: 0, groups: 'Fang, Claw' };
 const rid = () => Math.random().toString(36).slice(2, 8);
 const stamp = (t = Date.now()) => new Date(t).toISOString();
 
@@ -176,8 +177,13 @@ export async function draftSheet(s) {
   return { cfg, st, drafts, balances: apply(st.approved, drafts, cfg.cap) };
 }
 
-export async function approve(s, by, when) {
-  const { cfg, st, drafts, balances } = await draftSheet(s);
+// Approve all drafts, or only some: pick(t) says which (one raid night's changes, or the ones not tied to a night).
+// Two raids the same night can then be approved separately, by each loot master.
+export async function approve(s, by, when, pick = null) {
+  const { cfg, st, drafts: all } = await draftSheet(s);
+  const drafts = pick ? all.filter(pick) : all;
+  if (!drafts.length) return { at: null, changes: 0, people: 0, balances: st.approved };
+  const balances = apply(st.approved, drafts, cfg.cap);
   const at = when || stamp();
   for (const t of drafts) if (t.kind === 'start') st.started[t.person] = true;
   // Approved changes go into the ledger (one file), then their single files are removed.
@@ -193,8 +199,8 @@ export async function approve(s, by, when) {
   for (let i = 0; i < gone.length; i += 25) await Promise.all(gone.slice(i, i + 25).map(k => s.delete(k)));
   const next = { ...st, approved: balances, approvedAt: at, approvedBy: by };
   await s.setJSON('dkp/state', next);
-  await s.setJSON(`dkp/sheets/${at}`, { at, by, balances, changes: drafts.length, cap: cfg.cap });
-  return { at, changes: drafts.length, people: Object.keys(balances).length, balances };
+  await s.setJSON(`dkp/sheets/${at}`, { at, by, balances, changes: drafts.length, cap: cfg.cap, left: all.length - drafts.length });
+  return { at, changes: drafts.length, left: all.length - drafts.length, people: Object.keys(balances).length, balances };
 }
 
 // Weekly decay as draft lines, for everyone holding DKP. Runs early Tuesday.
