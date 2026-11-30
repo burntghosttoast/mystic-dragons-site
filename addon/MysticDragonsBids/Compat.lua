@@ -14,7 +14,7 @@ local _, ns = ...
 local C = {}
 ns.C = C
 
-C.VERSION = "0.4.0"
+C.VERSION = "0.4.1"
 C.PREFIX = "MDBids"
 
 local function has(f) return type(f) == "function" end
@@ -113,6 +113,18 @@ function C.GuildRankOf(name)
     return nil
 end
 function C.MyGuildRank() return C.GuildRankOf(C.PlayerName() or "") end
+-- How much of my group is in my guild (0 to 1). Unknown names count as not in the guild.
+function C.GuildShare()
+    if not (has(GetNumGuildMembers) and has(GetGuildRosterInfo)) then return 0 end
+    local guild = {}
+    for i = 1, GetNumGuildMembers() do
+        local n = GetGuildRosterInfo(i)
+        if n and not C.IsSecret(n) then guild[C.Key(n)] = true end
+    end
+    local total, in_ = 0, 0
+    for key in pairs((C.GroupNames())) do total = total + 1; if guild[key] then in_ = in_ + 1 end end
+    return total > 0 and in_ / total or 0
+end
 
 -- Item info. Returns name, link, quality, icon; nil until the game has the item cached.
 function C.ItemInfo(item)

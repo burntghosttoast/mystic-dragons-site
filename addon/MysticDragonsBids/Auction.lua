@@ -64,8 +64,16 @@ function A.Start(items, opts)
 end
 
 -- Loot window opened. If I'm the loot master, open bidding on everything at or above the quality setting.
+local warnedNotGuild
 function A.OnLootReady()
     if not C.IsMasterLooter() or not C.InGroup() then return end
+    if D.db.opts.off then return end
+    -- Only in guild groups: at least half the group in the guild. Pugs and other groups are left alone.
+    if D.db.opts.guildOnly ~= false and C.GuildShare() < 0.5 then
+        if not warnedNotGuild then warnedNotGuild = true; ns.Print("Not a guild group, so DKP bidding stays off. (/mdkp guild off turns this check off.)") end
+        return
+    end
+    warnedNotGuild = nil
     local items, seen = {}, {}
     for slot = 1, C.NumLootItems() do
         local link, quality = C.LootSlot(slot)

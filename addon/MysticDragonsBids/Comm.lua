@@ -121,7 +121,7 @@ function M.OnMessage(prefix, msg, channel, sender)
         local v, at = msg:match("^HELLO:([^:]*):(.*)$")
         if v and newerVersion(v) and seenNewer ~= v then
             seenNewer = v
-            ns.Print("A newer version (" .. v .. ") is out. Update through WowUp or the site's Addons page.")
+            ns.Print("A newer version (" .. v .. ") is out. Update it through CurseForge.")
         end
         -- An officer with a newer sheet sends it, once, after a short random wait.
         local s = ns.D.db.sheet
