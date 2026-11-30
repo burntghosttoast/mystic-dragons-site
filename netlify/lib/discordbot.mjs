@@ -453,6 +453,15 @@ export async function handleDiscord(req, s, ctx, d) {
     const r = await postBoard(s, ev, i.channel_id);
     return respond(i, r.error || `Posted the signup message for **${ev.title}** here.`);
   }
+  // Optional: also put the event on Discord's own Events list (a calendar entry with an Interested button).
+  // It links back to the signup message and the site; the class and role signups stay there.
+  if (id.startsWith('dev:')) {
+    if (!canManage()) return reply('Only officers can do that.');
+    const ev = await EV.getEvent(s, id.slice(4));
+    if (!ev) return reply('That event isn’t there anymore.');
+    const r = await syncDiscordEvent(s, ev, '');
+    return reply(r.error || `Added **${ev.title}** to Discord’s Events list: ${r.url}`);
+  }
   if (id === 'ev:new') {
     if (!canManage()) return reply('Only officers can make events.');
     const val = k => d.clean((i.data.components || []).flatMap(r => r.components || []).find(x => x.custom_id === k)?.value, 200);
@@ -467,7 +476,7 @@ export async function handleDiscord(req, s, ctx, d) {
     await EV.saveEvent(s, ev);
     await d.log(s, 'event', ev.title, 'discord:' + uid, { date, type, via: 'Discord' });
     return reply(`Made **${ev.title}** · ${EV.whenLabel(ev)}${type !== 'raid' ? ' · not a raid night (no DKP)' : optional ? ' · optional raid (earns DKP, skipping is fine; change its points on the site)' : ' · raid night (counts for DKP)'}.\nPost its signup message here?`,
-      [{ type: 1, components: [btn('post:' + ev.id, 'Post the signup message here', 3)] }]);
+      [{ type: 1, components: [btn('post:' + ev.id, 'Post the signup message here', 3), btn('dev:' + ev.id, 'Also add to Discord Events')] }]);
   }
   if (id === 'su:switch') return nameModal();
 
