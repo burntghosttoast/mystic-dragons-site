@@ -705,19 +705,22 @@ async function officerRoute(s, route, body, reqUrl = '') {
       return json({ ok: true });
     }
     if (route === 'officer/dkp-demo') {
-      // Example data, only on preview sites (never the live site).
+      // Example data, only on preview sites (never the live site). Built in parts: the page calls part 0, 1, 2... until done.
       if (!/^dev--|localhost/.test(new URL(reqUrl).hostname)) return json({ error: 'Example data only works on the preview site.' }, 403);
+      const part = num(body.part, 0, 20) || 0;
       const signs = await Promise.all(chars.map(x => s.get(`signup/dec9/${x.key}`, { type: 'json' })));
-      const raiders = chars.filter((x, i) => signs[i] && signs[i].dec9 !== 'No');
+      const raiders = chars.filter((x, i) => signs[i] && signs[i].dec9 !== 'No').sort((a, b) => a.key.localeCompare(b.key));
       if (raiders.length < 3) return json({ error: 'Need at least 3 people signed up for Dec 9 to build examples from.' }, 400);
       // One build at a time: a second click while the first is running doubled everything.
       const busy = await s.get('dkp/demo-lock', { type: 'json' });
-      if (busy && Date.now() - busy.at < 180e3) return json({ error: 'Example data is already being built. Give it a minute, then hit Refresh.' }, 409);
+      if (part === 0 && busy && Date.now() - busy.at < 120e3) return json({ error: 'Example data is already being built. Give it a minute, then hit Refresh.' }, 409);
       await s.setJSON('dkp/demo-lock', { at: Date.now() });
       let r;
-      try { r = await DKP.seedDemo(s, raiders, byKey, who); } finally { await s.delete('dkp/demo-lock'); }
-      await DKP.audit(s, 'demo', who, `Filled with example data (${r.nights} nights; ${r.vanished} stops coming after week 1, ${r.vacation} misses weeks 2–4)`);
-      await log(s, 'dkp-demo', `${r.nights} example nights`, 'officer', { by: who });
+      try { r = await DKP.seedDemo(s, raiders, byKey, who, part); } finally { if (r?.done) await s.delete('dkp/demo-lock'); }
+      if (r.done) {
+        await DKP.audit(s, 'demo', who, `Filled with example data (${r.nights} nights; ${r.vanished} stops coming after week 1, ${r.vacation} misses weeks 2–4)`);
+        await log(s, 'dkp-demo', `${r.nights} example nights`, 'officer', { by: who });
+      }
       return json({ ok: true, ...r });
     }
     if (route === 'officer/dkp-backup') {

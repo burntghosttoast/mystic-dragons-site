@@ -623,7 +623,13 @@ $('dkSet').addEventListener('submit',e=>{e.preventDefault();const body={};docume
 $('dkDrafts').addEventListener('click',e=>{const b=e.target.closest('[data-dk-rm]');if(b)confirmBtn(b,'Sure?',()=>dkDo('dkp-tx-delete',{id:b.dataset.dkRm},'Draft change removed.'))});
 $('dkReset').addEventListener('click',e=>confirmBtn(e.target,'REALLY DELETE EVERYTHING?',()=>dkDo('dkp-reset',{confirm:$('dkResetTxt').value.trim()},d=>`All DKP data deleted (${d.removed} records).`,()=>{$('dkResetTxt').value=''})));
 $('dkDemoRow').style.display=/^dev--|localhost/.test(location.hostname)?'flex':'none';
-$('dkDemo').addEventListener('click',e=>confirmBtn(e.target,'REPLACE ALL DKP WITH EXAMPLES?',()=>dkDo('dkp-demo',{},d=>`Example data added: 5 weeks for ${d.raiders} raiders. ${d.vanished} stops coming after week 1 and ${d.vacation} misses weeks 2–4, so watch for their missed-week decay in the drafts. The last night is still a draft too.`)));
+$('dkDemo').addEventListener('click',e=>confirmBtn(e.target,'REPLACE ALL DKP WITH EXAMPLES?',async()=>{
+ if(dkBusy)return;dkBusy=true;
+ try{let d={done:false},part=0;
+  while(!d.done&&part<10){$('msg').textContent=`Building example data… ${d.built||0} of ${d.nights||12} nights`;d=await oapi('dkp-demo',{part});part++}
+  $('msg').textContent=`Example data added: 5 weeks for ${d.raiders} raiders. ${d.vanished} stops coming after week 1 and ${d.vacation} misses weeks 2–4, so watch for their missed-week decay in the drafts. The last night is still a draft too.`;
+ }catch(x){$('msg').textContent=x.message}finally{dkBusy=false}
+ await loadDkp()}));
 $('dkApprove').addEventListener('click',e=>confirmBtn(e.target,'APPROVE? THIS MAKES IT OFFICIAL',()=>dkDo('dkp-approve',{},d=>`Sheet approved: ${d.changes} changes, ${d.people} people. `+(d.backup?.ok||d.backup?.unchanged?'Backed up to GitHub.':d.backup?.error?'GitHub backup failed: '+d.backup.error:'GitHub backups aren’t set up yet.'))));
 
 /* ---------- events ---------- */

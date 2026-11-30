@@ -268,12 +268,15 @@ export async function resetAll(s, by = '', why = 'Start over') {
 
 // Example data for trying the officer tools: six November raid nights (Mon/Wed),
 // the last one left as drafts to review. Uses the given characters as raiders.
-export async function seedDemo(s, raiders, charsByKey, by) {
-  await resetAll(s, by, 'Fill with example data');
+// Built a few nights per call (part 0, 1, 2...), because one request can't do all of it before Netlify cuts it off.
+// Part 0 clears everything first. Returns done: true after the last night.
+export const DEMO_PER_PART = 3;
+export async function seedDemo(s, raiders, charsByKey, by, part = 0) {
+  if (part === 0) await resetAll(s, by, 'Fill with example data');
   SRC = 'example';
-  try { return await seedDemoInner(s, raiders, charsByKey, by); } finally { SRC = 'manual'; }
+  try { return await seedDemoInner(s, raiders, charsByKey, by, part); } finally { SRC = 'manual'; }
 }
-async function seedDemoInner(s, raiders, charsByKey, by) {
+async function seedDemoInner(s, raiders, charsByKey, by, part) {
   let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const pickN = (arr, n) => arr.slice().sort(() => rnd() - 0.5).slice(0, n);
   const ITEMS = ['Band of Accuria', 'Onyxia Tooth Pendant', 'Cenarion Boots', 'Felheart Gloves', 'Giantstalker’s Belt', 'Lawbringer Bracers',
@@ -295,7 +298,9 @@ async function seedDemoInner(s, raiders, charsByKey, by) {
   const profile = new Map(raiders.map(c => { const r = rnd(); return [c.key, r < 0.55 ? 'regular' : 'some']; }));
   const cfg = await settings(s);
   const spend = {};
-  for (let n = 0; n < nights.length; n++) {
+  const first = part * DEMO_PER_PART, last = Math.min(nights.length, first + DEMO_PER_PART);
+  for (let n = first; n < last; n++) {
+    seed = 1000 + n * 7919; // each night has its own dice, so it comes out the same whichever call builds it
     const [date, kind, week] = nights[n], at = `${date}T23:30:00.000Z`;
     const shows = c => c.key === vanished ? week === 1 : c.key === vacation ? (week === 1 || week === 5) && kind === 'raid'
       : kind === 'optional' ? rnd() < 0.4 : kind === 'other' ? rnd() < 0.5 : profile.get(c.key) === 'regular' ? rnd() > 0.05 : rnd() < 0.65;
@@ -325,5 +330,5 @@ async function seedDemoInner(s, raiders, charsByKey, by) {
     if (n === nights.length - 1) break; // the last night stays as drafts to review
     await approve(s, by, new Date(new Date(date + 'T12:00:00Z').getTime() + 29 * 3600e3).toISOString());
   }
-  return { nights: nights.length, raiders: raiders.length, vanished: charsByKey[vanished]?.name || '', vacation: charsByKey[vacation]?.name || '' };
+  return { done: last >= nights.length, built: last, nights: nights.length, raiders: raiders.length, vanished: charsByKey[vanished]?.name || '', vacation: charsByKey[vacation]?.name || '' };
 }
