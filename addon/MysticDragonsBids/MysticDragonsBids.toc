@@ -2,7 +2,7 @@
 ## Title: |cffCDB07CMystic Dragons|r Bids
 ## Notes: DKP bidding for Mystic Dragons. /mdkp
 ## Author: Mystic Dragons
-## Version: 0.4.2
+## Version: 0.5.0
 ## SavedVariables: MDBidsDB
 ## OptionalDeps: MysticDragonsBids_Inbox
 ## X-Website: https://mysticdragons.org
@@ -12,6 +12,7 @@ Data.lua
 Comm.lua
 Auction.lua
 Trade.lua
+Attend.lua
 Bidder.lua
 UI.lua
 Core.lua

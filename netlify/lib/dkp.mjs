@@ -107,12 +107,18 @@ const ATT = ['attend-start', 'attend-end', 'bench'];
 const ATT_LABEL = { 'attend-start': 'raid start', 'attend-end': 'raid end', bench: 'bench' };
 // Change who was at a night after the fact. Draft lines for the night are rewritten;
 // approved lines stay (they're on a signed sheet) and get a draft correction instead.
-export async function editNight(s, nightId, { start = [], end = [], bench = [], by }, charsByKey) {
+// keepBench: leave whoever is already benched on the night benched (the addon can't see the bench).
+export async function editNight(s, nightId, { start = [], end = [], bench = [], by, keepBench = false }, charsByKey) {
   const night = await s.get(`dkp/nights/${nightId}`, { type: 'json' });
   if (!night) return { error: 'That raid night isn’t there anymore.' };
   const cfg = await settings(s), st = await state(s);
   const all = await allTx(s);
   const mine = all.filter(t => t.night === nightId);
+  if (keepBench) {
+    const b = {};
+    for (const t of mine) { if (t.kind === 'bench') b[t.char || t.person] = (b[t.char || t.person] || 0) + 1; if (t.kind === 'attend-fix' && t.undo === 'bench') b[t.char || t.person] = (b[t.char || t.person] || 0) + (t.delta < 0 ? -1 : 1); }
+    bench = [...new Set([...bench, ...Object.keys(b).filter(k => b[k] > 0 && charsByKey[k])])];
+  }
   const want = new Map();
   const mark = (keys, field) => keys.forEach(k => { const c = charsByKey[k]; if (!c) return; const p = personOf(c); const e = want.get(p) || { char: c.key }; e[field] = true; want.set(p, e); });
   mark(start, 'start'); mark(end, 'end'); mark(bench, 'bench');
@@ -192,6 +198,9 @@ export async function addDecay(s, by = 'Weekly decay', force = false, when) {
 const dayNum = d => Math.floor(Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) / 86400000);
 const isoOf = n => new Date(n * 86400000).toISOString().slice(0, 10);
 const weekOf = d => { const n = dayNum(d); return n - ((new Date(n * 86400000).getUTCDay() - 2 + 7) % 7); }; // that week's Tuesday
+export const weekStart = d => isoOf(weekOf(d));     // the Tuesday that starts the week of date d
+export const weekAfter = d => isoOf(weekOf(d) + 7); // the Tuesday after it
+export const todayET = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
 export async function missedWeeks(s, by = 'Site', today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' })) {
   const cfg = await settings(s);
   if (!(cfg.missDecay > 0)) return [];

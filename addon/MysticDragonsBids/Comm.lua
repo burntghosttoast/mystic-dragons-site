@@ -17,6 +17,9 @@
 --   AW:<seq>:<time>:<itemId>:<price>:<kind>:<winner>   GUILD (or WHISPER for catch-up), a loot master's award.
 --   AU:<seq>                       GUILD, that award was undone.
 --   AQ:<since>                     GUILD at login: loot masters online whisper back their awards since then.
+--   NS:<start> / NE:<start>:<end> / NR:<start>   RAID, the loot master took attendance (start, end, reopened).
+--   RQ:<seq>:<start>               GUILD at a loot master's login: "send me my awards after <seq> and nights after <start>".
+--   AR:...  (same fields as AW) / NP:<start>:<end>   WHISPER, the answers: an award, and "I was at that night".
 local _, ns = ...
 local C = ns.C
 local M = {}
@@ -41,6 +44,8 @@ function M.Hello()
     local newest = C.Now() - 14 * 86400
     for _, r in pairs(ns.D.db.log) do if (r.at or 0) > newest then newest = r.at end end
     C.After(4, function() M.Send("AQ:" .. newest, "GUILD") end)
+    -- Loot masters: ask the guild for anything of mine I might have lost (a crash before WoW saved).
+    if ns.N and (ns.D.db.isLM or ns.D.IsOfficer()) then C.After(10, ns.N.Ask) end
 end
 
 local function awardMsg(r)
@@ -148,6 +153,14 @@ function M.OnMessage(prefix, msg, channel, sender)
     elseif kind == "AQ" then
         local since = tonumber(msg:match("^AQ:(%d+)")) or 0
         if sender ~= me then M.SendAwardsTo(sender, since) end
+    elseif kind == "NS" or kind == "NE" or kind == "NR" then
+        if sender ~= me and ns.N then ns.N.OnMark(sender, kind, msg) end
+    elseif kind == "RQ" then
+        if sender ~= me and ns.N then ns.N.Answer(sender, msg) end
+    elseif kind == "AR" then
+        if sender ~= me and ns.N then ns.N.OnRecoveredAward(msg) end
+    elseif kind == "NP" then
+        if sender ~= me and ns.N then ns.N.OnPresence(sender, msg) end
     elseif kind == "B" or kind == "P" then
         if ns.A then ns.A.OnAddonBid(sender, msg) end
     else

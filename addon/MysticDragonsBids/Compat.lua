@@ -14,7 +14,7 @@ local _, ns = ...
 local C = {}
 ns.C = C
 
-C.VERSION = "0.4.2"
+C.VERSION = "0.5.0"
 C.PREFIX = "MDBids"
 
 local function has(f) return type(f) == "function" end
@@ -188,6 +188,20 @@ function C.SendChat(text, channel, target)
 end
 
 function C.Now() return has(GetServerTime) and GetServerTime() or time() end
+-- A unix time as a US Eastern date, "2026-12-09" (fixed UTC-5: close enough for which raid night it is).
+function C.DateET(t)
+    local z = math.floor(((t or C.Now()) - 5 * 3600) / 86400) + 719468
+    local era = math.floor(z / 146097)
+    local doe = z - era * 146097
+    local yoe = math.floor((doe - math.floor(doe / 1460) + math.floor(doe / 36524) - math.floor(doe / 146096)) / 365)
+    local y = yoe + era * 400
+    local doy = doe - (365 * yoe + math.floor(yoe / 4) - math.floor(yoe / 100))
+    local mp = math.floor((5 * doy + 2) / 153)
+    local d = doy - math.floor((153 * mp + 2) / 5) + 1
+    local m = mp < 10 and mp + 3 or mp - 9
+    if m <= 2 then y = y + 1 end
+    return string.format("%04d-%02d-%02d", y, m, d)
+end
 function C.After(sec, fn) if C_Timer and has(C_Timer.After) then C_Timer.After(sec, fn) end end
 
 -- Trading: who's in the trade window, finding an item in your bags, putting it in the trade.
@@ -226,11 +240,13 @@ end
 function C.IsTradeDone(msgType, msg) return ERR_TRADE_COMPLETE and (msg == ERR_TRADE_COMPLETE or msgType == ERR_TRADE_COMPLETE) end
 
 -- A yes/no box in the middle of the screen. Returns false if the game has no popup to show.
-function C.AskYesNo(text, yes, no, onYes)
+function C.AskYesNo(text, yes, no, onYes, onNo, which)
     if not (StaticPopupDialogs and has(StaticPopup_Show)) then return false end
-    StaticPopupDialogs.MDBIDS_ASK = { text = text, button1 = yes, button2 = no, OnAccept = function() onYes() end,
+    which = which or "MDBIDS_ASK"
+    StaticPopupDialogs[which] = { text = text, button1 = yes, button2 = no, OnAccept = function() onYes() end,
+        OnCancel = function(_, _, reason) if onNo and reason == "clicked" then onNo() end end,
         timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3 }
-    StaticPopup_Show("MDBIDS_ASK")
+    StaticPopup_Show(which)
     return true
 end
 

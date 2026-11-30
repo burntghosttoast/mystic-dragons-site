@@ -183,7 +183,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 <p id="dkAddonMsg" style="font-size: 14px; color: #CFC7BE" hidden></p>
 <div id="dkAddonBox" hidden><div style="display: flex; flex-direction: column; gap: 8px">
 <p style="font-size: 14px; color: #8F857C">In game, the loot master types <code>/mdkp export</code>, presses Ctrl+C, and pastes here. Pasting the same results twice is fine: ones already on the site are skipped.</p>
-<textarea id="dkAddonText" class="md-in" rows="4" placeholder="MDKPR1:..." style="font-family: monospace; font-size: 13px"></textarea>
+<textarea id="dkAddonText" class="md-in" rows="4" placeholder="MDKPR2:..." style="font-family: monospace; font-size: 13px"></textarea>
 <div id="dkAddonPrev"></div>
 <div><button type="button" id="dkAddonGo" class="rs-btn rs-btn-p" hidden>ADD THESE AS DRAFTS</button></div>
 </div></div>
@@ -571,7 +571,7 @@ $('dkGit').addEventListener('click',()=>dkDo('dkp-backup',{},d=>d.unchanged?'Not
 
 // In-game addon: sheet out, results in. Same checksum as the addon (Data.lua): (sum*31 + byte) % 1000003 over the UTF-8 bytes.
 const mdSum=t=>{let s=0;for(const b of new TextEncoder().encode(t))s=(s*31+b)%1000003;return String(s)};
-let addonRows=null,addonLm='';
+let addonRows=null,addonLm='',addonNights=[],addonText='';
 $('dkAddonCopy').addEventListener('click',async()=>{
  try{const d=await oapi('dkp-addon-sheet');
   try{await navigator.clipboard.writeText(d.text);$('dkAddonMsg').textContent=`Copied: ${d.people} ${d.people===1?'person':'people'}, approved ${d.approvedAt?when(d.approvedAt):'(nothing approved yet)'}. In game: /mdkp import, then Ctrl+V. It spreads to everyone online with the addon.`}
@@ -581,15 +581,16 @@ $('dkAddonPaste').addEventListener('click',()=>{$('dkAddonBox').hidden=!$('dkAdd
 $('dkAddonText').addEventListener('input',()=>{
  const t=$('dkAddonText').value.replace(/\s*\n\s*/g,'').trim();addonRows=null;$('dkAddonGo').hidden=true;
  if(!t){$('dkAddonPrev').innerHTML='';return}
- const m=t.match(/^MDKPR1:([^#]*)#(.*)#(\d+)$/);
+ const m1=t.match(/^MDKPR1:([^#]*)#(.*)#(\d+)$/),m2=t.match(/^MDKPR2:([^#]*)#([^#]*)#([^#]*)#(\d+)$/),m=m2||m1;
  if(!m){$('dkAddonPrev').innerHTML='<p style="color:#D96A5F">That isn’t an export from the addon. In game: /mdkp export, Ctrl+C.</p>';return}
- if(mdSum(m[2])!==m[3]){$('dkAddonPrev').innerHTML='<p style="color:#D96A5F">The paste got cut off or changed. Copy it again in game.</p>';return}
- const head=Object.fromEntries(m[1].split(',').map(x=>x.split('=')));addonLm=head.lm||'';
+ if(mdSum(m2?m2[2]+'#'+m2[3]:m1[2])!==(m2?m2[4]:m1[3])){$('dkAddonPrev').innerHTML='<p style="color:#D96A5F">The paste got cut off or changed. Copy it again in game.</p>';return}
+ const head=Object.fromEntries(m[1].split(',').map(x=>x.split('=')));addonLm=head.lm||'';addonText=t;
  addonRows=m[2]?m[2].split(';').map(r=>{const [seq,at,itemId,item,winner,price,kind]=r.split('=');return{seq,at,itemId,item,winner,price,kind}}):[];
+ addonNights=m2&&m2[3]?m2[3].split(';').map(r=>{const [id,date,startAt,endAt,how,group,start,end]=r.split('=');return{date,endAt:+endAt,how,start:(start||'').split('/').filter(Boolean),end:(end||'').split('/').filter(Boolean)}}):[];
  const known=new Set((data?.characters||[]).map(c=>c.name.toLowerCase()));
- $('dkAddonPrev').innerHTML=`<p style="font-size:14px;color:#CFC7BE">${addonRows.length} result${addonRows.length===1?'':'s'} from ${esc(addonLm)}’s addon (version ${esc(head.v||'?')}):</p><div class="rs-wrap"><table class="rs-table"><thead><tr><th>When</th><th>Item</th><th>Winner</th><th class="n">DKP</th></tr></thead><tbody>${addonRows.map(r=>`<tr><td data-l="When" style="color:#AEA49A">${esc(whenL(new Date(r.at*1000).toISOString()))}</td><td data-l="Item">${esc(r.item)}${r.kind&&r.kind!=='bid'?` <span style="color:#8F857C">(${r.kind==='live'?'live auction':r.kind==='roll'?'rolled off':esc(r.kind)})</span>`:''}</td><td data-l="Winner">${esc(r.winner)}${known.has(String(r.winner).toLowerCase())?'':' <span style="color:#D96A5F">not on the site</span>'}</td><td data-l="DKP" class="n">${esc(r.price)}</td></tr>`).join('')}</tbody></table></div>`;
- $('dkAddonGo').hidden=!addonRows.length});
-$('dkAddonGo').addEventListener('click',()=>{if(!addonRows)return;dkDo('dkp-addon-import',{lm:addonLm,rows:addonRows},d=>`Added ${d.added} award${d.added===1?'':'s'} as drafts${d.skipped?`, skipped ${d.skipped} already on the site`:''}.`+(d.problems.length?' '+d.problems.join(' '):''),()=>{$('dkAddonText').value='';$('dkAddonPrev').innerHTML='';$('dkAddonGo').hidden=true;addonRows=null})});
+ $('dkAddonPrev').innerHTML=(addonNights.length?`<p style="font-size:14px;color:#CFC7BE">Attendance: ${addonNights.map(n=>`${esc(dayL(n.date))}, ${n.start.length} at the start, ${n.endAt?n.end.length+' at the end'+(n.how&&n.how!=='marked'?` (${esc({logout:'ended when the loot master logged out',left:'ended when the loot master left the raid',recovered:'recovered from raiders’ addons'}[n.how]||n.how)})`:''):'not ended yet'}`).join(' · ')}</p>`:'')+`<p style="font-size:14px;color:#CFC7BE">${addonRows.length} result${addonRows.length===1?'':'s'} from ${esc(addonLm)}’s addon (version ${esc(head.v||'?')}):</p><div class="rs-wrap"><table class="rs-table"><thead><tr><th>When</th><th>Item</th><th>Winner</th><th class="n">DKP</th></tr></thead><tbody>${addonRows.map(r=>`<tr><td data-l="When" style="color:#AEA49A">${esc(whenL(new Date(r.at*1000).toISOString()))}</td><td data-l="Item">${esc(r.item)}${r.kind&&r.kind!=='bid'?` <span style="color:#8F857C">(${r.kind==='live'?'live auction':r.kind==='roll'?'rolled off':esc(r.kind)})</span>`:''}</td><td data-l="Winner">${esc(r.winner)}${known.has(String(r.winner).toLowerCase())?'':' <span style="color:#D96A5F">not on the site</span>'}</td><td data-l="DKP" class="n">${esc(r.price)}</td></tr>`).join('')}</tbody></table></div>`;
+ $('dkAddonGo').hidden=!addonRows.length&&!addonNights.length});
+$('dkAddonGo').addEventListener('click',()=>{if(!addonRows)return;dkDo('dkp-addon-import',{text:addonText},d=>`${d.nights?`Added ${d.nights} night${d.nights===1?'':'s'} of attendance and `:'Added '}${d.added} award${d.added===1?'':'s'} as drafts${d.skipped?`, skipped ${d.skipped} already on the site`:''}.`+(d.problems.length?' '+d.problems.join(' '):''),()=>{$('dkAddonText').value='';$('dkAddonPrev').innerHTML='';$('dkAddonGo').hidden=true;addonRows=null})});
 
 let dkBusy=false;
 const dkDo=async(path,body,done,after)=>{if(dkBusy)return;dkBusy=true;$('msg').textContent='Working…';try{const d=await oapi(path,body);$('msg').textContent=typeof done==='function'?done(d):done;if(after)after();await loadDkp()}catch(e){$('msg').textContent=e.message}finally{dkBusy=false}};

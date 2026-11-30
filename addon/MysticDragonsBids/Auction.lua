@@ -56,7 +56,7 @@ function A.Start(items, opts)
         wire[#wire + 1] = i .. "=" .. tostring(s.items[i].itemId or 0)
     end
     A.session = s
-    if not opts.test then D.db.isLM = true end
+    if not opts.test then D.db.isLM = true; if ns.Warn then ns.Warn(true) end end
     if not opts.solo then M.Send("O:" .. s.sid .. ":" .. table.concat(wire, ","), C.GroupChannel() or "WHISPER", C.PlayerName()) end
     if ns.B then ns.B.Open(C.PlayerName(), s.sid, s.items, true) end
     if ns.UI then ns.UI.ShowLM() end
@@ -100,6 +100,7 @@ function A.OnLootReady()
         end
     end
     if #items == 0 then return end
+    if ns.N and not (A.session and not A.session.ended) then ns.N.Check(true) end
     -- Same loot window reopened: keep the session, just refresh which slot each item is in.
     if A.session and not A.session.ended then
         for _, it in ipairs(A.session.items) do

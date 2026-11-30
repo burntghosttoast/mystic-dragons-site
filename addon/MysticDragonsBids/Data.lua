@@ -11,7 +11,8 @@ local D = {}
 ns.D = D
 
 local function defaults()
-    return { sheet = nil, results = {}, log = {}, seq = 0, opts = { minQuality = 4, lastCall = 30, keepDays = 120 }, errors = {} }
+    return { sheet = nil, results = {}, log = {}, seq = 0, opts = { minQuality = 4, lastCall = 30, keepDays = 120 }, errors = {},
+             nights = {}, marks = {} }
 end
 
 function D.Init()
@@ -49,12 +50,15 @@ function D.ParseSheet(text)
     if not head then return nil, "That isn't a sheet from the site. Copy it again from Officer tools → DKP." end
     if check(body) ~= sum then return nil, "The sheet got cut off or changed while copying. Copy it again." end
     local h = header(head)
-    local sheet = { raw = text, at = h.at or "", by = h.by or "", start = tonumber(h.start) or 20, first = h.first == "1", bal = {}, person = {}, display = {}, alts = {} }
+    local sheet = { raw = text, at = h.at or "", by = h.by or "", start = tonumber(h.start) or 20, first = h.first == "1", bal = {}, person = {}, display = {}, alts = {},
+                    -- until: the guild's first week ends then (everyone can spend until it does). from: a new raider's second week.
+                    ["until"] = h["until"] or "", drafts = tonumber(h.drafts) or 0, since = h.since or "", from = {} }
     for rec in body:gmatch("[^;]+") do
-        local name, bal, alts = rec:match("^([^=]+)=(%-?%d+)=?(.*)$")
+        local name, bal, alts, from = rec:match("^([^=]+)=(%-?%d+)=?([^=]*)=?(.*)$")
         local key = C.Key(name)
         if key then
             sheet.bal[key] = tonumber(bal) or 0
+            if from and from:match("^%d%d%d%d%-%d%d%-%d%d$") then sheet.from[key] = from end
             sheet.display[key] = C.Norm(name)
             sheet.person[key] = key
             sheet.alts[key] = {}
@@ -88,6 +92,10 @@ function D.Prune()
     local dropped = #D.db.results - #kept
     D.db.results = kept
     for k, r in pairs(D.db.log) do if (r.at or 0) <= cut - keep then D.db.log[k] = nil end end
+    local nights = {}
+    for _, n in ipairs(D.db.nights or {}) do if (n.startAt or 0) > cut - keep then nights[#nights + 1] = n end end
+    D.db.nights = nights
+    for k, m in pairs(D.db.marks or {}) do if (m.startAt or 0) <= C.Now() - 14 * 86400 then D.db.marks[k] = nil end end
     if D.RefreshExport then D.RefreshExport() end
     return dropped
 end
@@ -119,8 +127,15 @@ end
 local function after(r, s) return (r.at or 0) > D.IsoToUnix(s and s.at) end
 
 -- What a person can spend tonight: the approved sheet, minus anything already won since it was approved.
--- On the guild's very first raid night (first=1), anyone not on the sheet has the starting DKP.
--- Otherwise someone not on the sheet is new, and new raiders can't spend on their first night.
+-- New raiders can't spend during their first week of raids (weeks run Tuesday to Monday).
+-- The exception is the guild's own first week: until it ends, everyone can spend (and anyone
+-- not on the sheet yet has the starting DKP).
+function D.GuildFirstWeek(s)
+    s = s or D.db.sheet
+    if not s then return false end
+    if s.first then return true end
+    return s["until"] ~= "" and C.DateET() < s["until"]
+end
 function D.Spendable(name)
     local s, person = D.db.sheet, D.PersonOf(name)
     local testing = ns.A and ns.A.session and ns.A.session.test and not ns.A.session.ended
@@ -128,8 +143,10 @@ function D.Spendable(name)
     if bal == nil then
         if testing then bal = 100                       -- practice: everyone has 100 if they aren't on the sheet
         elseif not s or not person then return 0, "No sheet loaded yet. An officer needs to import it (/mdkp import)."
-        elseif s.first then bal = s.start
-        else return 0, "New raiders can't spend DKP until their second raid." end
+        elseif D.GuildFirstWeek(s) then bal = s.start
+        else return 0, "New raiders can't spend DKP until their second week of raids." end
+    elseif not testing and s.from[person] and C.DateET() < s.from[person] and not D.GuildFirstWeek(s) then
+        return 0, "New raiders can't spend DKP until their second week of raids (from " .. s.from[person] .. ")."
     end
     s = s or { at = "" }
     -- Every loot master's awards since the sheet (mine, plus the ones other loot masters' addons shared).
@@ -149,7 +166,10 @@ end
 function D.LogAward(rec)
     if not (rec and rec.lm and rec.seq) then return end
     rec.person = D.PersonOf(rec.winner)
-    if not D.CanSeeAll() and rec.person ~= D.PersonOf(C.PlayerName()) then return end
+    -- Officers keep everyone's. Raiders keep their own, plus their raid's (it's announced in raid chat anyway),
+    -- so if the loot master loses tonight's data, the raid's addons can give it back.
+    local inMyRaid = C.InGroup() and (C.GroupNames())[C.Key(rec.lm)]
+    if not D.CanSeeAll() and rec.person ~= D.PersonOf(C.PlayerName()) and not inMyRaid then return end
     if C.Key(rec.lm) == C.Key(C.PlayerName()) then return end -- my own are in results already
     local key = C.Key(rec.lm) .. "|" .. rec.seq
     local had = D.db.log[key]
@@ -194,6 +214,7 @@ end
 
 -- Results not yet confirmed as imported by the site (all of them, until /mdkp clear).
 local function clean(s) return (tostring(s or ""):gsub("[=;#,\n|]", " ")) end
+local function names(list) local out = {} for _, n in ipairs(list or {}) do out[#out + 1] = (clean(n):gsub("/", " ")) end return table.concat(out, "/") end
 function D.ExportString()
     -- Only the last 30 days go in the export: older ones are on the site already, and this keeps uploads small.
     local rows, since = {}, C.Now() - 30 * 86400
@@ -202,9 +223,25 @@ function D.ExportString()
             rows[#rows + 1] = table.concat({ r.seq, r.at, r.itemId or 0, clean(r.itemName), clean(r.winner), r.price or 0, r.kind or "bid" }, "=")
         end
     end
-    local body = table.concat(rows, ";")
-    local head = "lm=" .. clean(C.PlayerName()) .. ",v=" .. C.VERSION .. ",n=" .. #rows
-    return "MDKPR1:" .. head .. "#" .. body .. "#" .. check(body), #rows
+    -- Officers also pass along other loot masters' awards they heard, as a backup copy (the site skips duplicates).
+    if D.IsOfficer() then
+        for _, r in pairs(D.db.log) do
+            if not r.undone and (r.at or 0) > since and r.lm then
+                local item = r.itemName or ((C.ItemInfo(r.itemId)) or ("Item " .. (r.itemId or "?")))
+                rows[#rows + 1] = table.concat({ r.seq, r.at, r.itemId or 0, clean(item), clean(r.winner), r.price or 0, r.kind or "bid", clean(r.lm) }, "=")
+            end
+        end
+    end
+    -- Attendance this addon took (start and end of night).
+    local nrows = {}
+    for _, n in ipairs(D.db.nights or {}) do
+        if (n.startAt or 0) > since and not n.test then
+            nrows[#nrows + 1] = table.concat({ n.startAt, n.date, n.startAt, n.endAt or 0, n.how or "", clean(n.group or ""), names(n.start), names(n["end"]) }, "=")
+        end
+    end
+    local body, nbody = table.concat(rows, ";"), table.concat(nrows, ";")
+    local head = "lm=" .. clean(C.PlayerName()) .. ",v=" .. C.VERSION .. ",n=" .. #rows .. ",k=" .. #nrows .. (D.db.opts.group and (",g=" .. clean(D.db.opts.group)) or "")
+    return "MDKPR2:" .. head .. "#" .. body .. "#" .. nbody .. "#" .. check(body .. "#" .. nbody), #rows + #nrows
 end
 
 -- Drop results the site already has: anything won before the current sheet was approved.
