@@ -9,6 +9,7 @@
 --   /mdkp balances     what everyone can spend (officers and the GM), or just you
 --   /mdkp check        what works on this patch (send this to whoever maintains the addon)
 --   /mdkp clear        forget results the site already has
+--   /mdkp trades      items waiting to be traded to winners (/mdkp trades clear empties it)
 --   /mdkp quality blue|purple  lowest item quality that opens bidding (blue is handy for dungeon tests)
 --   /mdkp keep <days>  how long to keep old results on this PC (default 120, about a raid tier)
 local addonName, ns = ...
@@ -115,12 +116,14 @@ SlashCmdList.MDBIDS = function(input)
             ns.Print("Keeping " .. D.db.opts.keepDays .. " days of results. Older ones drop off when the next sheet arrives.")
         elseif rest ~= "" then ns.Print("Pick a number of days between 14 and 730, like /mdkp keep 120.")
         else ns.Print("Keeping " .. (D.db.opts.keepDays or 120) .. " days of results (" .. #D.db.results .. " saved now). Change it with /mdkp keep <days>.") end
+    elseif cmd == "trades" then
+        if rest == "clear" then ns.T.Clear() else ns.T.Show() end
     elseif cmd == "quality" then
         local q = ({ green = 2, blue = 3, rare = 3, purple = 4, epic = 4, orange = 5, legendary = 5 })[rest:lower()]
         if q then D.db.opts.minQuality = q end
         local names = { [2] = "green", [3] = "blue", [4] = "purple", [5] = "orange" }
         ns.Print("Bidding opens for " .. names[D.db.opts.minQuality or 4] .. " items and better." .. ((D.db.opts.minQuality or 4) < 4 and " Set it back with /mdkp quality purple before raid." or ""))
-    else ns.Print("Commands: /mdkp, /mdkp import, /mdkp export, /mdkp test, /mdkp test group, /mdkp history, /mdkp balances, /mdkp show, /mdkp check, /mdkp clear, /mdkp keep, /mdkp quality") end
+    else ns.Print("Commands: /mdkp, /mdkp import, /mdkp export, /mdkp test, /mdkp test group, /mdkp history, /mdkp balances, /mdkp show, /mdkp check, /mdkp clear, /mdkp keep, /mdkp quality, /mdkp trades") end
 end
 
 local f = CreateFrame("Frame")
@@ -130,6 +133,9 @@ f:RegisterEvent("CHAT_MSG_ADDON")
 f:RegisterEvent("CHAT_MSG_WHISPER")
 f:RegisterEvent("LOOT_READY")
 f:RegisterEvent("GET_ITEM_INFO_RECEIVED")
+f:RegisterEvent("TRADE_SHOW")
+f:RegisterEvent("TRADE_CLOSED")
+f:RegisterEvent("UI_INFO_MESSAGE")
 f:SetScript("OnEvent", function(_, event, ...)
     local ok, err = pcall(function(...)
         if event == "ADDON_LOADED" and ... == addonName then
@@ -155,6 +161,10 @@ f:SetScript("OnEvent", function(_, event, ...)
             if A.OnWhisper(sender, msg) and lineID then hold[lineID] = true end
         elseif event == "LOOT_READY" then
             A.OnLootReady()
+        elseif event == "TRADE_SHOW" then ns.T.OnTradeShow()
+        elseif event == "TRADE_CLOSED" then ns.T.OnTradeClosed()
+        elseif event == "UI_INFO_MESSAGE" then
+            if C.IsTradeDone(...) then ns.T.OnTradeDone() end
         elseif event == "GET_ITEM_INFO_RECEIVED" then
             UI.Refresh()
         end

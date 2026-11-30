@@ -14,7 +14,7 @@ local _, ns = ...
 local C = {}
 ns.C = C
 
-C.VERSION = "0.3.2"
+C.VERSION = "0.4.0"
 C.PREFIX = "MDBids"
 
 local function has(f) return type(f) == "function" end
@@ -178,6 +178,41 @@ end
 function C.Now() return has(GetServerTime) and GetServerTime() or time() end
 function C.After(sec, fn) if C_Timer and has(C_Timer.After) then C_Timer.After(sec, fn) end end
 
+-- Trading: who's in the trade window, finding an item in your bags, putting it in the trade.
+function C.TradePartner()
+    if not has(UnitName) then return nil end
+    local n, realm = UnitName("NPC")
+    if C.IsSecret(n) then return nil end
+    return C.Norm(n)
+end
+local function bagApi()
+    local CC = C_Container or {}
+    return CC.GetContainerNumSlots or GetContainerNumSlots, CC.GetContainerItemID or GetContainerItemID, CC.PickupContainerItem or PickupContainerItem
+end
+function C.FindInBags(itemId, skip)
+    local numSlots, itemIdAt = bagApi()
+    if not (has(numSlots) and has(itemIdAt)) then return nil end
+    for bag = 0, (NUM_BAG_SLOTS or 4) do
+        for slot = 1, (numSlots(bag) or 0) do
+            if itemIdAt(bag, slot) == itemId and not (skip and skip[bag .. ":" .. slot]) then return bag, slot end
+        end
+    end
+end
+function C.PutInTrade(bag, slot)
+    local _, _, pickup = bagApi()
+    if not (has(pickup) and has(ClickTradeButton) and has(GetTradePlayerItemLink)) then return false end
+    for i = 1, (MAX_TRADABLE_ITEMS or 6) do
+        if not GetTradePlayerItemLink(i) then
+            if has(ClearCursor) then ClearCursor() end
+            pickup(bag, slot)
+            ClickTradeButton(i)
+            return true
+        end
+    end
+    return false
+end
+function C.IsTradeDone(msgType, msg) return ERR_TRADE_COMPLETE and (msg == ERR_TRADE_COMPLETE or msgType == ERR_TRADE_COMPLETE) end
+
 -- What /mdkp check reports: every game call this addon uses, and whether this patch has it.
 function C.Check()
     local list = {
@@ -192,6 +227,8 @@ function C.Check()
         { "Chat filter", ChatFrame_AddMessageEventFilter },
         { "Full names", UnitFullName },
         { "Timers", C_Timer and C_Timer.After },
+        { "Trade: put items in", ClickTradeButton },
+        { "Trade: bag items", select(2, bagApi()) },
     }
     local out = {}
     for _, row in ipairs(list) do out[#out + 1] = { row[1], has(row[2]) } end

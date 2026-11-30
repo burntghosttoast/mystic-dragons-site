@@ -221,9 +221,14 @@ function A.LastCall(idx)
 end
 
 local function give(it, winner)
-    if A.session.test or not it.slot then return true end
-    local ok, why = C.GiveLoot(it.slot, winner)
-    if not ok then ns.Print("Couldn't hand over " .. linkOf(it) .. ": " .. why .. " Trade it to " .. winner .. " instead.") end
+    if A.session.test then return true end
+    if C.Key(winner) == C.Key(C.PlayerName()) and not it.slot then return true end
+    local ok, why = false, nil
+    if it.slot then ok, why = C.GiveLoot(it.slot, winner) end
+    if not ok then
+        if why then ns.Print("Couldn't hand over " .. linkOf(it) .. ": " .. why) end
+        if ns.T then ns.T.Add(it.itemId, linkOf(it), winner) end
+    end
     return ok
 end
 
