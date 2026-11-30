@@ -495,7 +495,7 @@ async function officerRoute(s, route, body, reqUrl = '') {
       const date = /^\d{4}-\d{2}-\d{2}$/.test(body.date || '') ? body.date : new Date().toISOString().slice(0, 10);
       const list = k => (Array.isArray(body[k]) ? body[k] : []).map(x => clean(x, 40)).filter(x => byKey[x]);
       const pts = body.kind === 'optional' ? { start: Math.min(50, Math.max(0, parseInt(body.ptsStart, 10) || 0)), end: Math.min(50, Math.max(0, parseInt(body.ptsEnd, 10) || 0)) } : null;
-      const r = await DKP.recordNight(s, { date, group: clean(body.group, 40), kind: body.kind === 'optional' ? 'optional' : 'raid', pts, start: list('start'), end: list('end'), bench: list('bench'), by: who }, byKey);
+      const r = await DKP.recordNight(s, { date, group: clean(body.group, 40), kind: ['optional', 'other'].includes(body.kind) ? body.kind : 'raid', pts, start: list('start'), end: list('end'), bench: list('bench'), by: who }, byKey);
       if (r.people) { const n = k => byKey[k]?.name || k; await DKP.audit(s, 'night', who, `Raid night ${date}${r.night.group ? ' (' + r.night.group + ')' : ''} entered for ${r.people} ${r.people === 1 ? 'person' : 'people'}`, { night: r.night.id, date, group: r.night.group, start: list('start').map(n), end: list('end').map(n), bench: list('bench').map(n) }); }
       if (r.duplicate) return json({ error: `That night (${date}${r.duplicate.group ? ', ' + r.duplicate.group : ''}) is already entered. To change who was there, open it under Raid nights and press Edit attendance. If it was a second raid that night, give it a group name.` }, 409);
       if (!r.people) return json({ error: 'Tick at least one person.' }, 400);

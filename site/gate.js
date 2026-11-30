@@ -25,6 +25,8 @@
       a.after(b);
     });
   });
+  // Officers logged in on this browser are guildies too, even if they haven't claimed a character here.
+  if (officer) claimed = true;
   root.classList.add(claimed ? 'md-guildie' : 'md-visitor');
   // The guild pages live in their own GUILD bar now, so they come out of the Forever menu for everyone.
   var base = GUILD.map(function (p) { return 'nav[aria-label="Forever pages"] a[href="' + p + '"]'; }).join(',') + '{display:none!important}'

@@ -233,7 +233,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center">
 <input class="md-in" type="date" id="dkDate" style="width: auto">
 <input class="md-in" type="text" id="dkGroup" maxlength="40" placeholder="Group (optional), like Group A" style="max-width: 260px">
-<select class="md-in" id="dkKind" style="width: auto"><option value="raid">Raid night</option><option value="optional">Optional raid</option></select>
+<select class="md-in" id="dkKind" style="width: auto"><option value="raid">Raid night</option><option value="optional">Optional raid</option><option value="other">Not a raid (attendance only)</option></select>
 <span id="dkPtsBox" hidden><input class="md-in" type="number" id="dkPtsS" min="0" max="50" title="Points at start" style="width: 80px"><input class="md-in" type="number" id="dkPtsE" min="0" max="50" title="Points at end" style="width: 80px"></span>
 <input class="md-in" type="search" id="dkQ" placeholder="Filter names" style="max-width: 200px">
 <button type="button" id="dkFill" class="rs-btn">TICK SIGNED-UP YES / PROBABLY</button>
@@ -415,7 +415,9 @@ function dkCompute(){
   if(t.n&&['attend-start','attend-end','bench','attend-fix'].includes(t.kind)){const c=(p.nc[t.n]=p.nc[t.n]||{}),k=t.kind==='attend-fix'?t.undo:t.kind;c[k]=(c[k]||0)+(t.kind==='attend-fix'?-1:1)}
  }
  // Optional nights earn DKP but don't count toward attendance.
- const regular=nights.filter(n=>n.kind!=='optional');
+ const regular=nights.filter(n=>(n.kind||'raid')==='raid');
+ // Optional raids and non-raid events are kept as counts, for the record.
+ Object.values(P).forEach(p=>{p.opt=0;p.ev=0;for(const n of nights){if(n.kind!=='optional'&&n.kind!=='other')continue;const c=p.nc[n.id];if(c&&(c['attend-start']>0||c['attend-end']>0||c.bench>0))n.kind==='optional'?p.opt++:p.ev++}});
  Object.values(P).forEach(p=>{for(const n of regular){const c=p.nc[n.id];if(!c)continue;if(c['attend-start']>0||c.bench>0){p.present.add(nk(n.id));p.nids.add(n.id);if(!p.first)p.first=nk(n.id)}if(c['attend-end']>0||c.bench>0)p.full.add(nk(n.id))}});
  const order=[...new Set(regular.map(n=>nk(n.id)))],idOrder=nights.map(n=>n.id);
  Object.values(P).forEach(p=>{const i=order.indexOf(p.first);p.held=i<0?0:order.length-i;p.att=p.held?Math.min(1,p.present.size/p.held):0;p.last=[...p.nids].sort((a,b)=>idOrder.indexOf(b)-idOrder.indexOf(a))[0]||''});
@@ -449,7 +451,7 @@ function drawPeople(){
  const list=Object.values(S.P).filter(p=>(!q||low(p.name).includes(q)||p.alts.some(a=>low(a).includes(q)))&&(!dkPClass||p.cls===dkPClass))
   .sort((a,b)=>{const x=val(a,dkPSort[0]),y=val(b,dkPSort[0]);return (typeof x==='string'?String(x).localeCompare(y):x-y)*dkPSort[1]||a.name.localeCompare(b.name)});
  const cap=dk.settings.cap;
- $('dkPRows').innerHTML=list.map(p=>`<tr><td data-l="Person"><button type="button" class="link-btn" data-person="${esc(p.person)}" style="color:#F1ECE6;font-weight:600">${esc(p.name)}</button>${p.alts.length?`<span style="color:#8F857C;font-size:13px"> +${p.alts.length} alt${p.alts.length>1?'s':''}</span>`:''}</td><td data-l="Class">${p.cls?G.dot(p.cls)+esc(p.cls):'—'}</td><td data-l="Balance" class="n" style="color:${p.draft>=cap?'#CDB07C':'#F1ECE6'};font-weight:600">${p.draft}${p.draft!==p.approved?`<span style="display:block;color:#CDB07C;font-weight:400;font-size:12px">${p.draft-p.approved>0?'+':''}${p.draft-p.approved} waiting</span>`:''}</td><td data-l="Earned" class="n">${p.earned}</td><td data-l="Adjusted" class="n" style="color:${p.adj?'#F1ECE6':'#8F857C'}">${p.adj>0?'+':''}${p.adj}</td><td data-l="Spent" class="n">${p.spent}</td><td data-l="Decay" class="n">${p.decay}</td><td data-l="Items" class="n">${p.items.length}</td><td data-l="Attendance" class="n">${p.held?`${pct(p.att)} <span style="color:#8F857C;font-size:13px">${p.present.size}/${p.held}</span>`:'—'}</td><td data-l="Last raid" style="color:#AEA49A;white-space:nowrap">${esc(p.last?nLabel(p.last):'—')}</td></tr>`).join('')||'<tr><td colspan="10" style="color:#8F857C">Nobody matches.</td></tr>';
+ $('dkPRows').innerHTML=list.map(p=>`<tr><td data-l="Person"><button type="button" class="link-btn" data-person="${esc(p.person)}" style="color:#F1ECE6;font-weight:600">${esc(p.name)}</button>${p.alts.length?`<span style="color:#8F857C;font-size:13px"> +${p.alts.length} alt${p.alts.length>1?'s':''}</span>`:''}</td><td data-l="Class">${p.cls?G.dot(p.cls)+esc(p.cls):'—'}</td><td data-l="Balance" class="n" style="color:${p.draft>=cap?'#CDB07C':'#F1ECE6'};font-weight:600">${p.draft}${p.draft!==p.approved?`<span style="display:block;color:#CDB07C;font-weight:400;font-size:12px">${p.draft-p.approved>0?'+':''}${p.draft-p.approved} waiting</span>`:''}</td><td data-l="Earned" class="n">${p.earned}</td><td data-l="Adjusted" class="n" style="color:${p.adj?'#F1ECE6':'#8F857C'}">${p.adj>0?'+':''}${p.adj}</td><td data-l="Spent" class="n">${p.spent}</td><td data-l="Decay" class="n">${p.decay}</td><td data-l="Items" class="n">${p.items.length}</td><td data-l="Attendance" class="n">${p.held?`${pct(p.att)} <span style="color:#8F857C;font-size:13px">${p.present.size}/${p.held}</span>`:'—'}${p.opt||p.ev?`<span style="display:block;color:#8F857C;font-size:13px">${[p.opt?`+${p.opt} optional`:'',p.ev?`${p.ev} event${p.ev>1?'s':''}`:''].filter(Boolean).join(' · ')}</span>`:''}</td><td data-l="Last raid" style="color:#AEA49A;white-space:nowrap">${esc(p.last?nLabel(p.last):'—')}</td></tr>`).join('')||'<tr><td colspan="10" style="color:#8F857C">Nobody matches.</td></tr>';
 }
 $('dkPQ').addEventListener('input',drawPeople);
 $('dkPCls').addEventListener('click',e=>{const b=e.target.closest('[data-pc]');if(b){dkPClass=b.dataset.pc;drawPeople()}});
@@ -482,7 +484,7 @@ $('dkPerson').addEventListener('click',e=>{const b=e.target.closest('[data-prefi
 function drawNights(){
  const ns=S.nights.slice().reverse();
  if(!dkNightSel||!S.byNight[dkNightSel])dkNightSel=ns[0]?.id||'';
- $('dkNList').innerHTML=ns.map(n=>`<button type="button" data-ng="${esc(n.id)}" style='${G.chipStyle(dkNightSel===n.id)};min-height:36px;text-transform:none;letter-spacing:.02em'>${esc(dayL(n.date))}${n.group?' · '+esc(n.group):''}${n.kind==='optional'?' · optional':''}</button>`).join('')||'<p style="color:#8F857C">No raid nights yet.</p>';
+ $('dkNList').innerHTML=ns.map(n=>`<button type="button" data-ng="${esc(n.id)}" style='${G.chipStyle(dkNightSel===n.id)};min-height:36px;text-transform:none;letter-spacing:.02em'>${esc(dayL(n.date))}${n.group?' · '+esc(n.group):''}${n.kind==='optional'?' · optional':n.kind==='other'?' · not a raid':''}</button>`).join('')||'<p style="color:#8F857C">No raid nights yet.</p>';
  const n=S.byNight[dkNightSel];if(!n){$('dkNight1').innerHTML='';return}
  const lines=dk.tx.filter(t=>t.n===n.id),who=new Map();
  lines.forEach(t=>{if(!['start','attend-start','attend-end','bench','attend-fix'].includes(t.kind))return;const e=who.get(t.person)||{s:0,e:0,b:0,pts:0,st:0,ed:null};if(t.source==='edit')e.ed=t;const k=t.kind==='attend-fix'?t.undo:t.kind,d=t.kind==='attend-fix'?-1:1;if(k==='attend-start')e.s+=d;if(k==='attend-end')e.e+=d;if(k==='bench')e.b+=d;if(t.kind==='start')e.st+=t.delta;else e.pts+=t.delta;who.set(t.person,e)});
@@ -534,7 +536,7 @@ $('dkQ').addEventListener('input',drawDkRows);
 $('dkRows').addEventListener('change',e=>{const b=e.target.closest('[data-tk]');if(!b)return;const set=tick[b.dataset.tk];b.checked?set.add(b.dataset.k):set.delete(b.dataset.k)});
 $('dkFill').addEventListener('click',async()=>{
  // Use the raid event on the night's date; fall back to the event picked on the Signups tab.
- const d=$('dkDate').value, ev=(data.events||[]).find(e=>e.date===d&&e.type==='raid');
+ const d=$('dkDate').value, evs=(data.events||[]).filter(e=>e.date===d), ev=($('dkKind').value==='other'?evs.find(e=>e.type!=='raid'):evs.find(e=>e.type==='raid'))||evs[0];
  let chars=data.characters;
  if(ev&&ev.id!==data.event?.id){try{chars=(await oapi('data',{event:ev.id})).characters}catch(_){}}
  $('msg').textContent=ev?`Ticked from the signups for ${ev.title}.`:`No raid event on that date, so this used the signups for ${data.event?.title||'the selected event'}.`;
@@ -548,8 +550,8 @@ function csvDl(name,rows){
 }
 const today=()=>new Date().toISOString().slice(0,10);
 $('dkCsvBal').addEventListener('click',()=>{if(!S)return;
- csvDl(`mystic-dragons-dkp-balances-${today()}.csv`,[['Person','Alts','Class','Approved balance','Balance with drafts','Earned','Adjusted','Spent','Decay','Items','Raid nights attended','Raid nights since first','Attendance %','Last raid'],
-  ...Object.values(S.P).sort((a,b)=>b.draft-a.draft).map(p=>[p.name,p.alts.join('; '),p.cls||'',p.approved,p.draft,p.earned,p.adj,p.spent,p.decay,p.items.length,p.present.size,p.held,p.held?Math.round(p.att*100):'',p.last?(S.byNight[p.last]?.date||''):''])])});
+ csvDl(`mystic-dragons-dkp-balances-${today()}.csv`,[['Person','Alts','Class','Approved balance','Balance with drafts','Earned','Adjusted','Spent','Decay','Items','Raid nights attended','Raid nights since first','Attendance %','Optional raids attended','Other events attended','Last raid'],
+  ...Object.values(S.P).sort((a,b)=>b.draft-a.draft).map(p=>[p.name,p.alts.join('; '),p.cls||'',p.approved,p.draft,p.earned,p.adj,p.spent,p.decay,p.items.length,p.present.size,p.held,p.held?Math.round(p.att*100):'',p.opt||0,p.ev||0,p.last?(S.byNight[p.last]?.date||''):''])])});
 $('dkCsvTx').addEventListener('click',()=>{if(!S)return;
  csvDl(`mystic-dragons-dkp-ledger-${today()}.csv`,[['When (UTC)','Raid night','Group','Person','Character','Type','Item','Note','Change','Status','Entered by','Source','Entered at (UTC)'],
   ...dk.tx.map(t=>{const n=S.byNight[t.n];return [t.at,n?n.date:'',n?.group||'',S.P[t.person]?.name||t.person,t.charName||'',KIND[t.kind]||t.kind,t.item||'',['start','decay','bench'].includes(t.kind)?'':(t.note||''),t.delta,t.status==='draft'?'Draft':'Approved',t.by||'',SRCL[t.source]||t.source||'',t.entered||'']})])});
@@ -595,7 +597,7 @@ const dkDo=async(path,body,done,after)=>{if(dkBusy)return;dkBusy=true;$('msg').t
 let dkFormNight='';
 function nightKind(kind,pts){$('dkKind').value=kind;$('dkPtsBox').hidden=kind!=='optional';
  $('dkPtsS').value=pts?pts.start:(dk?.settings?.attendStart??5);$('dkPtsE').value=pts?pts.end:(dk?.settings?.attendEnd??5)}
-function kindFromEvent(){const ev=(data.events||[]).find(e=>e.date===$('dkDate').value&&e.type==='raid');nightKind(ev&&ev.optional?'optional':'raid',ev&&ev.pts)}
+function kindFromEvent(){const evs=(data.events||[]).filter(e=>e.date===$('dkDate').value),ev=evs.find(e=>e.type==='raid')||evs[0];nightKind(!ev?'raid':ev.type!=='raid'?'other':ev.optional?'optional':'raid',ev&&ev.pts)}
 $('dkKind').addEventListener('change',()=>nightKind($('dkKind').value,null));
 function syncNightForm(){
  if(!S)return;const d=$('dkDate').value,g=$('dkGroup').value.trim().toLowerCase();

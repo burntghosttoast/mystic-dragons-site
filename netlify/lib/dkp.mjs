@@ -74,7 +74,8 @@ export async function addTx(s, t) {
 // characters are listed. Bench gets both start and end points.
 // kind: 'raid' (a regular raid night; missing a week of these can cost DKP) or 'optional' (an extra night:
 // earns pts.start / pts.end, which can be lower or 0, and never counts against anyone).
-const nightPts = (night, cfg) => night && night.kind === 'optional' && night.pts ? night.pts : { start: cfg.attendStart, end: cfg.attendEnd };
+// 'other' is a non-raid event: attendance is kept for the record, at 0 points.
+const nightPts = (night, cfg) => night?.kind === 'other' ? { start: 0, end: 0 } : night?.kind === 'optional' && night.pts ? night.pts : { start: cfg.attendStart, end: cfg.attendEnd };
 export async function recordNight(s, { date, group, kind = 'raid', pts = null, start = [], end = [], bench = [], by, at: when }, charsByKey) {
   const cfg = await settings(s), st = await state(s);
   const drafts = await allTx(s, 'draft');
@@ -82,7 +83,7 @@ export async function recordNight(s, { date, group, kind = 'raid', pts = null, s
   // Same date and group already entered: refuse rather than double-count.
   const { blobs: existing } = await s.list({ prefix: `dkp/nights/${date}-` });
   for (const b of existing) { const n = await s.get(b.key, { type: 'json' }); if (n && (n.group || '') === (group || '')) return { duplicate: n }; }
-  const night = { id: `${date}-${rid()}`, date, group: group || '', kind: kind === 'optional' ? 'optional' : 'raid', by, at: when || stamp() };
+  const night = { id: `${date}-${rid()}`, date, group: group || '', kind: ['optional', 'other'].includes(kind) ? kind : 'raid', by, at: when || stamp() };
   if (night.kind === 'optional') night.pts = { start: Math.max(0, pts?.start ?? cfg.attendStart), end: Math.max(0, pts?.end ?? cfg.attendEnd) };
   const P = nightPts(night, cfg);
   await s.setJSON(`dkp/nights/${night.id}`, night);
@@ -94,7 +95,7 @@ export async function recordNight(s, { date, group, kind = 'raid', pts = null, s
   let n = 0;
   for (const [person, e] of people) {
     const o = n * 3; n++;
-    if (!st.started[person] && !startedDraft.has(person)) await addTx(s, { at, ord: o, person, delta: cfg.start, kind: 'start', night: night.id, char: e.char, note: 'Starting DKP', by });
+    if (night.kind !== 'other' && !st.started[person] && !startedDraft.has(person)) await addTx(s, { at, ord: o, person, delta: cfg.start, kind: 'start', night: night.id, char: e.char, note: 'Starting DKP', by });
     if (e.bench) { await addTx(s, { at, ord: o + 1, person, delta: P.start + P.end, kind: 'bench', night: night.id, char: e.char, note: 'Benched', by }); continue; }
     if (e.start) await addTx(s, { at, ord: o + 1, person, delta: P.start, kind: 'attend-start', night: night.id, char: e.char, by });
     if (e.end) await addTx(s, { at, ord: o + 2, person, delta: P.end, kind: 'attend-end', night: night.id, char: e.char, by });
@@ -144,7 +145,7 @@ export async function editNight(s, nightId, { start = [], end = [], bench = [], 
     // Starting DKP follows whether they were there at all.
     const draftStart = lines.find(t => t.kind === 'start' && t.status === 'draft');
     const startedElsewhere = st.started[person] || all.some(t => t.kind === 'start' && t.person === person && t.night !== nightId);
-    if (desired.length && !draftStart && !startedElsewhere && !lines.some(t => t.kind === 'start')) await addTx(s, { at, ord: ord++, person, delta: cfg.start, kind: 'start', night: nightId, char, note: 'Starting DKP', by, source: 'edit' });
+    if (night.kind !== 'other' && desired.length && !draftStart && !startedElsewhere && !lines.some(t => t.kind === 'start')) await addTx(s, { at, ord: ord++, person, delta: cfg.start, kind: 'start', night: nightId, char, note: 'Starting DKP', by, source: 'edit' });
     if (!desired.length && draftStart) await s.delete(`dkp/tx/${draftStart.id}`);
     const eff = {};
     for (const t of lines) { if (ATT.includes(t.kind)) eff[t.kind] = (eff[t.kind] || 0) + 1; if (t.kind === 'attend-fix') eff[t.undo] = (eff[t.undo] || 0) + (t.delta < 0 ? -1 : 1); }
@@ -198,8 +199,8 @@ export async function missedWeeks(s, by = 'Site', today = new Date().toLocaleDat
   const nights = (await Promise.all(nb.map(b => s.get(b.key, { type: 'json' })))).filter(Boolean);
   const done = weekOf(today); // only weeks that have fully ended
   const nightWeek = {};
-  for (const n of nights) nightWeek[n.id] = weekOf(n.date);
-  const weeks = [...new Set(nights.filter(n => n.kind !== 'optional').map(n => nightWeek[n.id]))].filter(w => w < done).sort((a, b) => a - b);
+  for (const n of nights) if (n.kind !== 'other') nightWeek[n.id] = weekOf(n.date); // non-raid events don't count as showing up
+  const weeks = [...new Set(nights.filter(n => (n.kind || 'raid') === 'raid').map(n => nightWeek[n.id]))].filter(w => w < done).sort((a, b) => a - b);
   if (!weeks.length) return [];
   // Who was there, by week: count each night's attendance lines, minus any taken back.
   const all = await allTx(s);
