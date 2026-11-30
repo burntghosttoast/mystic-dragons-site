@@ -400,9 +400,10 @@ async function officerRoute(s, route, body, reqUrl = '') {
       events: await Promise.all((await EV.allEvents(s)).map(async e => {
         // Counts for upcoming events (the event cards show them).
         if (e.date < EV.todayISO()) return evPublic(e);
+        const post = e.board ? await s.get(`meta/board-status/${e.id}`, { type: 'json' }) : null;
         const { blobs } = await s.list({ prefix: `signup/${e.id}/` });
         const ans = (await Promise.all(blobs.map(b => s.get(b.key, { type: 'json' })))).map(EV.answerOf);
-        return { ...evPublic(e), counts: { yes: ans.filter(a => a === 'Yes').length, maybe: ans.filter(a => a === 'Probably').length, total: ans.length } };
+        return { ...evPublic(e), post: post ? { at: post.at, ok: post.ok, status: post.status, error: post.error || '' } : null, counts: { yes: ans.filter(a => a === 'Yes').length, maybe: ans.filter(a => a === 'Probably').length, total: ans.length } };
       })),
       log: logs,
       groups: (await DKP.settings(s)).groups
@@ -847,6 +848,14 @@ async function officerRoute(s, route, body, reqUrl = '') {
     if (ev.board) await refreshBoard(s, ev.id).catch(() => {});
     return json({ ok: true, event: evPublic(await EV.getEvent(s, ev.id)), discordError: discord?.error || null });
   }
+  if (route === 'officer/board-refresh') {
+    const ev = await EV.getEvent(s, clean(body.id, 80));
+    if (!ev) return json({ error: 'That event isn’t there anymore.' }, 404);
+    if (!ev.board) return json({ error: 'This event has no signup post in Discord yet.' }, 400);
+    const r = await refreshBoard(s, ev.id);
+    if (r?.error) return json({ error: r.error }, 400);
+    return json({ ok: true });
+  }
   if (route === 'officer/event-post') {
     const ev = await EV.getEvent(s, clean(body.id, 80));
     if (!ev) return json({ error: 'That event isn’t there anymore.' }, 404);
@@ -1134,7 +1143,7 @@ export default async (req, context) => {
       doc.discord = clean(verified?.discord || named?.discord || body.discord || prevSign?.discord, 40);
       await s.setJSON(`signup/${ev.id}/${c.key}`, doc);
       await log(s, 'signup', c.name, device, { event: ev.id, answer });
-      if (context?.waitUntil) context.waitUntil(refreshBoard(s, ev.id).catch(() => {}));
+      await refreshBoard(s, ev.id).catch(() => {});
       return json({ ok: true });
     }
 
@@ -1142,7 +1151,7 @@ export default async (req, context) => {
       const ev = await EV.pickEvent(s, clean(body.event, 80));
       await s.delete(`signup/${ev.id}/${c.key}`);
       await log(s, 'withdraw', c.name, device, { event: ev.id });
-      if (context?.waitUntil) context.waitUntil(refreshBoard(s, ev.id).catch(() => {}));
+      await refreshBoard(s, ev.id).catch(() => {});
       return json({ ok: true });
     }
 

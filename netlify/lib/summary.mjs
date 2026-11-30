@@ -59,7 +59,7 @@ export function todayET() {
 }
 
 // The signup summary embed for one event, used by the scheduled post and the bot's live signup message.
-export async function buildSummary(s, ev) {
+export async function buildSummary(s, ev, room = 990) {
   ev = ev || await defaultEvent(s);
   const { blobs } = await s.list({ prefix: 'char/' });
   const chars = (await Promise.all(blobs.map(b => s.get(b.key, { type: 'json' })))).filter(c => c && c.key && c.in_guild !== false);
@@ -85,7 +85,7 @@ export async function buildSummary(s, ev) {
     const extra = also ? ` · also ${also}` : '';
     return r.a === 'Yes' ? `${ic} **${md(r.c.name)}**${tag}${lvl}${extra}`.trim() : `${ic} *${md(r.c.name)}*${tag}${lvl}${extra}`.trim();
   };
-  const fit = (lines) => { let out = ''; for (let i = 0; i < lines.length; i++) { const next = (out ? out + '\n' : '') + lines[i]; if (next.length > 990) return out + `\n…and ${lines.length - i} more`; out = next; } return out || '—'; };
+  const fit = (lines) => { let out = ''; for (let i = 0; i < lines.length; i++) { const next = (out ? out + '\n' : '') + lines[i]; if (next.length > room) return out + `\n…and ${lines.length - i} more`; out = next; } return out || '—'; };
   const sortR = (a, b) => (a.a === 'Yes' ? 0 : 1) - (b.a === 'Yes' ? 0 : 1) || String(a.c.cls).localeCompare(String(b.c.cls)) || String(a.c.name).localeCompare(String(b.c.name));
   const groups = ORDER.map(k => [k, going.filter(r => r.c.main_role === k)]);
   const noRole = going.filter(r => !ORDER.includes(r.c.main_role));
@@ -106,8 +106,11 @@ export async function buildSummary(s, ev) {
     color: 0xA3BC6E,
     description: `${whenLabel(ev)}${ev.type !== 'raid' ? ' · not a raid night, no DKP' : ev.optional ? ' · optional raid, skipping it is fine' : ''}\n**${yes.length}** ${label(ev, 'Yes').toLowerCase()} · **${maybe.length}** ${label(ev, 'Probably').toLowerCase()} · **${unsure.length}** not sure\n${chars.length - rows.length} of ${chars.length} members haven’t signed up${ev.type === 'raid' ? ` · ${at60} are level 60` : ''}`,
     fields,
-    footer: { text: `Bold = ${label(ev, 'Yes').toLowerCase()}, italic = ${label(ev, 'Probably').toLowerCase()}. Icons after “also” are other specs they’ll play; (+N) is how many more could fill that role. Sign up or change your answer at mysticdragons.org/signup` }
+    footer: { text: `Bold = ${label(ev, 'Yes').toLowerCase()}, italic = ${label(ev, 'Probably').toLowerCase()}. Icons after “also” are other specs they’ll play; (+N) is how many more could fill that role. Sign up or change your answer at mysticdragons.org/events` }
   };
+  // Discord refuses an embed over 6000 characters in all: list fewer names per role until it fits.
+  const size = e => (e.title || '').length + (e.description || '').length + (e.footer?.text || '').length + e.fields.reduce((n, f) => n + f.name.length + f.value.length, 0);
+  if (size(embed) > 5800 && room > 300) return buildSummary(s, ev, room - 200);
   return embed;
 }
 
