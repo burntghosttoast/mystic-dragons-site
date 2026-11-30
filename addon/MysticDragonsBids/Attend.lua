@@ -85,24 +85,14 @@ function N.SetGroup(g)
 end
 
 function N.StartFlow(group)
-    local s = D.db.sheet
-    local groups = (s and s.groups) or {}
-    local picked = group or D.db.opts.group
-    group = picked or N.GuessGroup()
-    if group and not picked and #groups >= 2 then
-        -- A guess: start with it, then offer a one-click switch (closes on its own after 20 seconds, keeping the guess).
-        N.Start(group)
-        local other
-        for _, g in ipairs(groups) do if g ~= group then other = other or g end end
-        local shown = C.AskYesNo("Attendance taken for " .. group .. ".", "Keep " .. group, "It's " .. other,
-            function() end, function() N.SetGroup(other) end, "MDBIDS_GROUP", 20)
-        if not shown or #groups > 2 then ns.Print("Started as " .. group .. ". Wrong group? /mdkp group <name>.") end
-        return
-    end
+    local groups = (D.db.sheet and D.db.sheet.groups) or {}
+    group = group or D.db.opts.group
     if group or #groups < 2 then return N.Start(group) end
-    local shown = C.AskYesNo("Which group is this raid?", groups[1], groups[2],
-        function() N.Start(groups[1]) end, function() N.Start(groups[2]) end, "MDBIDS_GROUP")
-    if not shown then N.Start(nil); ns.Print("Label this raid's group with /mdkp group " .. groups[1] .. " (or " .. groups[2] .. ").") end
+    local guess, a, b = N.GuessGroup(), groups[1], groups[2]
+    if guess == b then a, b = b, a end
+    local shown = C.AskChoice("Which group is taking attendance?" .. (guess and ("\n(Looks like " .. guess .. ".)") or ""), a, b,
+        function() N.Start(a) end, function() N.Start(b) end, nil, "MDBIDS_GROUP")
+    if not shown then N.Start(guess); ns.Print("Label this raid's group with /mdkp group <name>.") end
 end
 
 function N.Start(group)
@@ -153,11 +143,21 @@ function N.Check(fromLoot)
         if last and now - (last.startAt or 0) < 8 * 3600 then return end -- already did a night recently
         if not fromLoot and (D.db.snoozeStart or 0) > now then return end
         asking = true
-        local guess = N.GuessGroup()
-        local shown = C.AskYesNo((fromLoot and "Loot's up, but tonight's attendance hasn't been taken. " or "Raid night starting? ") ..
-            "Take attendance for the start of the night" .. (guess and (" (" .. guess .. ")") or "") .. " now?", "Take attendance", "Later",
-            function() asking = false; N.StartFlow() end, -- guesses again, then offers the switch
-            function() asking = false; D.db.snoozeStart = C.Now() + START_SNOOZE; ns.Print("OK. I'll ask again in 15 minutes, or use /mdkp night start.") end, "MDBIDS_NIGHT")
+        local guess, groups = N.GuessGroup(), (D.db.sheet and D.db.sheet.groups) or {}
+        local lead = fromLoot and "Loot's up, but tonight's attendance hasn't been taken." or "Raid night starting."
+        local shown
+        if #groups >= 2 then
+            -- One box: pick the group to take attendance (the likely one first). The X or Escape means later.
+            local a, b = groups[1], groups[2]
+            if guess == b then a, b = b, a end
+            shown = C.AskChoice(lead .. " Which group is taking attendance?" .. (guess and ("\n(Looks like " .. guess .. ".)") or ""), a, b,
+                function() asking = false; N.Start(a) end, function() asking = false; N.Start(b) end,
+                function() asking = false; D.db.snoozeStart = C.Now() + START_SNOOZE; ns.Print("OK. I'll ask again in 15 minutes, or use /mdkp night start.") end, "MDBIDS_NIGHT")
+        else
+            shown = C.AskYesNo(lead .. " Take attendance for the start of the night now?", "Take attendance", "Later",
+                function() asking = false; N.Start() end,
+                function() asking = false; D.db.snoozeStart = C.Now() + START_SNOOZE; ns.Print("OK. I'll ask again in 15 minutes, or use /mdkp night start.") end, "MDBIDS_NIGHT")
+        end
         if not shown then asking = false; ns.Print("Tonight's attendance hasn't been taken. Type /mdkp night start.") end
     elseif now >= N.EndsAt(open) and now - open.startAt >= 30 * 60 and (D.db.snoozeEnd or 0) <= now then
         asking = true

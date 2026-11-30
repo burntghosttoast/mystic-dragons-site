@@ -14,7 +14,7 @@ local _, ns = ...
 local C = {}
 ns.C = C
 
-C.VERSION = "0.5.7"
+C.VERSION = "0.5.8"
 C.PREFIX = "MDBids"
 
 local function has(f) return type(f) == "function" end
@@ -246,6 +246,21 @@ function C.AskYesNo(text, yes, no, onYes, onNo, which, timeout)
     StaticPopupDialogs[which] = { text = text, button1 = yes, button2 = no, OnAccept = function() onYes() end,
         OnCancel = function(_, _, reason) if onNo and reason == "clicked" then onNo() end end,
         timeout = timeout or 0, whileDead = true, hideOnEscape = true, preferredIndex = 3 }
+    StaticPopup_Show(which)
+    return true
+end
+
+-- A box with two choices and an X to close it (closing, or Escape, calls onLater).
+function C.AskChoice(text, a, b, onA, onB, onLater, which)
+    if not (StaticPopupDialogs and has(StaticPopup_Show)) then return false end
+    which = which or "MDBIDS_CHOICE"
+    local chosen = false
+    StaticPopupDialogs[which] = { text = text, button1 = a, button2 = b, closeButton = true,
+        OnShow = function() chosen = false end,
+        OnAccept = function() chosen = true; onA() end,
+        OnCancel = function(_, _, reason) if reason == "clicked" then chosen = true; onB() end end,
+        OnHide = function() if not chosen and onLater then onLater() end end,
+        timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3 }
     StaticPopup_Show(which)
     return true
 end
