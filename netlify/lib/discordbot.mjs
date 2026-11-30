@@ -55,7 +55,7 @@ export async function registerCommands() {
 
 const boardButtons = ev => [{ type: 1, components: [
   { type: 2, style: 3, custom_id: 'su:start:' + ev.id, label: 'Sign up / change my answer' },
-  { type: 2, style: 5, url: 'https://mysticdragons.org/signup?event=' + encodeURIComponent(ev.id), label: 'Sign up on the website' },
+  { type: 2, style: 5, url: 'https://mysticdragons.org/events?event=' + encodeURIComponent(ev.id), label: 'Sign up on the website' },
   ...(ev.discord?.id ? [{ type: 2, style: 5, url: `https://discord.com/events/${ev.discord.guild}/${ev.discord.id}`, label: 'Discord event' }] : [])
 ] }];
 
@@ -111,7 +111,7 @@ async function signupLine(s, ev) {
   return m ? `${m[1]} signed up, ${m[2]} ${EV.label(ev, 'Probably').toLowerCase()}.` : '';
 }
 const eventText = (ev, line) => [ev.note, ev.type !== 'raid' ? 'Not a raid night (no DKP).' : ev.optional ? 'Optional raid night: earns DKP, and skipping it is fine.' : '',
-  `Sign up or change your answer: https://mysticdragons.org/signup?event=${encodeURIComponent(ev.id)} (or /signup here).`, line].filter(Boolean).join('\n\n').slice(0, 1000);
+  `Sign up or change your answer: https://mysticdragons.org/events?event=${encodeURIComponent(ev.id)} (or /signup here).`, line].filter(Boolean).join('\n\n').slice(0, 1000);
 
 export async function voiceChannels(s) {
   const id = await guildId(s);
@@ -138,7 +138,7 @@ export async function syncDiscordEvent(s, ev, channel) {
     name: ev.title.slice(0, 100), privacy_level: 2,
     scheduled_start_time: easternIso(ev.date, ev.start), scheduled_end_time: easternIso(ev.date, ev.end),
     description: eventText(ev, await signupLine(s, ev)),
-    ...(ev.channel ? { entity_type: 2, channel_id: ev.channel, entity_metadata: null } : { entity_type: 3, channel_id: null, entity_metadata: { location: 'mysticdragons.org/signup' } })
+    ...(ev.channel ? { entity_type: 2, channel_id: ev.channel, entity_metadata: null } : { entity_type: 3, channel_id: null, entity_metadata: { location: 'mysticdragons.org/events' } })
   };
   let r = ev.discord?.id ? await dapi(`/guilds/${ev.discord.guild}/scheduled-events/${ev.discord.id}`, 'PATCH', body) : null;
   if (!r || r.status === 404) r = await dapi(`/guilds/${id}/scheduled-events`, 'POST', body);

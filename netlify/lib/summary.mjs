@@ -112,7 +112,7 @@ export async function buildSummary(s, ev) {
   if (unsure.length) fields.push({ name: `Not sure yet · ${unsure.length}`, value: fit([unsure.sort(sortR).map(r => md(r.c.name)).join(', ')]), inline: false });
   const embed = {
     title: `${ev.title} signups` + (when ? ` · ${when}` : ''),
-    url: `https://mysticdragons.org/signup?event=${encodeURIComponent(ev.id)}`,
+    url: `https://mysticdragons.org/events?event=${encodeURIComponent(ev.id)}`,
     color: 0xA3BC6E,
     description: `${whenLabel(ev)}${ev.type !== 'raid' ? ' · not a raid night, no DKP' : ev.optional ? ' · optional raid, skipping it is fine' : ''}\n**${yes.length}** ${label(ev, 'Yes').toLowerCase()} · **${maybe.length}** ${label(ev, 'Probably').toLowerCase()} · **${unsure.length}** not sure\n${chars.length - rows.length} of ${chars.length} members haven’t signed up${ev.type === 'raid' ? ` · ${at60} are level 60` : ''}`,
     fields,
