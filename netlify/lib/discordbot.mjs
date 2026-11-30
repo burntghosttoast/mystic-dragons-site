@@ -161,15 +161,24 @@ export async function deleteDiscordEvent(s, ev) {
 // Keeps an event's signup message and Discord event current (or every upcoming event's, with no id).
 // Safe to call after any signup change.
 export async function refreshBoard(s, evId) {
-  if (!process.env.DISCORD_BOT_TOKEN) return;
+  if (!process.env.DISCORD_BOT_TOKEN) return { error: 'The bot token isn’t set on this site.' };
   const list = evId ? [await EV.getEvent(s, evId)].filter(Boolean) : await EV.upcoming(s);
+  let out = { ok: true, posts: 0 };
   for (const ev of list) {
     if (ev.discord?.id) await dapi(`/guilds/${ev.discord.guild}/scheduled-events/${ev.discord.id}`, 'PATCH', { description: eventText(ev, await signupLine(s, ev)) }).catch(() => {});
-    if (ev.reminder) await dapi(`/channels/${ev.reminder.channel}/messages/${ev.reminder.message}`, 'PATCH', { embeds: [await buildSummary(s, ev)], components: boardButtons(ev) }).catch(() => {});
+    if (!ev.board && !ev.reminder) continue;
+    const msg = { embeds: [await buildSummary(s, ev)], components: boardButtons(ev) }; // built once, used for both posts
+    if (ev.reminder) await dapi(`/channels/${ev.reminder.channel}/messages/${ev.reminder.message}`, 'PATCH', msg).catch(() => {});
     if (!ev.board) continue;
-    const r = await dapi(`/channels/${ev.board.channel}/messages/${ev.board.message}`, 'PATCH', { embeds: [await buildSummary(s, ev)], components: boardButtons(ev) });
+    const r = await dapi(`/channels/${ev.board.channel}/messages/${ev.board.message}`, 'PATCH', msg);
+    const res = { at: new Date().toISOString(), status: r.status, ok: r.ok, event: ev.id };
+    if (!r.ok) { res.error = (await r.text().catch(() => '')).slice(0, 300); console.log('Signup post update failed', ev.id, r.status, res.error); }
+    await s.setJSON(`meta/board-status/${ev.id}`, res).catch(() => {});
     if (r.status === 404) { ev.board = null; await EV.saveEvent(s, ev); if (ev.id === 'dec9') await s.delete('meta/discord-board'); }
+    if (!r.ok) out = { error: r.status === 404 ? 'The signup post was deleted in Discord. Post a new one with /signup-post.' : `Discord said ${r.status}: ${res.error || 'no details'}` };
+    else out.posts++;
   }
+  return out;
 }
 
 /* ---------- responses ---------- */

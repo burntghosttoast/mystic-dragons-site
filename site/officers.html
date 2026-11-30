@@ -759,7 +759,8 @@ function drawEvents(){
    <span style="font-size:14px;color:#AEA49A">${esc(e.when)}</span>
    ${c?`<span style="font-size:14px;color:#CFC7BE">${c.yes} ${esc(L.Yes.toLowerCase())} · ${c.maybe} ${esc(L.Probably.toLowerCase())}</span>`:''}
    <span style="font-size:13px;color:#8F857C">${e.board?'Signup post in Discord':'No signup post yet'}${e.discord?' · in Discord Events':''}</span>
-   <div style="display:flex;gap:8px;margin-top:4px"><button type="button" class="rs-btn" data-eved="${esc(e.id)}" style="min-height:32px;padding:4px 12px;font-size:14px">EDIT</button>${on?'<span style="align-self:center;font-size:13px;color:#CDB07C">Showing signups below</span>':''}</div></div>`};
+   ${e.board&&e.post?`<span style="font-size:13px;color:${e.post.ok?'#8F857C':'#D96A5F'}">${e.post.ok?'Post last updated '+when(e.post.at):'Post didn’t update ('+esc(e.post.error||('Discord said '+e.post.status))+')'}</span>`:''}
+   <div style="display:flex;gap:8px;margin-top:4px"><button type="button" class="rs-btn" data-eved="${esc(e.id)}" style="min-height:32px;padding:4px 12px;font-size:14px">EDIT</button>${e.board&&e.date>=t?`<button type="button" class="rs-btn" data-evref="${esc(e.id)}" style="min-height:32px;padding:4px 12px;font-size:14px">UPDATE DISCORD POST</button>`:''}${on?'<span style="align-self:center;font-size:13px;color:#CDB07C">Showing signups below</span>':''}</div></div>`};
  $('evCards').innerHTML=up.map(card).join('')+(showPast?past.map(card).join(''):'')+
   `<button type="button" id="evNew" style="min-height:140px;border:1px dashed #4A3F2C;border-radius:6px;background:none;color:#CDB07C;font-family:'Barlow Condensed',sans-serif;font-weight:600;letter-spacing:.14em;font-size:16px;cursor:pointer">+ NEW EVENT</button>`;
  $('evPast').hidden=!past.length;$('evPast').textContent=showPast?'Hide past events':`Show past events (${past.length})`;
@@ -787,6 +788,8 @@ function openEvent(mode){
 }
 $('evCards').addEventListener('click',async e=>{
  if(e.target.closest('#evNew')){openEvent('new');return}
+ const rf=e.target.closest('[data-evref]');
+ if(rf){rf.disabled=true;rf.textContent='UPDATING…';try{await oapi('board-refresh',{id:rf.dataset.evref});$('msg').textContent='Discord post updated.'}catch(x){$('msg').textContent=x.message}await load();return}
  const ed=e.target.closest('[data-eved]');
  if(ed){if(ed.dataset.eved!==evNow()?.id){evCur=ed.dataset.eved;await load()}openEvent('edit');return}
  const c=e.target.closest('[data-evs]');if(c&&c.dataset.evs!==evNow()?.id){evCur=c.dataset.evs;await load()}});
