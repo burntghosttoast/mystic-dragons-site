@@ -312,6 +312,7 @@ export async function handleDiscord(req, s, ctx, d) {
     if (complete(c, a, ev)) {
       const doc = { answer: a.answer, attune: a.attune || '', later: a.later || '', eta: a.eta || '', discord: handle || sign?.discord || '', notes: d.clean(a.notes, 1000), at: new Date().toISOString(), via: 'discord' };
       if (ev.id === 'dec9') doc.dec9 = a.answer; // older code paths read this name
+      Object.assign(doc, EV.firstStamp(sign, a.answer, doc.at));
       await s.setJSON(`signup/${ev.id}/${c.key}`, doc);
       if (draft) await s.delete(`ddraft/${uid}`);
       if (!sign || EV.answerOf(sign) !== doc.answer || patch.answer) await d.log(s, 'signup', c.name, 'discord:' + uid, { event: ev.id, answer: doc.answer, discord: handle, via: 'Discord' });

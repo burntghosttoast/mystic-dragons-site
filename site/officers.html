@@ -162,10 +162,10 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 
 <h3 id="sTitle" style="font-size: 22px; margin-top: 10px; border-top: 1px solid #362D2A; padding-top: 18px"></h3>
 <div class="rs-tally" id="tally"></div>
-<div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center"><div style="display: flex; flex-wrap: wrap; gap: 8px" id="sFilter"></div><button type="button" id="botSetup" class="rs-btn" style="margin-left: auto">SET UP DISCORD BOT</button><button type="button" id="postNow" class="rs-btn">POST A REMINDER NOW</button></div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center"><div style="display: flex; flex-wrap: wrap; gap: 8px" id="sFilter"></div><div style="display: flex; gap: 6px; align-items: center" id="sSort"></div><button type="button" id="botSetup" class="rs-btn" style="margin-left: auto">SET UP DISCORD BOT</button><button type="button" id="postNow" class="rs-btn">POST A REMINDER NOW</button></div>
 <p id="botOut" hidden style="font-size: 15px; color: #CFC7BE"></p>
 
-<div class="rs-wrap"><table class="rs-table"><thead><tr><th>Character</th><th>Discord</th><th>Class</th><th class="n">Lvl</th><th id="ansHead">Answer</th><th id="grpHead">Group</th><th>Attunement / later</th><th>Notes</th><th>Saved</th><th></th></tr></thead><tbody id="sRows"></tbody></table></div>
+<div class="rs-wrap"><table class="rs-table"><thead><tr><th>Character</th><th>Discord</th><th>Class</th><th class="n">Lvl</th><th id="ansHead">Answer</th><th id="grpHead">Group</th><th>Attunement / later</th><th>Notes</th><th>First answered</th><th>Last changed</th><th></th></tr></thead><tbody id="sRows"></tbody></table></div>
 </div>
 
 <!-- CHARACTERS -->
@@ -358,7 +358,7 @@ const G=Guild,$=G.$,esc=G.esc,low=G.low;
 const TKEY='md-officer';
 let sess=(()=>{try{return JSON.parse(localStorage.getItem(TKEY)||'null')}catch(_){return null}})();
 const saveSess=v=>{sess=v;try{v?localStorage.setItem(TKEY,JSON.stringify(v)):localStorage.removeItem(TKEY)}catch(_){}};
-let data=null, tab='signups', sF='all', bF='open', posts=[];
+let data=null, tab='signups', sF='all', sSort='new', bF='open', posts=[];
 const when=t=>t?new Date(t).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'';
 async function oapi(path,body={}){
  try{return await G.api('officer/'+path,{token:sess&&sess.token,...body})}
@@ -815,10 +815,13 @@ function drawSignups(){
  drawEvents();
  $('tally').innerHTML=[...D.map(d=>[evLab(d),all.filter(c=>c.signup.dec9===d).length]),['Total',all.length]].map(([l,n])=>`<div class="md-card"><span class="md-lab">${esc(l.toUpperCase())}</span><strong style="font:700 clamp(26px,3.6vw,36px)/1.05 Cinzel,serif;color:#F7F2EC">${n}</strong></div>`).join('');
  $('sFilter').innerHTML=['all',...D].map(d=>`<button type="button" data-f="${d}" style='${G.chipStyle(sF===d)};min-height:38px'>${d==='all'?'ALL':esc(evLab(d)).toUpperCase()}</button>`).join('');
- const list=all.filter(c=>sF==='all'||c.signup.dec9===sF).sort((a,b)=>String(b.signup.at||'').localeCompare(String(a.signup.at||''))||a.name.localeCompare(b.name)); // newest saves first
- $('sRows').innerHTML=list.map(c=>{const sg=c.signup;return `<tr><td data-l="Character"><strong>${esc(c.name)}</strong></td><td data-l="Discord">${esc(sg.discord||'—')}</td><td data-l="Class">${G.dot(c.cls)}${esc(c.cls)}</td><td data-l="Lvl" class="n">${esc(c.level)}</td><td data-l="Answer">${esc(evLab(sg.dec9))}</td><td data-l="Group">${evNow()?.type==='raid'&&['Yes','Probably','Not sure yet'].includes(sg.dec9)?`<select class="md-in" data-grp="${esc(c.key)}" style="min-height:32px;padding:2px 6px;font-size:14px;width:auto"><option value="">—</option>${GROUPS().map(g=>`<option${sg.group===g?' selected':''}>${esc(g)}</option>`).join('')}${sg.group&&!GROUPS().includes(sg.group)?`<option selected>${esc(sg.group)}</option>`:''}</select>`:'<span style="color:#8F857C">—</span>'}</td><td data-l="Attunement / later">${esc(sg.attune||[sg.later,sg.eta].filter(Boolean).join(' · ')||'—')}</td><td data-l="Notes" style="max-width:280px;white-space:pre-wrap">${esc(sg.notes||'')}</td><td data-l="Saved" style="white-space:nowrap;color:#8F857C">${esc(when(sg.at))}</td><td><button type="button" class="link-btn" data-rm="${esc(c.key)}">Remove</button></td></tr>`}).join('')||'<tr><td colspan="10" style="color:#8F857C">No signups.</td></tr>';
+ $('sSort').innerHTML='<span style="font-size:13px;color:#8F857C;margin-left:8px">SORT</span>'+[['new','LATEST CHANGES'],['first','FIRST TO ANSWER'],['going','FIRST YES / PROBABLY']].map(([k,l])=>`<button type="button" data-so="${k}" style='${G.chipStyle(sSort===k)};min-height:34px;font-size:13px'>${l}</button>`).join('');
+ const fk=c=>sSort==='going'?(c.signup.firstGoing||'~'):(c.signup.first||c.signup.at||'~');
+ const list=all.filter(c=>sF==='all'||c.signup.dec9===sF).sort((a,b)=>sSort==='new'?String(b.signup.at||'').localeCompare(String(a.signup.at||''))||a.name.localeCompare(b.name):fk(a).localeCompare(fk(b))||a.name.localeCompare(b.name));
+ $('sRows').innerHTML=list.map(c=>{const sg=c.signup;return `<tr><td data-l="Character"><strong>${esc(c.name)}</strong></td><td data-l="Discord">${esc(sg.discord||'—')}</td><td data-l="Class">${G.dot(c.cls)}${esc(c.cls)}</td><td data-l="Lvl" class="n">${esc(c.level)}</td><td data-l="Answer">${esc(evLab(sg.dec9))}</td><td data-l="Group">${evNow()?.type==='raid'&&['Yes','Probably','Not sure yet'].includes(sg.dec9)?`<select class="md-in" data-grp="${esc(c.key)}" style="min-height:32px;padding:2px 6px;font-size:14px;width:auto"><option value="">—</option>${GROUPS().map(g=>`<option${sg.group===g?' selected':''}>${esc(g)}</option>`).join('')}${sg.group&&!GROUPS().includes(sg.group)?`<option selected>${esc(sg.group)}</option>`:''}</select>`:'<span style="color:#8F857C">—</span>'}</td><td data-l="Attunement / later">${esc(sg.attune||[sg.later,sg.eta].filter(Boolean).join(' · ')||'—')}</td><td data-l="Notes" style="max-width:280px;white-space:pre-wrap">${esc(sg.notes||'')}</td><td data-l="First answered" style="white-space:nowrap">${esc(when(sg.first)||'—')}${sg.firstAnswer&&sg.firstAnswer!==sg.dec9?`<br><span style="font-size:13px;color:#8F857C">first said ${esc(evLab(sg.firstAnswer))}</span>`:''}${sg.firstGoing&&sg.firstGoing!==sg.first?`<br><span style="font-size:13px;color:#8F857C">${esc(evLab('Yes'))}/${esc(evLab('Probably'))} since ${esc(when(sg.firstGoing))}</span>`:''}</td><td data-l="Last changed" style="white-space:nowrap;color:#8F857C">${esc(sg.at&&sg.at!==sg.first?when(sg.at):'—')}</td><td><button type="button" class="link-btn" data-rm="${esc(c.key)}">Remove</button></td></tr>`}).join('')||'<tr><td colspan="11" style="color:#8F857C">No signups.</td></tr>';
 }
 $('sFilter').addEventListener('click',e=>{const b=e.target.closest('[data-f]');if(!b)return;sF=b.dataset.f;drawSignups()});
+$('sSort').addEventListener('click',e=>{const b=e.target.closest('[data-so]');if(!b)return;sSort=b.dataset.so;drawSignups()});
 // Group names come from DKP settings (loaded with the DKP tab); fall back to the defaults.
 const GROUPS=()=>String(dk?.settings?.groups||data?.groups||'Fang, Claw').split(',').map(x=>x.trim()).filter(Boolean);
 $('sRows').addEventListener('change',async e=>{const sel=e.target.closest('[data-grp]');if(!sel)return;

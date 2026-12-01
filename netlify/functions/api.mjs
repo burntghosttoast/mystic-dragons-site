@@ -389,7 +389,7 @@ async function officerRoute(s, route, body, reqUrl = '') {
   if (route === 'officer/data') {
     const chars = await allChars(s);
     const ev = await EV.pickEvent(s, clean(body.event, 80));
-    const signs = ev ? await EV.signupsFor(s, ev, chars) : chars.map(() => null);
+    const signs = ev ? await EV.backfillFirst(s, ev, chars, await EV.signupsFor(s, ev, chars)) : chars.map(() => null);
     const { blobs } = await s.list({ prefix: 'log/' });
     const recent = blobs.map(b => b.key).sort().reverse().slice(0, 200);
     const logs = (await Promise.all(recent.map(k => s.get(k, { type: 'json' })))).filter(Boolean);
@@ -1141,6 +1141,7 @@ export default async (req, context) => {
       const prevSign = await s.get(`signup/${ev.id}/${c.key}`, { type: 'json' });
       const named = verified ? null : await s.get(`discord/${device}`, { type: 'json' });
       doc.discord = clean(verified?.discord || named?.discord || body.discord || prevSign?.discord, 40);
+      Object.assign(doc, EV.firstStamp(prevSign, answer, doc.at));
       await s.setJSON(`signup/${ev.id}/${c.key}`, doc);
       await log(s, 'signup', c.name, device, { event: ev.id, answer });
       await refreshBoard(s, ev.id).catch(() => {});
