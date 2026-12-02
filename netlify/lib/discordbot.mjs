@@ -161,6 +161,7 @@ export async function deleteDiscordEvent(s, ev) {
 // Messages from people who want to join, sent from the site's Join us page.
 // The bot posts each one in the officers' recruit channel with a button so one of them can take it.
 const RC_GAME = { forever: 'WoW Forever', retail: 'Retail' };
+export const RC_RAID = { yes: 'Yes', no: 'No, just the guild', maybe: 'Not sure yet' };
 const rcEmbed = r => ({
   title: `${RC_GAME[r.game] || 'Joining'}: message from ${r.discord}`.slice(0, 256),
   description: String(r.message || '').slice(0, 3500),
@@ -168,7 +169,7 @@ const rcEmbed = r => ({
   fields: [
     { name: 'Discord', value: '`' + String(r.discord).replace(/`/g, '') + '`', inline: true },
     ...(r.character ? [{ name: 'Character', value: r.character.slice(0, 100), inline: true }] : []),
-    ...(r.to && r.to !== 'Anyone' ? [{ name: 'For', value: r.to, inline: true }] : [])
+    ...(r.raid ? [{ name: 'Looking to raid', value: RC_RAID[r.raid] || r.raid, inline: true }] : [])
   ],
   footer: { text: r.takenBy ? `Taken by ${r.takenBy}. Reach out to them on Discord.` : 'Nobody has this yet. Take it, then reach out to them on Discord.' },
   timestamp: r.takenAt || r.at
@@ -176,6 +177,12 @@ const rcEmbed = r => ({
 const rcButtons = r => [{ type: 1, components: r.takenBy
   ? [{ type: 2, style: 2, custom_id: 'rc:x:' + r.id, label: `Taken by ${r.takenBy}`.slice(0, 80), disabled: true }, { type: 2, style: 2, custom_id: 'rc:drop:' + r.id, label: 'Let it go' }]
   : [{ type: 2, style: 3, custom_id: 'rc:take:' + r.id, label: 'I’ll take this one' }] }];
+
+// Keep the Discord post in step after someone takes or lets go of a message on the site.
+export async function updateRecruitPost(r) {
+  if (!process.env.DISCORD_BOT_TOKEN || !r.post) return;
+  await dapi(`/channels/${r.post.channel}/messages/${r.post.message}`, 'PATCH', { embeds: [rcEmbed(r)], components: rcButtons(r), allowed_mentions: { parse: [] } }).catch(() => {});
+}
 
 export async function postRecruit(s, r) {
   const ch = await s.get('meta/recruit-channel', { type: 'json' });

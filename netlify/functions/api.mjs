@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 // - Raid signups and a change log live in Netlify Blobs (store "guild").
 import { getStore } from '@netlify/blobs';
 import { DEFAULT_CODES } from '../lib/summary.mjs';
-import { handleDiscord, refreshBoard, postReminder, registerCommands, voiceChannels, syncDiscordEvent, postBoard, deleteDiscordEvent, textChannels, postRecruit } from '../lib/discordbot.mjs';
+import { handleDiscord, refreshBoard, postReminder, registerCommands, voiceChannels, syncDiscordEvent, postBoard, deleteDiscordEvent, textChannels, postRecruit, updateRecruitPost } from '../lib/discordbot.mjs';
 import * as EV from '../lib/events.mjs';
 import { backup as dkpBackup } from '../lib/dkpbackup.mjs';
 import * as DKP from '../lib/dkp.mjs';
@@ -855,6 +855,16 @@ async function officerRoute(s, route, body, reqUrl = '') {
       const id = clean(body.channel, 30);
       if (id) await s.setJSON('meta/recruit-channel', { id, by: who, at: new Date().toISOString() }); else await s.delete('meta/recruit-channel');
     }
+    if (body.take || body.drop) {
+      // Same as the buttons on the Discord post: one officer takes it, and the post shows who.
+      const r = await s.get(`recruit/${clean(body.take || body.drop, 40)}`, { type: 'json' });
+      if (r) {
+        if (body.take && r.takenBy && r.takenBy !== who) return json({ error: `${r.takenBy} already has this one.` }, 409);
+        Object.assign(r, body.take ? { takenBy: who, takenById: 'site:' + who, takenAt: new Date().toISOString() } : { takenBy: '', takenById: '', takenAt: '' });
+        await s.setJSON(`recruit/${r.id}`, r);
+        await updateRecruitPost(r);
+      }
+    }
     if (body.resend) {
       const r = await s.get(`recruit/${clean(body.resend, 40)}`, { type: 'json' });
       if (r) { const p = await postRecruit(s, r); r.postError = p.error || ''; await s.setJSON(`recruit/${r.id}`, r); if (p.error) return json({ error: p.error }, 400); }
@@ -933,7 +943,7 @@ export default async (req, context) => {
       await s.setJSON(`contact-rate/${ip}`, [...recent, Date.now()]);
       const at = new Date().toISOString();
       const r = { id: at.replace(/\D/g, '').slice(0, 14) + Math.random().toString(36).slice(2, 6), at, game: b.game === 'retail' ? 'retail' : 'forever',
-        discord, character: clean(b.character, 40), to: ['Goguk', 'Ghost', 'Drey'].includes(b.to) ? b.to : 'Anyone', message, takenBy: '' };
+        discord, character: clean(b.character, 40), raid: ['yes', 'no', 'maybe'].includes(b.raid) ? b.raid : '', message, takenBy: '' };
       const posted = await postRecruit(s, r).catch(e => ({ error: String(e.message || e) }));
       if (posted.error) r.postError = posted.error;
       await s.setJSON(`recruit/${r.id}`, r);

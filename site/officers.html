@@ -170,7 +170,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 
 <!-- JOIN MESSAGES -->
 <div data-tab="recruits" hidden style="display: flex; flex-direction: column; gap: 14px">
-<p style="color: #CFC7BE">Messages from the Join us page. The bot posts each one in the channel below with an <strong style="color:#F1ECE6">I’ll take this one</strong> button, so everyone can see who’s reaching out to who. Reply to them on Discord using the username they gave.</p>
+<p style="color: #CFC7BE">Messages from the Join us page. The bot posts each one in the channel below with an <strong style="color:#F1ECE6">I’ll take this one</strong> button, so everyone can see who’s reaching out to who. Taking one here or in Discord shows in both places. Reply to them on Discord using the username they gave.</p>
 <label style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center"><span class="md-lab">POST THEM IN</span><select class="md-in" id="rcCh" style="width: auto; min-height: 40px"><option value="">Loading channels…</option></select></label>
 <p style="font-size: 14px; color: #8F857C">Pick an officers-only channel. The bot needs to be able to see it and send messages there.</p>
 <div id="rcList" style="display: flex; flex-direction: column; gap: 10px"></div>
@@ -892,10 +892,11 @@ async function loadRc(extra){
   if(!rcChLoaded){const c=await oapi('discord-channels').catch(x=>({error:x.message}));
    $('rcCh').innerHTML='<option value="">Not set: messages only show here</option>'+(c.text||[]).map(x=>`<option value="${esc(x.id)}">#${esc(x.name)}</option>`).join('');if(c.error)$('msg').textContent='Discord: '+c.error;rcChLoaded=true}
   $('rcCh').value=d.channel||'';
-  $('rcList').innerHTML=d.recruits.map(r=>`<div class="md-card" style="gap:6px;border-left:3px solid ${r.takenBy?'#5B524B':r.game==='retail'?'#D96A5F':'#A3BC6E'}"><div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px"><strong style="color:#F1ECE6">${esc(r.discord)}${r.character?` <span style="color:#AEA49A;font-weight:400">· ${esc(r.character)}</span>`:''}</strong><span style="font-size:13px;color:#8F857C">${r.game==='retail'?'Retail':'Forever'}${r.to&&r.to!=='Anyone'?' · for '+esc(r.to):''} · ${esc(when(r.at))}</span></div><p style="color:#CFC7BE;white-space:pre-wrap">${esc(r.message)}</p><span style="font-size:14px;color:${r.postError?'#D96A5F':r.takenBy?'#CDB07C':'#8F857C'}">${r.postError?`Didn’t post to Discord (${esc(r.postError)}) <button type="button" class="link-btn" data-rcre="${esc(r.id)}">Post it now</button>`:r.takenBy?'Taken by '+esc(r.takenBy):'Nobody has this one yet'}</span></div>`).join('')||'<p style="color:#8F857C">No messages yet.</p>'
+  $('rcList').innerHTML=d.recruits.map(r=>`<div class="md-card" style="gap:6px;border-left:3px solid ${r.takenBy?'#5B524B':r.game==='retail'?'#D96A5F':'#A3BC6E'}"><div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px"><strong style="color:#F1ECE6">${esc(r.discord)}${r.character?` <span style="color:#AEA49A;font-weight:400">· ${esc(r.character)}</span>`:''}</strong><span style="font-size:13px;color:#8F857C">${r.raid?({yes:'Wants to raid',no:'Not raiding, just the guild',maybe:'Not sure about raiding'}[r.raid]||'')+' · ':''}${esc(when(r.at))}</span></div><p style="color:#CFC7BE;white-space:pre-wrap">${esc(r.message)}</p><span style="font-size:14px;color:${r.postError?'#D96A5F':r.takenBy?'#CDB07C':'#8F857C'}">${r.postError?`Didn’t post to Discord (${esc(r.postError)}) <button type="button" class="link-btn" data-rcre="${esc(r.id)}">Post it now</button>`:r.takenBy?'Taken by '+esc(r.takenBy)+` <button type="button" class="link-btn" data-rcdrop="${esc(r.id)}">Let it go</button>`:`Nobody has this one yet <button type="button" class="link-btn" data-rctake="${esc(r.id)}">I’ll take this one</button>`}</span></div>`).join('')||'<p style="color:#8F857C">No messages yet.</p>'
  }catch(x){$('msg').textContent=x.message}}
 $('rcCh').addEventListener('change',async()=>{await loadRc({channel:$('rcCh').value});$('msg').textContent=$('rcCh').value?'Join messages will post there.':'Join messages will only show here.'});
-$('rcList').addEventListener('click',e=>{const b=e.target.closest('[data-rcre]');if(b)loadRc({resend:b.dataset.rcre})});
+$('rcList').addEventListener('click',e=>{const b=e.target.closest('[data-rcre]');if(b)loadRc({resend:b.dataset.rcre});
+ const tk=e.target.closest('[data-rctake]');if(tk)loadRc({take:tk.dataset.rctake});const dr=e.target.closest('[data-rcdrop]');if(dr)loadRc({drop:dr.dataset.rcdrop})});
 </script>
 
 <!-- PREV / NEXT -->
