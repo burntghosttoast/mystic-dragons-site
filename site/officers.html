@@ -168,6 +168,14 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 <div class="rs-wrap"><table class="rs-table"><thead><tr><th>Character</th><th>Discord</th><th>Class</th><th class="n">Lvl</th><th id="ansHead">Answer</th><th id="grpHead">Group</th><th>Attunement / later</th><th>Notes</th><th>First answered</th><th>Last changed</th><th></th></tr></thead><tbody id="sRows"></tbody></table></div>
 </div>
 
+<!-- COMPANION -->
+<div data-tab="companion" hidden style="display: flex; flex-direction: column; gap: 14px; max-width: 820px">
+<p style="color: #CFC7BE">Keeps the addon and the site in sync from this browser tab, instead of the companion app. One officer does this on the PC they raid on. While this page is open, it:</p>
+<ul style="color: #CFC7BE; margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px"><li><strong style="color:#F1ECE6">Puts the latest approved sheet into the game</strong> (checks every 15 minutes). The addon loads it at your next login or <code>/reload</code> and shares it with everyone online.</li><li><strong style="color:#F1ECE6">Sends loot results to the site as drafts</strong> after the game saves them (logout or <code>/reload</code>). Checks every 30 seconds; nothing gets approved on its own.</li></ul>
+<div id="cpBox" class="md-card" style="gap: 12px"></div>
+<div id="cpLog" style="display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: #AEA49A"></div>
+</div>
+
 <!-- JOIN MESSAGES -->
 <div data-tab="recruits" hidden style="display: flex; flex-direction: column; gap: 14px">
 <p style="color: #CFC7BE">Messages from the Join us page. The bot posts each one in the channel below with an <strong style="color:#F1ECE6">I’ll take this one</strong> button, so everyone can see who’s reaching out to who. Taking one here or in Discord shows in both places. Reply to them on Discord using the username they gave.</p>
@@ -368,6 +376,8 @@ let sess=(()=>{try{return JSON.parse(localStorage.getItem(TKEY)||'null')}catch(_
 const saveSess=v=>{sess=v;try{v?localStorage.setItem(TKEY,JSON.stringify(v)):localStorage.removeItem(TKEY)}catch(_){}};
 let data=null, tab='signups', sF='all', sSort='new', bF='open', posts=[];
 const when=t=>t?new Date(t).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'';
+// Addon sync state (the code for it is near the end).
+const CP={root:null,game:null,timers:[],sheetAt:0,busy:false};
 async function oapi(path,body={}){
  try{return await G.api('officer/'+path,{token:sess&&sess.token,...body})}
  catch(e){if(/expired|Log in again/.test(e.message)){saveSess(null);showLogin()}throw e}
@@ -381,7 +391,7 @@ $('login').addEventListener('submit',async e=>{
 $('logout').addEventListener('click',()=>{saveSess(null);showLogin()});
 $('refresh').addEventListener('click',()=>load());
 
-const TABS=[['signups','Events'],['dkp','DKP'],['characters','Characters'],['recruits','Join messages'],['log','Change log'],['board','Bulletin board']];
+const TABS=[['signups','Events'],['dkp','DKP'],['characters','Characters'],['companion','Addon sync'],['recruits','Join messages'],['log','Change log'],['board','Bulletin board']];
 function drawTabs(){
  $('tabs').innerHTML=TABS.map(([k,l])=>`<button type="button" data-t="${k}" role="tab" aria-selected="${tab===k}" style='${G.chipStyle(tab===k)}'>${l.toUpperCase()}</button>`).join('');
  document.querySelectorAll('[data-tab]').forEach(el=>{el.hidden=el.dataset.tab!==tab});
@@ -879,11 +889,10 @@ $('botSetup').addEventListener('click',async()=>{
 });
 $('postNow').addEventListener('click',()=>confirmBtn($('postNow'),'POST IT?',async()=>{try{await oapi('post-summary',{event:evNow()?.id});$('msg').textContent='Posted a signup reminder to Discord.'}catch(e){$('msg').textContent=e.message}}));
 async function load(){
- try{data=await oapi('data',{event:evCur});evCur=data.event?.id||evCur;$('app').hidden=false;$('whoLine').textContent='Logged in as '+(sess.who||'Officer')+'.';drawTabs();drawSignups();drawChars();drawLog();if(tab==='board')loadBoard();if(tab==='dkp')loadDkp();if(tab==='recruits')loadRc()}
+ try{data=await oapi('data',{event:evCur});evCur=data.event?.id||evCur;$('app').hidden=false;$('whoLine').textContent='Logged in as '+(sess.who||'Officer')+'.';drawTabs();drawSignups();drawChars();drawLog();if(tab==='board')loadBoard();if(tab==='dkp')loadDkp();if(tab==='recruits')loadRc();if(!CP.inited){CP.inited=true;cpInit()}}
  catch(e){if(!$('login').hidden)return;$('msg').textContent=e.message}
 }
 if(sess&&sess.token)load();else showLogin();
-}
 
 // Join us messages
 let rcChLoaded=false;
@@ -897,6 +906,86 @@ async function loadRc(extra){
 $('rcCh').addEventListener('change',async()=>{await loadRc({channel:$('rcCh').value});$('msg').textContent=$('rcCh').value?'Join messages will post there.':'Join messages will only show here.'});
 $('rcList').addEventListener('click',e=>{const b=e.target.closest('[data-rcre]');if(b)loadRc({resend:b.dataset.rcre});
  const tk=e.target.closest('[data-rctake]');if(tk)loadRc({take:tk.dataset.rctake});const dr=e.target.closest('[data-rcdrop]');if(dr)loadRc({drop:dr.dataset.rcdrop})});
+
+// Addon sync: what the companion app did, from a browser tab (Chrome or Edge can be given one folder).
+const cpIdb=(mode,fn)=>new Promise((res,rej)=>{const o=indexedDB.open('md-companion',1);o.onupgradeneeded=()=>o.result.createObjectStore('h');o.onerror=()=>rej(o.error);o.onsuccess=()=>{const tx=o.result.transaction('h',mode),st=tx.objectStore('h'),r=fn(st);tx.oncomplete=()=>res(r&&r.result);tx.onerror=()=>rej(tx.error)}});
+const cpLS=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage.getItem('md-cp-'+k)||'null');localStorage.setItem('md-cp-'+k,JSON.stringify(v))}catch(_){}};
+function cpSay(msg,bad){const d=document.createElement('div');d.innerHTML=`<span style="color:#6F665F">${esc(new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}))}</span> <span style="color:${bad?'#D96A5F':'#CFC7BE'}">${esc(msg)}</span>`;$('cpLog').prepend(d);while($('cpLog').children.length>40)$('cpLog').lastChild.remove()}
+const cpSub=async(h,n,create)=>{try{return await h.getDirectoryHandle(n,{create:!!create})}catch(_){return null}};
+async function cpGameDir(h){if(await cpSub(h,'WTF')||await cpSub(h,'Interface'))return h;return await cpSub(h,'_forever_')}
+function cpDraw(state,extra){
+ const B=(id,label,solid)=>`<button type="button" class="rs-btn" id="${id}" style="${solid?'background:#A3BC6E;color:#121011;border-color:#A3BC6E':''}">${label}</button>`;
+ const box=$('cpBox');
+ if(state==='nope')box.innerHTML='<p style="color:#D96A5F">This browser can’t do it. Open the officer page in Chrome or Edge on your PC.</p>';
+ else if(state==='pick')box.innerHTML=`<p style="color:#CFC7BE">Pick your <strong style="color:#F1ECE6">World of Warcraft</strong> folder (for you, <code>D:\\World of Warcraft</code>). The browser asks to let the site view and edit files there: allow it.</p>${B('cpPick','CHOOSE WOW FOLDER',1)}`;
+ else if(state==='again')box.innerHTML=`<p style="color:#CFC7BE">The browser needs a click to reconnect to <strong style="color:#F1ECE6">${esc(CP.root.name)}</strong> after it restarts. Pick “Allow on every visit” if it offers it.</p><div style="display:flex;gap:10px;flex-wrap:wrap">${B('cpAgain','RECONNECT',1)}${B('cpPick','PICK A DIFFERENT FOLDER')}</div>`;
+ else if(state==='bad')box.innerHTML=`<p style="color:#D96A5F">${esc(extra)}</p>${B('cpPick','PICK THE FOLDER AGAIN',1)}`;
+ else if(state==='on')box.innerHTML=`<p style="color:#A3BC6E;font-weight:600">● Syncing with ${esc(CP.root.name)}${CP.game!==CP.root?' \\ '+esc(CP.game.name):''}</p><p style="font-size:14px;color:#8F857C">Leave this page open in a tab while you raid. It can sit in the background.</p><div style="display:flex;gap:10px;flex-wrap:wrap">${B('cpNow','SYNC NOW')}${B('cpStop','STOP')}</div>`;
+}
+async function cpStart(){
+ CP.timers.forEach(clearInterval);CP.timers=[];
+ CP.game=await cpGameDir(CP.root);
+ if(!CP.game||!(await cpSub(CP.game,'Interface'))){cpDraw('bad','That folder doesn’t look like WoW: Forever (no _forever_ folder with Interface in it). Pick the World of Warcraft folder.');return}
+ cpDraw('on');cpSay('Connected to the game folder.');
+ await cpRound(true);
+ CP.timers.push(setInterval(()=>cpRound(false),30000));
+}
+async function cpRound(force){
+ if(CP.busy||!CP.game)return;CP.busy=true;
+ try{if(force||Date.now()-CP.sheetAt>15*60000){await cpSheet();CP.sheetAt=Date.now()}await cpResults()}
+ catch(x){cpSay('Problem: '+String(x.message||x).replace(/\.$/,'')+'. Trying again soon.',1);if(/permission|NotAllowed/i.test(String(x.name||x.message))){CP.timers.forEach(clearInterval);cpDraw('again')}}
+ finally{CP.busy=false}}
+async function cpWrite(dir,name,text){const f=await dir.getFileHandle(name,{create:true}),w=await f.createWritable();await w.write(text);await w.close()}
+async function cpSheet(){
+ const r=await oapi('dkp-addon-sheet');
+ if(!String(r.text||'').startsWith('MDKP1:'))throw new Error('the site sent something that isn’t a sheet');
+ const add=await cpSub(CP.game,'Interface').then(i=>cpSub(i,'AddOns'));if(!add)throw new Error('no Interface\\AddOns folder');
+ const dir=await cpSub(add,'MysticDragonsBids_Inbox',true);
+ let have=false;try{await dir.getFileHandle('Inbox.lua');have=true}catch(_){}
+ if(have&&cpLS('sheet')===r.text)return;
+ const lq=s=>'"'+s.replace(/\\/g,'\\\\').replace(/"/g,'\\"').replace(/\n/g,'\\n').replace(/\r/g,'')+'"';
+ await cpWrite(dir,'MysticDragonsBids_Inbox.toc','## Interface: 16001\n## Title: Mystic Dragons Bids (sheet)\n## Notes: Written by the Mystic Dragons officer page. Don\'t edit.\n\nInbox.lua\n');
+ await cpWrite(dir,'Inbox.lua','-- Written by the Mystic Dragons officer page '+new Date().toISOString()+'. Don\'t edit.\nMDBidsInbox = '+lq(r.text)+'\n');
+ cpLS('sheet',r.text);
+ cpSay(`New sheet ready for the addon: ${r.people} ${r.people===1?'person':'people'}, ${r.approvedAt?'approved '+when(r.approvedAt):'nothing approved yet'}. It loads at your next login or /reload.`);
+}
+async function cpResults(){
+ const acc=await cpSub(CP.game,'WTF').then(w=>w&&cpSub(w,'Account'));if(!acc)return;
+ const up=cpLS('uploaded')||{},warned=cpLS('warned')||{};
+ for await(const [name,h] of acc.entries()){
+  if(h.kind!=='directory')continue;
+  const sv=await cpSub(h,'SavedVariables');if(!sv)continue;
+  let file;try{file=await (await sv.getFileHandle('MysticDragonsBids.lua')).getFile()}catch(_){continue}
+  const key=name+'/'+file.lastModified;if(cpLS('seen-'+name)===key)continue;
+  const m=/\["export"\]\s*=\s*"((?:[^"\\]|\\.)*)"/.exec(await file.text());
+  if(!m){cpLS('seen-'+name,key);continue}
+  const text=m[1].replace(/\\(["\\])/g,'$1');
+  const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-1',new TextEncoder().encode(text)))).map(b=>b.toString(16).padStart(2,'0')).join('');
+  if(up[name]===hash){cpLS('seen-'+name,key);continue}
+  let r;try{r=await oapi('dkp-addon-import',{text})}
+  catch(x){if(x instanceof TypeError)throw x; // offline: try again next round
+   if(warned[name]!==hash){cpSay('The site couldn’t read the latest results: '+String(x.message).replace(/\.$/,'')+'. Use /mdkp export and paste it on the DKP tab instead.',1);warned[name]=hash;cpLS('warned',warned)}
+   cpLS('seen-'+name,key);continue}
+  if(r.added||r.nights)cpSay('Sent '+[r.added?`${r.added} loot award${r.added===1?'':'s'}`:'',r.nights?`${r.nights} night${r.nights===1?'':'s'} of attendance`:''].filter(Boolean).join(' and ')+` to the site as drafts${r.skipped?` (${r.skipped} already there)`:''}.`);
+  if(!(r.problems||[]).length){up[name]=hash;cpLS('uploaded',up);cpLS('seen-'+name,key)}
+  else if(warned[name]!==hash){r.problems.forEach(p=>cpSay('Couldn’t add one yet: '+p,1));warned[name]=hash;cpLS('warned',warned)}
+ }
+}
+async function cpInit(){
+ if(!('showDirectoryPicker' in window)){cpDraw('nope');return}
+ try{CP.root=await cpIdb('readonly',st=>st.get('wow'))}catch(_){}
+ if(!CP.root){cpDraw('pick');return}
+ if(await CP.root.queryPermission({mode:'readwrite'})==='granted')cpStart();else cpDraw('again');
+}
+$('cpBox').addEventListener('click',async e=>{
+ const id=e.target.closest('button')?.id;if(!id)return;
+ try{
+  if(id==='cpPick'){const h=await window.showDirectoryPicker({id:'wow',mode:'readwrite'});CP.root=h;await cpIdb('readwrite',st=>st.put(h,'wow'));cpStart()}
+  if(id==='cpAgain'){if(await CP.root.requestPermission({mode:'readwrite'})==='granted')cpStart()}
+  if(id==='cpNow')cpRound(true);
+  if(id==='cpStop'){CP.timers.forEach(clearInterval);CP.timers=[];CP.game=null;cpDraw('again');cpSay('Stopped.')}
+ }catch(x){if(x.name!=='AbortError')cpSay(x.message,1)}});
+}
 </script>
 
 <!-- PREV / NEXT -->
