@@ -161,7 +161,7 @@ export async function deleteDiscordEvent(s, ev) {
 // Messages from people who want to join, sent from the site's Join us page.
 // The bot posts each one in the officers' recruit channel with a button so one of them can take it.
 const RC_GAME = { forever: 'WoW Forever', retail: 'Retail' };
-export const RC_RAID = { yes: 'Yes', no: 'No, just the guild', maybe: 'Not sure yet' };
+export const RC_RAID = { yes: 'Yes', no: 'No', maybe: 'Not sure yet' };
 const rcEmbed = r => ({
   title: `${RC_GAME[r.game] || 'Joining'}: message from ${r.discord}`.slice(0, 256),
   description: String(r.message || '').slice(0, 3500),
