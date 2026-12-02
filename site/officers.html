@@ -168,14 +168,6 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 <div class="rs-wrap"><table class="rs-table"><thead><tr><th>Character</th><th>Discord</th><th>Class</th><th class="n">Lvl</th><th id="ansHead">Answer</th><th id="grpHead">Group</th><th>Attunement / later</th><th>Notes</th><th>First answered</th><th>Last changed</th><th></th></tr></thead><tbody id="sRows"></tbody></table></div>
 </div>
 
-<!-- COMPANION -->
-<div data-tab="companion" hidden style="display: flex; flex-direction: column; gap: 14px; max-width: 820px">
-<p style="color: #CFC7BE">Moves DKP between the site and the addon in one click. One officer does this on the PC they raid on, in Chrome or Edge. Each sync does both:</p>
-<ul style="color: #CFC7BE; margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px"><li><strong style="color:#F1ECE6">Before raid, before you log in:</strong> puts the latest approved sheet into the game. The addon loads it when you log in and shares it with everyone online.</li><li><strong style="color:#F1ECE6">After raid, after you log out:</strong> sends the night’s loot and attendance to the site as drafts for approval.</li></ul>
-<div id="cpBox" class="md-card" style="gap: 12px"></div>
-<div id="cpLog" style="display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: #AEA49A"></div>
-</div>
-
 <!-- JOIN MESSAGES -->
 <div data-tab="recruits" hidden style="display: flex; flex-direction: column; gap: 14px">
 <p style="color: #CFC7BE">Messages from the Join us page. The bot posts each one in the channel below with an <strong style="color:#F1ECE6">I’ll take this one</strong> button, so everyone can see who’s reaching out to who. Taking one here or in Discord shows in both places. Reply to them on Discord using the username they gave.</p>
@@ -199,7 +191,9 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 <p id="dkStatus" style="font-size: 16px; color: #CFC7BE"></p>
 <div style="display: flex; flex-wrap: wrap; gap: 8px"><button type="button" id="dkReview" class="rs-btn rs-btn-p">REVIEW &amp; APPROVE</button><button type="button" id="dkCsvBal" class="rs-btn">DOWNLOAD BALANCES</button><button type="button" id="dkCsvTx" class="rs-btn">DOWNLOAD FULL LEDGER</button></div>
 <p style="font-size: 14px; color: #8F857C">Downloads are spreadsheet files (.csv) that open in Excel or Google Sheets.</p>
-<div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center; border-top: 1px solid #362D2A; padding-top: 12px"><span class="md-lab" style="margin-right: 6px">IN-GAME ADDON</span><button type="button" id="dkAddonCopy" class="rs-btn">COPY SHEET FOR THE ADDON</button><button type="button" id="dkAddonPaste" class="rs-btn">PASTE RESULTS FROM THE ADDON</button></div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; border-top: 1px solid #362D2A; padding-top: 12px"><span class="md-lab" style="margin-right: 6px">IN-GAME ADDON</span><span id="cpBox" style="display: contents"></span><span style="font-size: 14px; color: #8F857C; margin-left: 6px">or by hand:</span><button type="button" id="dkAddonCopy" class="link-btn" style="font-size: 14px">Copy sheet</button><button type="button" id="dkAddonPaste" class="link-btn" style="font-size: 14px">Paste results</button></div>
+<p id="cpHelp" style="font-size: 14px; color: #8F857C">Sync before you log in (puts the latest approved sheet in the game) and after raid once you’ve logged out or typed <code>/reload</code> (sends loot and attendance here as drafts).</p>
+<div id="cpLog" style="display: flex; flex-direction: column; gap: 2px; font-size: 14px; color: #AEA49A"></div>
 <p id="dkAddonMsg" style="font-size: 14px; color: #CFC7BE" hidden></p>
 <div id="dkAddonBox" hidden><div style="display: flex; flex-direction: column; gap: 8px">
 <p style="font-size: 14px; color: #8F857C">In game, the loot master types <code>/mdkp export</code>, presses Ctrl+C, and pastes here. Pasting the same results twice is fine: ones already on the site are skipped.</p>
@@ -391,7 +385,7 @@ $('login').addEventListener('submit',async e=>{
 $('logout').addEventListener('click',()=>{saveSess(null);showLogin()});
 $('refresh').addEventListener('click',()=>load());
 
-const TABS=[['signups','Events'],['dkp','DKP'],['characters','Characters'],['companion','Addon sync'],['recruits','Join messages'],['log','Change log'],['board','Bulletin board']];
+const TABS=[['signups','Events'],['dkp','DKP'],['characters','Characters'],['recruits','Join messages'],['log','Change log'],['board','Bulletin board']];
 function drawTabs(){
  $('tabs').innerHTML=TABS.map(([k,l])=>`<button type="button" data-t="${k}" role="tab" aria-selected="${tab===k}" style='${G.chipStyle(tab===k)}'>${l.toUpperCase()}</button>`).join('');
  document.querySelectorAll('[data-tab]').forEach(el=>{el.hidden=el.dataset.tab!==tab});
@@ -910,23 +904,23 @@ $('rcList').addEventListener('click',e=>{const b=e.target.closest('[data-rcre]')
 // Addon sync: what the companion app did, from a browser tab (Chrome or Edge can be given one folder).
 const cpIdb=(mode,fn)=>new Promise((res,rej)=>{const o=indexedDB.open('md-companion',1);o.onupgradeneeded=()=>o.result.createObjectStore('h');o.onerror=()=>rej(o.error);o.onsuccess=()=>{const tx=o.result.transaction('h',mode),st=tx.objectStore('h'),r=fn(st);tx.oncomplete=()=>res(r&&r.result);tx.onerror=()=>rej(tx.error)}});
 const cpLS=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage.getItem('md-cp-'+k)||'null');localStorage.setItem('md-cp-'+k,JSON.stringify(v))}catch(_){}};
-function cpSay(msg,bad){const d=document.createElement('div');d.innerHTML=`<span style="color:#6F665F">${esc(new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}))}</span> <span style="color:${bad?'#D96A5F':'#CFC7BE'}">${esc(msg)}</span>`;$('cpLog').prepend(d);while($('cpLog').children.length>40)$('cpLog').lastChild.remove()}
+function cpSay(msg,bad){const d=document.createElement('div');d.innerHTML=`<span style="color:#6F665F">${esc(new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}))}</span> <span style="color:${bad?'#D96A5F':'#CFC7BE'}">${esc(msg)}</span>`;$('cpLog').prepend(d);while($('cpLog').children.length>4)$('cpLog').lastChild.remove()}
 const cpSub=async(h,n,create)=>{try{return await h.getDirectoryHandle(n,{create:!!create})}catch(_){return null}};
 async function cpGameDir(h){if(await cpSub(h,'WTF')||await cpSub(h,'Interface'))return h;return await cpSub(h,'_forever_')}
 function cpDraw(state,extra){
- const B=(id,label,solid)=>`<button type="button" class="rs-btn" id="${id}" style="${solid?'background:#A3BC6E;color:#121011;border-color:#A3BC6E':''}">${label}</button>`;
  const box=$('cpBox');
- if(state==='nope')box.innerHTML='<p style="color:#D96A5F">This browser can’t do it. Open the officer page in Chrome or Edge on your PC.</p>';
- else if(state==='pick')box.innerHTML=`<p style="color:#CFC7BE">First time only: pick your <strong style="color:#F1ECE6">World of Warcraft</strong> folder (for you, <code>D:\\World of Warcraft</code>). The browser asks to let the site view and edit files there: allow it.</p>${B('cpPick','CHOOSE WOW FOLDER',1)}`;
- else if(state==='bad')box.innerHTML=`<p style="color:#D96A5F">${esc(extra)}</p>${B('cpPick','PICK THE FOLDER AGAIN',1)}`;
- else if(state==='ready')box.innerHTML=`<p style="color:#CFC7BE">Game folder: <strong style="color:#F1ECE6">${esc(CP.root.name)}</strong></p><div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">${B('cpNow',CP.busy?'SYNCING…':'SYNC WITH THE GAME',1)}<button type="button" class="link-btn" id="cpPick">Change folder</button></div>${CP.last?`<p style="font-size:14px;color:#8F857C">Last synced ${esc(when(CP.last))}</p>`:''}`;
+ if(state==='nope')box.innerHTML='<span style="font-size:14px;color:#AEA49A">One-click sync works in Chrome or Edge.</span>';
+ else if(state==='pick')box.innerHTML='<button type="button" class="rs-btn rs-btn-p" id="cpPick">SET UP SYNC</button>';
+ else if(state==='bad')box.innerHTML=`<span style="font-size:14px;color:#D96A5F">${esc(extra)}</span><button type="button" class="rs-btn" id="cpPick">PICK THE FOLDER AGAIN</button>`;
+ else if(state==='ready')box.innerHTML=`<button type="button" class="rs-btn rs-btn-p" id="cpNow">${CP.busy?'SYNCING…':'SYNC WITH THE GAME'}</button>${CP.last?`<span style="font-size:13px;color:#8F857C">last ${esc(when(CP.last))}</span>`:''}<button type="button" class="link-btn" id="cpPick" style="font-size:14px">Change folder</button>`;
+ $('cpHelp').innerHTML=state==='pick'?'Set up once: pick your <strong style="color:#CFC7BE">World of Warcraft</strong> folder and let the browser edit files there. After that, sync before you log in and after raid (once you’ve logged out or typed <code>/reload</code>).':'Sync before you log in (puts the latest approved sheet in the game) and after raid once you’ve logged out or typed <code>/reload</code> (sends loot and attendance here as drafts).';
 }
 async function cpSync(){
  if(CP.busy)return;
  // The browser asks again after it restarts (this click counts as the yes).
  if(await CP.root.queryPermission({mode:'readwrite'})!=='granted'&&await CP.root.requestPermission({mode:'readwrite'})!=='granted'){cpSay('The browser didn’t get permission for the folder.',1);return}
  CP.game=await cpGameDir(CP.root);
- if(!CP.game||!(await cpSub(CP.game,'Interface'))){cpDraw('bad','That folder doesn’t look like WoW: Forever (no _forever_ folder with Interface in it). Pick the World of Warcraft folder.');return}
+ if(!CP.game||!(await cpSub(CP.game,'Interface'))){cpDraw('bad','That isn’t the WoW folder (no _forever_ inside).');return}
  CP.busy=true;cpDraw('ready');
  try{await cpSheet();await cpResults();CP.last=new Date().toISOString();cpLS('last',CP.last)}
  catch(x){cpSay('Problem: '+String(x.message||x).replace(/\.$/,'')+'. Try again in a moment.',1)}
@@ -979,8 +973,8 @@ $('cpBox').addEventListener('click',async e=>{
  const id=e.target.closest('button')?.id;if(!id)return;
  try{
   if(id==='cpPick'){const h=await window.showDirectoryPicker({id:'wow',mode:'readwrite'});const g=await cpGameDir(h);
-   if(!g||!(await cpSub(g,'Interface'))){cpDraw('bad','That folder doesn’t look like WoW: Forever (no _forever_ folder with Interface in it). Pick the World of Warcraft folder.');return}
-   CP.root=h;await cpIdb('readwrite',st=>st.put(h,'wow'));cpDraw('ready');cpSay('Game folder set. Sync before you log in and after you log out.')}
+   if(!g||!(await cpSub(g,'Interface'))){cpDraw('bad','That isn’t the WoW folder (no _forever_ inside).');return}
+   CP.root=h;await cpIdb('readwrite',st=>st.put(h,'wow'));cpDraw('ready');cpSay('Game folder set.')}
   if(id==='cpNow')cpSync();
  }catch(x){if(x.name!=='AbortError')cpSay(x.message,1)}});
 }
