@@ -188,9 +188,18 @@ function C.SendChat(text, channel, target)
 end
 
 function C.Now() return has(GetServerTime) and GetServerTime() or time() end
--- A unix time as a US Eastern date, "2026-12-09" (fixed UTC-5: close enough for which raid night it is).
-function C.DateET(t)
-    local z = math.floor(((t or C.Now()) - 5 * 3600) / 86400) + 719468
+-- Days since 1970-01-01 for a date, and back.
+local function daysFrom(y, m, d)
+    if m <= 2 then y = y - 1 end
+    local era = math.floor(y / 400)
+    local yoe = y - era * 400
+    local mp = m > 2 and m - 3 or m + 9
+    local doy = math.floor((153 * mp + 2) / 5) + d - 1
+    local doe = yoe * 365 + math.floor(yoe / 4) - math.floor(yoe / 100) + doy
+    return era * 146097 + doe - 719468
+end
+local function civil(days)
+    local z = days + 719468
     local era = math.floor(z / 146097)
     local doe = z - era * 146097
     local yoe = math.floor((doe - math.floor(doe / 1460) + math.floor(doe / 36524) - math.floor(doe / 146096)) / 365)
@@ -200,7 +209,31 @@ function C.DateET(t)
     local d = doy - math.floor((153 * mp + 2) / 5) + 1
     local m = mp < 10 and mp + 3 or mp - 9
     if m <= 2 then y = y + 1 end
+    return y, m, d
+end
+-- US Eastern offset from UTC at a unix time: -4 hours in daylight time (2nd Sunday of March to 1st Sunday of November), else -5.
+function C.EtOffset(t)
+    t = t or C.Now()
+    local y = civil(math.floor(t / 86400))
+    local function nthSunday(m, n) local d1 = daysFrom(y, m, 1); local dow = (d1 + 4) % 7; return d1 + (7 - dow) % 7 + 7 * (n - 1) end
+    local startT = nthSunday(3, 2) * 86400 + 7 * 3600 -- 2 AM EST
+    local endT = nthSunday(11, 1) * 86400 + 6 * 3600   -- 2 AM EDT
+    return (t >= startT and t < endT) and -4 * 3600 or -5 * 3600
+end
+-- A unix time as a US Eastern date, "2026-12-09".
+function C.DateET(t)
+    t = t or C.Now()
+    local y, m, d = civil(math.floor((t + C.EtOffset(t)) / 86400))
     return string.format("%04d-%02d-%02d", y, m, d)
+end
+-- A unix time as US Eastern date and time, "Nov 30, 12:35 PM ET".
+function C.WhenET(t)
+    local l = t + C.EtOffset(t)
+    local y, m, d = civil(math.floor(l / 86400))
+    local secs = l % 86400
+    local h, mi = math.floor(secs / 3600), math.floor(secs % 3600 / 60)
+    local months = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" }
+    return string.format("%s %d, %d:%02d %s ET", months[m], d, (h + 11) % 12 + 1, mi, h < 12 and "AM" or "PM")
 end
 function C.After(sec, fn) if C_Timer and has(C_Timer.After) then C_Timer.After(sec, fn) end end
 
