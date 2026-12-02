@@ -168,6 +168,14 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 <div class="rs-wrap"><table class="rs-table"><thead><tr><th>Character</th><th>Discord</th><th>Class</th><th class="n">Lvl</th><th id="ansHead">Answer</th><th id="grpHead">Group</th><th>Attunement / later</th><th>Notes</th><th>First answered</th><th>Last changed</th><th></th></tr></thead><tbody id="sRows"></tbody></table></div>
 </div>
 
+<!-- JOIN MESSAGES -->
+<div data-tab="recruits" hidden style="display: flex; flex-direction: column; gap: 14px">
+<p style="color: #CFC7BE">Messages from the Join us page. The bot posts each one in the channel below with an <strong style="color:#F1ECE6">I’ll take this one</strong> button, so everyone can see who’s reaching out to who. Reply to them on Discord using the username they gave.</p>
+<label style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center"><span class="md-lab">POST THEM IN</span><select class="md-in" id="rcCh" style="width: auto; min-height: 40px"><option value="">Loading channels…</option></select></label>
+<p style="font-size: 14px; color: #8F857C">Pick an officers-only channel. The bot needs to be able to see it and send messages there.</p>
+<div id="rcList" style="display: flex; flex-direction: column; gap: 10px"></div>
+</div>
+
 <!-- CHARACTERS -->
 <div data-tab="characters" hidden style="display: flex; flex-direction: column; gap: 14px">
 <p style="font-size: 15px; color: #AEA49A">Guild characters come from the game and can’t be deleted, only released. Characters added by hand (or ones that left the guild) can be deleted.</p>
@@ -373,12 +381,12 @@ $('login').addEventListener('submit',async e=>{
 $('logout').addEventListener('click',()=>{saveSess(null);showLogin()});
 $('refresh').addEventListener('click',()=>load());
 
-const TABS=[['signups','Events'],['dkp','DKP'],['characters','Characters'],['log','Change log'],['board','Bulletin board']];
+const TABS=[['signups','Events'],['dkp','DKP'],['characters','Characters'],['recruits','Join messages'],['log','Change log'],['board','Bulletin board']];
 function drawTabs(){
  $('tabs').innerHTML=TABS.map(([k,l])=>`<button type="button" data-t="${k}" role="tab" aria-selected="${tab===k}" style='${G.chipStyle(tab===k)}'>${l.toUpperCase()}</button>`).join('');
  document.querySelectorAll('[data-tab]').forEach(el=>{el.hidden=el.dataset.tab!==tab});
 }
-$('tabs').addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(!b)return;tab=b.dataset.t;drawTabs();if(tab==='board')loadBoard();if(tab==='dkp')loadDkp()});
+$('tabs').addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(!b)return;tab=b.dataset.t;drawTabs();if(tab==='board')loadBoard();if(tab==='dkp')loadDkp();if(tab==='recruits')loadRc()});
 
 function confirmBtn(btn,label,fn){
  if(!btn.dataset.sure){btn.dataset.sure='1';const old=btn.textContent;btn.textContent=label;setTimeout(()=>{delete btn.dataset.sure;btn.textContent=old},4000);return}
@@ -871,11 +879,23 @@ $('botSetup').addEventListener('click',async()=>{
 });
 $('postNow').addEventListener('click',()=>confirmBtn($('postNow'),'POST IT?',async()=>{try{await oapi('post-summary',{event:evNow()?.id});$('msg').textContent='Posted a signup reminder to Discord.'}catch(e){$('msg').textContent=e.message}}));
 async function load(){
- try{data=await oapi('data',{event:evCur});evCur=data.event?.id||evCur;$('app').hidden=false;$('whoLine').textContent='Logged in as '+(sess.who||'Officer')+'.';drawTabs();drawSignups();drawChars();drawLog();if(tab==='board')loadBoard();if(tab==='dkp')loadDkp()}
+ try{data=await oapi('data',{event:evCur});evCur=data.event?.id||evCur;$('app').hidden=false;$('whoLine').textContent='Logged in as '+(sess.who||'Officer')+'.';drawTabs();drawSignups();drawChars();drawLog();if(tab==='board')loadBoard();if(tab==='dkp')loadDkp();if(tab==='recruits')loadRc()}
  catch(e){if(!$('login').hidden)return;$('msg').textContent=e.message}
 }
 if(sess&&sess.token)load();else showLogin();
 }
+
+// Join us messages
+let rcChLoaded=false;
+async function loadRc(extra){
+ try{const d=await oapi('recruits',extra||{});
+  if(!rcChLoaded){const c=await oapi('discord-channels').catch(x=>({error:x.message}));
+   $('rcCh').innerHTML='<option value="">Not set: messages only show here</option>'+(c.text||[]).map(x=>`<option value="${esc(x.id)}">#${esc(x.name)}</option>`).join('');if(c.error)$('msg').textContent='Discord: '+c.error;rcChLoaded=true}
+  $('rcCh').value=d.channel||'';
+  $('rcList').innerHTML=d.recruits.map(r=>`<div class="md-card" style="gap:6px;border-left:3px solid ${r.takenBy?'#5B524B':r.game==='retail'?'#D96A5F':'#A3BC6E'}"><div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px"><strong style="color:#F1ECE6">${esc(r.discord)}${r.character?` <span style="color:#AEA49A;font-weight:400">· ${esc(r.character)}</span>`:''}</strong><span style="font-size:13px;color:#8F857C">${r.game==='retail'?'Retail':'Forever'}${r.to&&r.to!=='Anyone'?' · for '+esc(r.to):''} · ${esc(when(r.at))}</span></div><p style="color:#CFC7BE;white-space:pre-wrap">${esc(r.message)}</p><span style="font-size:14px;color:${r.postError?'#D96A5F':r.takenBy?'#CDB07C':'#8F857C'}">${r.postError?`Didn’t post to Discord (${esc(r.postError)}) <button type="button" class="link-btn" data-rcre="${esc(r.id)}">Post it now</button>`:r.takenBy?'Taken by '+esc(r.takenBy):'Nobody has this one yet'}</span></div>`).join('')||'<p style="color:#8F857C">No messages yet.</p>'
+ }catch(x){$('msg').textContent=x.message}}
+$('rcCh').addEventListener('change',async()=>{await loadRc({channel:$('rcCh').value});$('msg').textContent=$('rcCh').value?'Join messages will post there.':'Join messages will only show here.'});
+$('rcList').addEventListener('click',e=>{const b=e.target.closest('[data-rcre]');if(b)loadRc({resend:b.dataset.rcre})});
 </script>
 
 <!-- PREV / NEXT -->
@@ -890,7 +910,7 @@ if(sess&&sess.token)load();else showLogin();
 <div style="max-width: 1160px; margin: 0 auto; padding: 28px 24px 32px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 32px">
 <div style="display: flex; align-items: flex-start; gap: 12px; flex: 1 1 520px; min-width: 0">
 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#CDB07C" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; margin-top: 2px"><path d="M12 20h9"></path><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"></path></svg>
-<p style="font-size: 15px; color: #AEA49A"><strong style="color: #CFC7BE">This site is a work in progress, and so is everything in it.</strong> Most of what’s here is by no means set in stone. If you have questions, <a href="https://discord.gg/mfScPwH9rY" target="_blank" rel="noopener">ask us in Discord</a>.</p>
+<p style="font-size: 15px; color: #AEA49A"><strong style="color: #CFC7BE">This site is a work in progress, and so is everything in it.</strong> Most of what’s here is by no means set in stone. If you have questions, <a href="/join#message">send us a message</a>.</p>
 </div>
 <span style="font-family: 'Cinzel', Georgia, serif; font-size: 14px; letter-spacing: 0.12em; color: #8F857C">MYSTIC DRAGONS&nbsp;</span>
 </div>

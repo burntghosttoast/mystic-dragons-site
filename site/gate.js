@@ -32,11 +32,13 @@
   var base = GUILD.map(function (p) { return 'nav[aria-label="Forever pages"] a[href="' + p + '"]'; }).join(',') + '{display:none!important}'
     + '.md-visitor header a[href="/characters"]{display:none!important}';
   var st0 = document.createElement('style'); st0.textContent = base; document.head.appendChild(st0);
-  // Guildies don't need the Join us button: for them it stays the Discord link.
+  // Guildies don't need Join us: for them the button is My characters (and the plain menu link goes).
   if (claimed) document.addEventListener('DOMContentLoaded', function () {
     document.querySelectorAll('header a[data-join]').forEach(function (a) {
-      a.href = 'https://discord.gg/mfScPwH9rY'; a.target = '_blank'; a.rel = 'noopener';
-      var sp = a.querySelector('span'); if (sp) sp.textContent = 'DISCORD';
+      a.href = '/characters';
+      var sp = a.querySelector('span'); if (sp) sp.textContent = 'MY CHARACTERS';
+      var plain = a.parentNode.querySelector('a[href="/characters"]:not([data-join])');
+      if (plain) { plain.style.display = 'none'; if (path === '/characters') a.style.boxShadow = 'inset 0 -2px 0 #F1ECE6'; }
     });
   });
   if (claimed) {
