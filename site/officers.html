@@ -169,6 +169,14 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 <div class="rs-wrap"><table class="rs-table"><thead><tr><th>Character</th><th>Discord</th><th>Class</th><th class="n">Lvl</th><th id="ansHead">Answer</th><th id="grpHead">Group</th><th>Attunement / later</th><th>Notes</th><th>First answered</th><th>Last changed</th><th></th></tr></thead><tbody id="sRows"></tbody></table></div>
 </div>
 
+<!-- BANNERS -->
+<div data-tab="banners" hidden style="display: flex; flex-direction: column; gap: 14px; max-width: 900px">
+<p style="color: #CFC7BE">Images for Discord signup posts. When an event’s title or note names one of these places (or one of its short forms), its post shows this image. These come first; places with Blizzard art (Molten Core, BRD…) work without anything here. Use your own screenshots or guild art.</p>
+<div id="bnList" style="display: flex; flex-direction: column; gap: 10px"></div>
+<div><button type="button" class="rs-btn" id="bnAdd">ADD A PLACE</button></div>
+<input type="file" id="bnFile" accept="image/png,image/jpeg,image/webp" hidden>
+</div>
+
 <!-- JOIN MESSAGES -->
 <div data-tab="recruits" hidden style="display: flex; flex-direction: column; gap: 14px">
 <p style="color: #CFC7BE">Messages from the Join us page. The bot posts each one in the channel below with an <strong style="color:#F1ECE6">I’ll take this one</strong> button, so everyone can see who’s reaching out to who. Taking one here or in Discord shows in both places. Reply to them on Discord using the username they gave.</p>
@@ -386,12 +394,12 @@ $('login').addEventListener('submit',async e=>{
 $('logout').addEventListener('click',()=>{saveSess(null);showLogin()});
 $('refresh').addEventListener('click',()=>load());
 
-const TABS=[['signups','Events'],['dkp','DKP'],['characters','Characters'],['recruits','Join messages'],['log','Change log'],['board','Bulletin board']];
+const TABS=[['signups','Events'],['dkp','DKP'],['characters','Characters'],['recruits','Join messages'],['banners','Banners'],['log','Change log'],['board','Bulletin board']];
 function drawTabs(){
  $('tabs').innerHTML=TABS.map(([k,l])=>`<button type="button" data-t="${k}" role="tab" aria-selected="${tab===k}" style='${G.chipStyle(tab===k)}'>${l.toUpperCase()}</button>`).join('');
  document.querySelectorAll('[data-tab]').forEach(el=>{el.hidden=el.dataset.tab!==tab});
 }
-$('tabs').addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(!b)return;tab=b.dataset.t;drawTabs();if(tab==='board')loadBoard();if(tab==='dkp')loadDkp();if(tab==='recruits')loadRc()});
+$('tabs').addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(!b)return;tab=b.dataset.t;drawTabs();if(tab==='board')loadBoard();if(tab==='dkp')loadDkp();if(tab==='recruits')loadRc();if(tab==='banners')loadBn()});
 
 function confirmBtn(btn,label,fn){
  if(!btn.dataset.sure){btn.dataset.sure='1';const old=btn.textContent;btn.textContent=label;setTimeout(()=>{delete btn.dataset.sure;btn.textContent=old},4000);return}
@@ -889,7 +897,7 @@ $('botSetup').addEventListener('click',async()=>{
 });
 $('postNow').addEventListener('click',()=>confirmBtn($('postNow'),'POST IT?',async()=>{try{await oapi('post-summary',{event:evNow()?.id});$('msg').textContent='Posted a signup reminder to Discord.'}catch(e){$('msg').textContent=e.message}}));
 async function load(){
- try{data=await oapi('data',{event:evCur});evCur=data.event?.id||evCur;$('app').hidden=false;$('whoLine').textContent='Logged in as '+(sess.who||'Officer')+'.';drawTabs();drawSignups();drawChars();drawLog();if(tab==='board')loadBoard();if(tab==='dkp')loadDkp();if(tab==='recruits')loadRc();if(!CP.inited){CP.inited=true;cpInit()}}
+ try{data=await oapi('data',{event:evCur});evCur=data.event?.id||evCur;$('app').hidden=false;$('whoLine').textContent='Logged in as '+(sess.who||'Officer')+'.';drawTabs();drawSignups();drawChars();drawLog();if(tab==='board')loadBoard();if(tab==='dkp')loadDkp();if(tab==='recruits')loadRc();if(tab==='banners')loadBn();if(!CP.inited){CP.inited=true;cpInit()}}
  catch(e){if(!$('login').hidden)return;$('msg').textContent=e.message}
 }
 if(sess&&sess.token)load();else showLogin();
@@ -983,6 +991,33 @@ $('cpBox').addEventListener('click',async e=>{
    CP.root=h;await cpIdb('readwrite',st=>st.put(h,'wow'));cpDraw('ready');cpSay('Game folder set.')}
   if(id==='cpNow')cpSync();
  }catch(x){if(x.name!=='AbortError')cpSay(x.message,1)}});
+// Banners: officers' own images per place
+let bnRows=[],bnFor=null;
+function drawBn(){
+ $('bnList').innerHTML=bnRows.map(x=>`<div class="md-card" data-bn="${esc(x.id)}" style="display:grid;grid-template-columns:200px minmax(0,1fr);gap:16px;align-items:start">
+  <div style="aspect-ratio:2/1;border:1px solid #362D2A;border-radius:6px;overflow:hidden;background:#151213;display:flex;align-items:center;justify-content:center;color:#6F665F;font-size:13px">${x.img?`<img src="${esc(x.img)}" alt="" style="width:100%;height:100%;object-fit:cover">`:'No image yet'}</div>
+  <div style="display:flex;flex-direction:column;gap:8px">
+   <div style="display:flex;flex-wrap:wrap;gap:8px"><input class="md-in" data-f="name" value="${esc(x.name)}" style="flex:2 1 200px" placeholder="Place name"><select class="md-in" data-f="kind" style="flex:0 1 130px"><option value="dungeon"${x.kind!=='raid'?' selected':''}>Dungeon</option><option value="raid"${x.kind==='raid'?' selected':''}>Raid</option></select></div>
+   <input class="md-in" data-f="aliases" value="${esc(x.aliases||'')}" placeholder="Short forms people type, comma separated (like hyjal, mh)">
+   <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><button type="button" class="rs-btn" data-bnact="img">${x.img?'REPLACE IMAGE':'UPLOAD IMAGE'}</button><button type="button" class="rs-btn" data-bnact="save">SAVE</button>${x.img?'<button type="button" class="link-btn" data-bnact="clear">Remove image</button>':''}<button type="button" class="link-btn" data-bnact="del" style="color:#D96A5F">Delete place</button></div>
+  </div></div>`).join('')||'<p style="color:#8F857C">No places yet.</p>';
+}
+async function loadBn(extra){try{const d=await oapi('banners',extra||{});bnRows=d.list;drawBn()}catch(x){$('msg').textContent=x.message}}
+const bnVals=card=>({id:card.dataset.bn,name:card.querySelector('[data-f=name]').value,kind:card.querySelector('[data-f=kind]').value,aliases:card.querySelector('[data-f=aliases]').value});
+$('bnList').addEventListener('click',async e=>{const b=e.target.closest('[data-bnact]');if(!b)return;const card=b.closest('[data-bn]'),a=b.dataset.bnact;
+ if(a==='img'){bnFor=card;$('bnFile').value='';$('bnFile').click();return}
+ if(a==='save'){await loadBn({save:bnVals(card)});$('msg').textContent='Saved.'}
+ if(a==='clear'){await loadBn({clearImage:card.dataset.bn})}
+ if(a==='del'){if(confirmBtn(b))await loadBn({remove:card.dataset.bn})}});
+function confirmBtn(b){if(b.dataset.sure)return true;b.dataset.sure='1';b.textContent='Click again to delete';setTimeout(()=>{if(b.isConnected){delete b.dataset.sure;b.textContent='Delete place'}},4000);return false}
+$('bnAdd').addEventListener('click',()=>{bnRows.push({id:'',name:'',kind:'dungeon',aliases:'',img:''});drawBn();const c=$('bnList').lastElementChild;c&&c.querySelector('[data-f=name]').focus()});
+// Shrink to at most 1200 px wide as a JPEG before sending, so it's small and loads fast in Discord.
+$('bnFile').addEventListener('change',async()=>{const f=$('bnFile').files[0],card=bnFor;if(!f||!card)return;
+ try{$('msg').textContent='Uploading…';const img=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=()=>rej(new Error('That file isn’t an image the browser can open.'));i.src=URL.createObjectURL(f)});
+  const w=Math.min(1200,img.naturalWidth),h=Math.round(img.naturalHeight*w/img.naturalWidth),c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(img,0,0,w,h);
+  await loadBn({save:{...bnVals(card),image:c.toDataURL('image/jpeg',0.85)}});$('msg').textContent='Image saved. Posts naming this place will show it.'}
+ catch(x){$('msg').textContent=x.message}});
+
 }
 </script>
 

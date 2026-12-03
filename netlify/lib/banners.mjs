@@ -15,8 +15,26 @@ const ALIASES = {
 };
 const norm = t => ' ' + String(t || '').toLowerCase().replace(/[’'`]/g, ' ').replace(/^the\s+|\s+the\s+/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim() + ' ';
 
+// Officers' own banners, for places Blizzard's web data doesn't have (Forever's new dungeons and raids).
+export const FOREVER_PLACES = [
+  ['Hall of Thanes', 'dungeon', 'thanes'], ['Ruins of Lordaeron', 'dungeon', 'lordaeron'], ['Excavation Site', 'dungeon', 'excavation'],
+  ['City of Dalaran', 'dungeon', 'dalaran'], ['The Drowned City', 'dungeon', 'drowned'], ["Krol'dok Stronghold", 'dungeon', "krol'dok, kroldok"],
+  ['Alcaz Island Prison', 'dungeon', 'alcaz'], ['Blackmaw Hold', 'dungeon', 'blackmaw'], ["Shaper's Terrace", 'dungeon', 'shapers terrace, shapers'],
+  ['Barrow Deeps', 'raid', 'barrow'], ['Hyjal Summit', 'raid', 'hyjal']
+];
+export async function customPlaces(s) {
+  let list = await s.get('meta/custom-banners', { type: 'json' });
+  if (!list) list = FOREVER_PLACES.map(([name, kind, al], i) => ({ id: 'c' + (i + 1), name, kind, aliases: al, v: 0 }));
+  return list;
+}
+const SITE = 'https://mysticdragons.org';
+const customImg = x => x.v ? `${SITE}/api/banner?id=${encodeURIComponent(x.id)}&v=${x.v}` : '';
+
 export async function instanceList(s) {
-  return ((await s.get('meta/instances', { type: 'json' }))?.list || []).filter(x => x.img);
+  const custom = (await customPlaces(s)).filter(x => x.v).map(x => ({ id: x.id, name: x.name, kind: x.kind, img: customImg(x), aliases: x.aliases, custom: true }));
+  const names = new Set(custom.map(x => norm(x.name)));
+  const blizz = ((await s.get('meta/instances', { type: 'json' }))?.list || []).filter(x => x.img && !names.has(norm(x.name)));
+  return [...custom, ...blizz];
 }
 export async function bannerFor(s, ev) {
   if (!ev || ev.banner === 'none') return '';
@@ -26,7 +44,8 @@ export async function bannerFor(s, ev) {
   let best = null, bestLen = 0;
   for (const x of list) {
     const n = norm(x.name).trim();
-    for (const k of [n, ...(ALIASES[n] || [])]) {
+    const extra = String(x.aliases || '').split(',').map(a => norm(a).trim()).filter(Boolean);
+    for (const k of [n, ...(ALIASES[n] || []), ...extra]) {
       if (k && text.includes(' ' + k + ' ') && k.length > bestLen) { best = x; bestLen = k.length; }
     }
   }
