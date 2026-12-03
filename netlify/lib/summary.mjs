@@ -1,5 +1,5 @@
 // Builds the signup summary embed the bot posts to Discord.
-import { defaultEvent, answerOf, label, whenLabel, dayLabel } from './events.mjs';
+import { defaultEvent, answerOf, label, whenLabel, dayLabel, timeLabel } from './events.mjs';
 import { bannerFor } from './banners.mjs';
 const ORDER = ['Tank', 'Healer', 'Melee DPS', 'Ranged DPS'];
 // Our server's emoji names. Older saves have only a role: a spec icon where class + role tells us the spec, else the class icon.
@@ -110,7 +110,7 @@ export async function buildSummary(s, ev, room = 990) {
     url: `https://mysticdragons.org/events?event=${encodeURIComponent(ev.id)}`,
     color: kind.color,
     ...(banner ? { image: { url: banner } } : {}),
-    description: `${whenLabel(ev)}${ev.type !== 'raid' ? ' · not a raid night, no DKP' : ev.optional ? ' · optional raid, skipping it is fine' : ''}${ev.note ? '\n\n' + String(ev.note).slice(0, 600) + '\n' : ''}\n**${yes.length}** ${label(ev, 'Yes').toLowerCase()} · **${maybe.length}** ${label(ev, 'Probably').toLowerCase()} · **${unsure.length}** not sure\n${chars.length - rows.length} of ${chars.length} members haven’t signed up${ev.type === 'raid' ? ` · ${at60} are level 60` : ''}`,
+    description: `${timeLabel(ev.start)}–${timeLabel(ev.end)} ET${ev.note ? '\n\n' + String(ev.note).slice(0, 600) + '\n' : ''}\n**${yes.length}** ${label(ev, 'Yes').toLowerCase()} · **${maybe.length}** ${label(ev, 'Probably').toLowerCase()} · **${unsure.length}** not sure\n${chars.length - rows.length} of ${chars.length} members haven’t signed up${ev.type === 'raid' ? ` · ${at60} are level 60` : ''}`,
     fields,
     footer: { text: `Bold = ${label(ev, 'Yes').toLowerCase()}, italic = ${label(ev, 'Probably').toLowerCase()}. Icons after “also” are other specs they’ll play; (+N) is how many more could fill that role. Sign up or change your answer at mysticdragons.org/events` }
   };
