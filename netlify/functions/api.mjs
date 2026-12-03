@@ -43,7 +43,7 @@ const PROFILE_EVERY_MS = 6 * 60 * 60 * 1000;
 const PROF_EVERY_MS = 6 * 60 * 60 * 1000; // professions and known recipes
 const PROF_V = 2; // bump to re-collect professions after format changes
 const INFO_TTL_MS = 30 * 60 * 1000;
-const INFO_V = 4; // bump to refresh cached game data after format changes
+const INFO_V = 5; // bump to refresh cached game data after format changes
 
 const store = () => getStore({ name: 'guild', consistency: 'strong' });
 const slug = n => String(n || '').trim().toLowerCase().normalize('NFKC').replace(/\s+/g, ' ');
