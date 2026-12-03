@@ -7,7 +7,11 @@ const ALIASES = {
   'stratholme': ['strat'], 'scholomance': ['scholo'], 'dire maul': ['dm'], 'scarlet monastery': ['sm'], 'ragefire chasm': ['rfc'],
   'wailing caverns': ['wc'], 'deadmines': ['vc'], 'shadowfang keep': ['sfk'], 'blackfathom deeps': ['bfd'], 'stockade': ['stocks', 'stockades'],
   'gnomeregan': ['gnomer'], 'razorfen kraul': ['rfk'], 'razorfen downs': ['rfd'], 'uldaman': ['ulda'], 'zul farrak': ['zf'],
-  'maraudon': ['mara'], 'sunken temple': ['st'], 'temple of atal hakkar': ['st', 'sunken temple']
+  'maraudon': ['mara'], 'sunken temple': ['st'], 'temple of atal hakkar': ['st', 'sunken temple'],
+  // New in Forever
+  'hall of thanes': ['thanes'], 'ruins of lordaeron': ['lordaeron'], 'excavation site': ['excavation'], 'city of dalaran': ['dalaran'],
+  'drowned city': ['drowned'], 'krol dok stronghold': ['krol dok', 'kroldok'], 'alcaz island prison': ['alcaz'], 'blackmaw hold': ['blackmaw'],
+  'shaper s terrace': ['shapers terrace', 'shapers'], 'barrow deeps': ['barrow'], 'hyjal summit': ['hyjal']
 };
 const norm = t => ' ' + String(t || '').toLowerCase().replace(/[’'`]/g, ' ').replace(/^the\s+|\s+the\s+/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim() + ' ';
 
