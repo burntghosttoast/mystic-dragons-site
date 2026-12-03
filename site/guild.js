@@ -103,15 +103,15 @@ window.Guild = (() => {
   // Game-data view shared by My Characters and the public character page.
   const QUAL = { POOR: '#9d9d9d', COMMON: '#F1ECE6', UNCOMMON: '#1eff00', RARE: '#0070dd', EPIC: '#a335ee', LEGENDARY: '#ff8000', ARTIFACT: '#e6cc80', HEIRLOOM: '#00ccff' };
   const when = t => t ? new Date(t).toLocaleString([], { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
-  // In-game style tooltip for equipped items (hover, or tap on a phone).
-  let eqList = [], eqCur = null, eqTip = null;
-  function eqTipHtml(it) {
+  // Equipped items: click one to see everything about it, and how to get it.
+  function eqDetailHtml(it) {
     const L = (x, col) => x ? `<div${col ? ` style="color:${col}"` : ''}>${esc(x)}</div>` : '';
     const two = (a, b) => a || b ? `<div style="display:flex;justify-content:space-between;gap:16px"><span>${esc(a || '')}</span><span>${esc(b || '')}</span></div>` : '';
-    let h = `<div style="color:${QUAL[it.quality] || '#fff'};font-weight:600;font-size:15px">${esc(it.name)}</div>`;
+    let h = '';
     if (it.level) h += L('Item Level ' + it.level, '#ffd100');
     h += L(it.binding) + two(it.slotName || it.slot, it.type && it.type !== (it.slotName || it.slot) ? it.type : '') + L(it.armor) + two(it.damage, it.speed) + L(it.dps);
-    h += (it.stats || []).map(x => L(x)).join('') + (it.enchant || []).map(x => L(x, '#1eff00')).join('');
+    h += (it.stats || []).map(x => L(x)).join('') + (it.enchant || []).map(x => L('Enchanted: ' + x.replace(/^Enchanted:\s*/, ''), '#1eff00')).join('');
+    if (!(it.enchant || []).length && it.canEnchant) h += L('No enchant', '#D96A5F');
     h += L(it.durability) + L(it.classes) + L(it.req) + (it.spells || []).map(x => L(x, '#1eff00')).join('');
     if (it.set) {
       const on = it.set.items.filter(x => x.on).length;
@@ -120,29 +120,40 @@ window.Guild = (() => {
       h += it.set.bonus.map(x => `<div style="margin-top:4px;color:${x.on ? '#1eff00' : '#8F857C'}">${esc(x.text)}</div>`).join('');
     }
     if (it.description) h += L('"' + it.description + '"', '#ffd100');
-    return `<div style="display:flex;gap:10px;align-items:flex-start">${it.icon ? `<img src="${esc(it.icon)}" alt="" width="40" height="40" style="border:1px solid ${QUAL[it.quality] || '#555'};border-radius:4px;flex:none">` : ''}<div style="min-width:0">${h}</div></div>`;
+    return `<div style="font-size:14px;line-height:1.5;color:#CFC7BE">${h}</div><div data-src style="margin-top:10px;padding-top:8px;border-top:1px solid #2A2321;font-size:14px;color:#8F857C">Looking up where it comes from…</div>`;
   }
-  function eqPlace(x, y) { const r = eqTip.getBoundingClientRect(), W = innerWidth, H = innerHeight; let l = x + 16, tp = y + 16; if (l + r.width > W - 8) l = Math.max(8, x - r.width - 16); if (tp + r.height > H - 8) tp = Math.max(8, y - r.height - 16); eqTip.style.left = l + 'px'; eqTip.style.top = tp + 'px'; }
-  function eqShow(el, x, y) { const it = eqList[Number(el.dataset.eq)]; if (!it) return; eqCur = el; eqTip.innerHTML = eqTipHtml(it); eqTip.hidden = false; eqPlace(x, y); }
-  function eqInit() {
-    if (eqTip) return;
-    eqTip = document.createElement('div'); eqTip.hidden = true;
-    eqTip.style.cssText = 'position:fixed;z-index:60;max-width:340px;background:rgba(10,12,28,.96);border:1px solid #6f6f8f;border-radius:6px;padding:10px 12px;font:14px/1.45 Barlow,sans-serif;color:#F1ECE6;box-shadow:0 6px 24px rgba(0,0,0,.5);pointer-events:none';
-    document.body.appendChild(eqTip);
-    document.addEventListener('mouseover', e => { const el = e.target.closest('[data-eq]'); if (el && el !== eqCur) eqShow(el, e.clientX, e.clientY); });
-    document.addEventListener('mousemove', e => { if (eqCur && !eqTip.hidden && e.target.closest('[data-eq]') === eqCur) eqPlace(e.clientX, e.clientY); });
-    document.addEventListener('mouseout', e => { const el = e.target.closest('[data-eq]'); if (el && !el.contains(e.relatedTarget)) { eqCur = null; eqTip.hidden = true; } });
-    document.addEventListener('click', e => { const el = e.target.closest('[data-eq]'); if (el) { if (eqCur === el && !eqTip.hidden) { eqCur = null; eqTip.hidden = true; } else { const r = el.getBoundingClientRect(); eqShow(el, r.left, r.bottom); } } else { eqCur = null; eqTip.hidden = true; } });
-    document.addEventListener('focusin', e => { const el = e.target.closest('[data-eq]'); if (el) { const r = el.getBoundingClientRect(); eqShow(el, r.left, r.bottom); } });
+  const srcCache = {};
+  async function eqSource(it, box) {
+    const k = it.id + '|' + it.name;
+    if (!srcCache[k]) srcCache[k] = fetch(`/api/item-source?id=${encodeURIComponent(it.id || '')}&name=${encodeURIComponent(it.name)}`).then(r => r.ok ? r.json() : null).catch(() => null);
+    const d = await srcCache[k];
+    const lab = '<span class="md-lab" style="display:block;margin-bottom:4px">HOW TO GET IT</span>';
+    const lines = [];
+    (d?.drops || []).forEach(x => lines.push(`Drops from <strong style="color:#F1ECE6">${esc(x.boss)}</strong>${x.place ? ' in ' + esc(x.place) : ''}`));
+    if (d?.crafted) {
+      const c = d.crafted;
+      lines.push(`Crafted with <strong style="color:#F1ECE6">${esc(c.prof)}</strong>${c.learn ? ` (learned from ${esc(c.learn)})` : ''}`);
+      lines.push(c.crafters.length ? `Guildies who can make it: <span style="color:#F1ECE6">${esc(c.crafters.join(', '))}</span>` : 'Nobody in the guild has the recipe yet.');
+    }
+    box.innerHTML = lab + (lines.length ? lines.map(x => `<div style="color:#CFC7BE">${x}</div>`).join('') : `<div>${d?.indexing ? 'Not found yet. The site is still building its list of boss drops, so check back later.' : 'Not a boss drop or a guild-craftable item. It’s probably from a quest, a vendor, or a world drop.'}</div>`);
+  }
+  let eqList = [], eqHooked = false;
+  function eqHook() {
+    if (eqHooked) return; eqHooked = true;
+    document.addEventListener('toggle', e => {
+      const el = e.target; if (!el.matches || !el.matches('details[data-eq]') || !el.open) return;
+      const box = el.querySelector('[data-src]'), it = eqList[Number(el.dataset.eq)];
+      if (box && it && !box.dataset.done) { box.dataset.done = '1'; eqSource(it, box); }
+    }, true);
   }
   function renderInfo(d, c) {
-    eqList = d.equipment || []; eqInit();
+    eqList = d.equipment || []; eqHook();
     const card = (title, html, wide) => `<div class="md-card${wide ? ' ch-wide' : ''}"><span class="md-lab">${esc(title)}</span>${html}</div>`;
     const row = (a, b) => `<div class="ch-row"><span>${esc(a)}</span><span>${esc(b)}</span></div>`;
     const p = d.profile || {};
     const img = (d.media.find(m => m.key === 'avatar') || d.media.find(m => m.key === 'inset') || d.media[0]);
     const out = [];
-    if (d.equipment.length) out.push(card('EQUIPMENT', `${d.gear ? `<div style="display:flex;flex-wrap:wrap;gap:6px 20px;margin:2px 0 6px;color:#CFC7BE">${d.gear.ilvl != null ? `<span><strong style="color:#F1ECE6;font-size:20px">${esc(d.gear.ilvl)}</strong> average item level</span>` : ''}<span><strong style="color:${d.gear.ench < d.gear.enchOf ? '#D96A5F' : '#A3BC6E'}">${esc(d.gear.ench)} of ${esc(d.gear.enchOf)}</strong> enchantable slots enchanted</span></div>` : ''}<div class="ch-list">${d.equipment.map((it, i) => `<div class="ch-item" data-eq="${i}" tabindex="0" style="cursor:help"><span class="ch-slot">${esc(it.slot)}</span><span style="display:flex;gap:10px;align-items:flex-start">${it.icon ? `<img src="${esc(it.icon)}" alt="" width="36" height="36" loading="lazy" style="flex:none;border-radius:4px;border:1px solid ${QUAL[it.quality] || '#362D2A'}">` : ''}<span><strong style="color:${QUAL[it.quality] || '#F1ECE6'};font-weight:600">${esc(it.name)}</strong>${it.level ? ` <span style="color:#8F857C">· ilvl ${esc(it.level)}</span>` : ''}${it.stats.length ? `<br><span style="color:#AEA49A;font-size:13px">${esc(it.stats.join(' · '))}</span>` : ''}${it.enchant.length ? `<br><span style="color:#A3BC6E;font-size:13px">${esc(it.enchant.join(' · '))}</span>` : (it.canEnchant ? `<br><span style="color:#D96A5F;font-size:13px">No enchant</span>` : '')}</span></span></div>`).join('')}</div>`, true));
+    if (d.equipment.length) out.push(card('EQUIPMENT', `${d.gear ? `<div style="display:flex;flex-wrap:wrap;gap:6px 20px;margin:2px 0 6px;color:#CFC7BE">${d.gear.ilvl != null ? `<span><strong style="color:#F1ECE6;font-size:20px">${esc(d.gear.ilvl)}</strong> average item level</span>` : ''}<span><strong style="color:${d.gear.ench < d.gear.enchOf ? '#D96A5F' : '#A3BC6E'}">${esc(d.gear.ench)} of ${esc(d.gear.enchOf)}</strong> enchantable slots enchanted</span></div>` : ''}<style>.ch-eq summary{list-style:none;cursor:pointer}.ch-eq summary::-webkit-details-marker{display:none}.ch-eq summary .ch-chev{transition:transform .15s;color:#8F857C;font-size:12px}.ch-eq[open] summary .ch-chev{transform:rotate(90deg)}.ch-eq[open]{background:#171312}.ch-eqd{padding:4px 0 12px 94px}@media(max-width:600px){.ch-eqd{padding-left:0}}</style><div class="ch-list">${d.equipment.map((it, i) => `<details class="ch-eq" data-eq="${i}"><summary class="ch-item"><span class="ch-slot">${esc(it.slot)}</span><span style="display:flex;gap:10px;align-items:flex-start">${it.icon ? `<img src="${esc(it.icon)}" alt="" width="36" height="36" loading="lazy" style="flex:none;border-radius:4px;border:1px solid ${QUAL[it.quality] || '#362D2A'}">` : ''}<span style="flex:1;min-width:0"><strong style="color:${QUAL[it.quality] || '#F1ECE6'};font-weight:600">${esc(it.name)}</strong>${it.level ? ` <span style="color:#8F857C">· ilvl ${esc(it.level)}</span>` : ''}${it.enchant.length ? `<br><span style="color:#A3BC6E;font-size:13px">${esc(it.enchant.join(' · '))}</span>` : (it.canEnchant ? `<br><span style="color:#D96A5F;font-size:13px">No enchant</span>` : '')}</span><span class="ch-chev" aria-hidden="true">▶</span></span></summary><div class="ch-eqd">${eqDetailHtml(it)}</div></details>`).join('')}</div>`, true));
     if (d.specs.length) out.push(card('TALENTS', d.specs.map((g, i) => `<div style="margin-top:6px"><span style="font-size:13px;color:${g.active ? '#A3BC6E' : '#8F857C'}">${d.specs.length > 1 ? 'SPEC ' + (i + 1) + (g.active ? ' · ACTIVE' : '') : (g.active ? 'ACTIVE' : '')}</span>${g.trees.map(t => row(t.name, t.points != null ? t.points + ' points' : '')).join('')}</div>`).join('')));
     if (d.professions.length) out.push(card('PROFESSIONS', d.professions.map(pr => pr.tiers.map(t => row(pr.name + (t.name && t.name !== pr.name ? ' · ' + t.name : ''), (t.skill != null ? `${t.skill}${t.max ? ' / ' + t.max : ''}` : '') + (t.recipes ? ` · ${t.recipes.length} recipes` : ''))).join('')).join('')));
     if (d.raids.length) out.push(card('RAID PROGRESS', d.raids.map(r => r.modes.map(m => row(r.name + (r.modes.length > 1 ? ' · ' + m.mode : ''), m.total ? `${m.done} / ${m.total}` : m.status)).join('')).join('')));

@@ -986,6 +986,26 @@ export default async (req, context) => {
       });
     }
 
+    if (req.method === 'GET' && route === 'item-source') {
+      // How to get an item: boss drops from the journal, or a recipe someone in the guild can craft.
+      const id = parseInt(url.searchParams.get('id'), 10), name = String(url.searchParams.get('name') || '').toLowerCase().trim();
+      const out = { drops: [], crafted: null };
+      const src = await s.get('meta/item-sources', { type: 'json' });
+      if (id && src?.items?.[id]) out.drops = src.items[id].slice(0, 6).map(([boss, place]) => ({ boss, place }));
+      if (name) {
+        const idx = await s.get('meta/recipe-index', { type: 'json' });
+        const hit = Object.entries(idx?.e || {}).find(([, e]) => e.q && String(e.n).toLowerCase() === name);
+        if (hit) {
+          const [rid, e] = hit;
+          const known = (await s.get('meta/craft-known', { type: 'json' })) || {};
+          const who = (known.r?.['i' + rid]?.k || []).map(([k]) => known.c?.[k]?.name).filter(Boolean);
+          out.crafted = { prof: e.p, recipe: e.n, rid: Number(rid), crafters: who.slice(0, 8), learn: e.src?.name || '' };
+        }
+      }
+      out.indexing = !src?.done;
+      return Response.json(out, { headers: { 'Cache-Control': 'public, max-age=3600' } });
+    }
+
     if (req.method === 'GET' && route === 'recipe') {
       const id = parseInt(url.searchParams.get('id'), 10);
       if (!id) return json({ error: 'Missing recipe id' }, 400);

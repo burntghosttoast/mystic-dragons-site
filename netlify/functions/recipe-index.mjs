@@ -5,7 +5,7 @@
 // 3. Guildies' reputations, refreshed every 12 hours, for rep-gated recipes.
 // New recipes guildies learn show up within the hour.
 import { getStore } from '@netlify/blobs';
-import { blizzToken, bget, recipeDetail, compact, buildCatalog, RECIPE_V, COMPACT_V } from '../lib/gamedata.mjs';
+import { blizzToken, bget, recipeDetail, compact, buildCatalog, sourcesStep, RECIPE_V, COMPACT_V } from '../lib/gamedata.mjs';
 
 const CATALOG_EVERY_MS = 7 * 24 * 3600 * 1000;
 const REP_EVERY_MS = 12 * 3600 * 1000;
@@ -83,7 +83,10 @@ export default async () => {
       await s.setJSON(`rep/${c.key}`, { at: Date.now(), f });
     }));
   }
-  return new Response(`recipes +${added}, ${todo.length - added} to go; reps ${repTodo.length} stale`);
+  // Where items drop (for character pages), with whatever time is left.
+  let src = null;
+  if (left() > 6000) src = await sourcesStep(s, token, left).catch(() => null);
+  return new Response(`recipes +${added}, ${todo.length - added} to go; reps ${repTodo.length} stale; sources ${src ? (src.done ? 'done' : src.todo.length + ' to go') : 'skipped'}`);
 };
 
 export const config = { schedule: '17 * * * *' }; // once an hour (Netlify bills compute per run)

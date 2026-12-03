@@ -146,3 +146,43 @@ export async function buildCatalog(token) {
   }
   return { at: Date.now(), profs };
 }
+
+// Where items drop: built a little at a time from Blizzard's dungeon journal (bosses and their loot).
+// Forever's own journal if it has one; otherwise the Classic section of the main journal (item ids are shared).
+export const SOURCES_V = 1;
+export async function sourcesStep(s, token, left) {
+  let st = await s.get('meta/item-sources', { type: 'json' });
+  if (!st || st.v !== SOURCES_V) st = { v: SOURCES_V, ns: '', todo: null, items: {}, at: 0, done: false };
+  if (st.done && Date.now() - st.at < 30 * 86400000) return st;
+  if (st.done) { st.todo = null; st.done = false; }
+  if (!st.todo) {
+    for (const ns of [STATIC, 'static-classic1x-us', 'static-us']) {
+      const ex = (await bget(token, '/data/wow/journal-expansion/index', ns)).body;
+      const tiers = ex?.tiers || [];
+      if (!tiers.length) continue;
+      const pick = ns === 'static-us' ? tiers.filter(t => /classic/i.test(t.name || '')) : tiers;
+      const ids = [];
+      for (const t of pick) {
+        const e = (await bget(token, `/data/wow/journal-expansion/${t.id}`, ns)).body;
+        for (const x of [...(e?.dungeons || []), ...(e?.raids || [])]) if (x.id) ids.push(x.id);
+      }
+      if (ids.length) { st.ns = ns; st.todo = [...new Set(ids)]; break; }
+    }
+    if (!st.todo) { st.todo = []; st.done = true; st.at = Date.now(); await s.setJSON('meta/item-sources', st); return st; }
+  }
+  while (st.todo.length && left() > 4000) {
+    const id = st.todo[0];
+    const inst = (await bget(token, `/data/wow/journal-instance/${id}`, st.ns)).body;
+    for (const enc of inst?.encounters || []) {
+      const e = (await bget(token, `/data/wow/journal-encounter/${enc.id}`, st.ns)).body;
+      for (const it of e?.items || []) {
+        const iid = it.item?.id;
+        if (iid) (st.items[iid] = st.items[iid] || []).push([enc.name || e?.name || '', inst?.name || '']);
+      }
+    }
+    st.todo.shift();
+  }
+  if (!st.todo.length) { st.done = true; st.at = Date.now(); }
+  await s.setJSON('meta/item-sources', st);
+  return st;
+}
