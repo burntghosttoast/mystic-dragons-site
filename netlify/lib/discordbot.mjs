@@ -16,7 +16,7 @@ const API = 'https://discord.com/api/v10';
 const EPHEMERAL = 64;
 // view, send, embed links, read history, external emojis, connect (needed to put an event in a voice channel),
 // manage events + create events (raid nights as Discord events)
-export const INVITE_PERMISSIONS = 1024 + 2048 + 16384 + 65536 + 262144 + 1048576 + 8589934592 + 17592186044416;
+export const INVITE_PERMISSIONS = 1024 + 2048 + 16384 + 65536 + 131072 + 262144 + 1048576 + 8589934592 + 17592186044416 + 34359738368 + 274877906944; // + mention roles, create threads, talk in threads
 
 const COMMANDS = [
   { name: 'signup', description: 'Sign up or change your answer for a guild event', type: 1, dm_permission: false },
@@ -60,24 +60,39 @@ const boardButtons = ev => [{ type: 1, components: [
 ] }];
 
 // Post an event's signup message in a channel; it keeps itself up to date from then on.
-export async function postBoard(s, ev, channel) {
-  const r = await dapi(`/channels/${channel}/messages`, 'POST', { embeds: [await buildSummary(s, ev)], components: boardButtons(ev) });
+// The signup message. Optionally pings a role (with the event's note as the message), and opens a thread
+// on it where reminders for this event go, so the channel stays one message per event.
+export async function postBoard(s, ev, channel, opts = {}) {
+  const role = opts.role && /^\d+$/.test(opts.role) ? opts.role : '';
+  const body = { embeds: [await buildSummary(s, ev)], components: boardButtons(ev), allowed_mentions: { parse: [], roles: role ? [role] : [] } };
+  if (role) body.content = `<@&${role}>${ev.note ? ' ' + String(ev.note).slice(0, 1800) : ''}`;
+  const r = await dapi(`/channels/${channel}/messages`, 'POST', body);
   if (!r.ok) return { error: `I couldn’t post there (Discord said ${r.status}). Make sure I can view and send messages in that channel.` };
   const m = await r.json();
   ev.board = { channel, message: m.id, at: new Date().toISOString() };
+  // A thread for this event's reminders and chatter. If the bot can't make threads, the post still stands.
+  const th = await dapi(`/channels/${channel}/messages/${m.id}/threads`, 'POST', { name: `${ev.title} · ${EV.whenLabel(ev)}`.slice(0, 100), auto_archive_duration: 10080 }).catch(() => null);
+  ev.thread = th?.ok ? (await th.json()).id : '';
   await EV.saveEvent(s, ev);
   if (!(await s.get('meta/discord-guild', { type: 'json' }))) await guildId(s, channel);
-  return { ok: true };
+  let note = '';
+  if (!ev.thread) note = ' (I couldn’t start a thread on it: give the bot Create Public Threads and Send Messages in Threads.)';
+  if (role && r.ok && !m.mention_roles?.includes(role)) note += ' (The role ping didn’t go through: let the bot mention all roles, or make that role mentionable.)';
+  return { ok: true, note };
 }
 
 // A reminder: a fresh copy of the signup message, with the same signup buttons, that keeps itself up to date.
-// It goes where the event's signup message lives; for an event without one, where the most recent signup message went.
+// It goes in the event's thread if it has one, else where the signup message lives (or the most recent one went).
 export async function postReminder(s, ev) {
   if (!process.env.DISCORD_BOT_TOKEN) return { ok: false, error: 'The Discord bot isn’t set up.' };
   const latest = (await EV.allEvents(s)).filter(e => e.board).sort((a, b) => (b.board.at || '').localeCompare(a.board.at || ''))[0];
-  const channel = ev.board?.channel || latest?.board.channel || (await s.get('meta/discord-board', { type: 'json' }))?.channel;
-  if (!channel) return { ok: false, error: 'Post a signup message in Discord first (from an event’s Edit window), so the bot knows which channel to use.' };
-  const r = await dapi(`/channels/${channel}/messages`, 'POST', { embeds: [await buildSummary(s, ev)], components: boardButtons(ev) });
+  const targets = [ev.thread, ev.board?.channel || latest?.board.channel || (await s.get('meta/discord-board', { type: 'json' }))?.channel].filter(Boolean);
+  if (!targets.length) return { ok: false, error: 'Post a signup message in Discord first (from an event’s Edit window), so the bot knows which channel to use.' };
+  let r, channel;
+  for (channel of targets) {
+    r = await dapi(`/channels/${channel}/messages`, 'POST', { embeds: [await buildSummary(s, ev)], components: boardButtons(ev) });
+    if (r.ok) break;
+  }
   if (!r.ok) return { ok: false, error: `I couldn’t post (Discord said ${r.status}). Make sure the bot can view and send messages in that channel.` };
   ev.reminder = { channel, message: (await r.json()).id, at: new Date().toISOString() };
   await EV.saveEvent(s, ev);
@@ -519,11 +534,23 @@ export async function handleDiscord(req, s, ctx, d) {
   }
   if (id === 'su:ev') { await setEv(d.clean(i.data.values?.[0], 80)); const c = await linked(); return c ? showFor(c) : nameModal(); }
   if (id === 'su:evs') return evPicker(await EV.upcoming(s), 'su:ev', 'Which event?');
+  // Picking a role to ping on the post (from the /event reply). Remembered until the post button is clicked.
+  if (id.startsWith('ping:')) {
+    if (!canManage()) return reply('Only officers can do that.');
+    const role = d.clean(i.data.values?.[0] || '', 30);
+    await s.setJSON(`meta/ping/${d.clean(id.slice(5), 80)}`, { role, by: uid });
+    return json({ type: 6 }); // just acknowledge; the reply stays as it is
+  }
   if (id === 'post:ev' || id.startsWith('post:')) {
     if (!canManage()) return reply('Only officers can post signup messages.');
     const ev = await EV.getEvent(s, id === 'post:ev' ? d.clean(i.data.values?.[0], 80) : id.slice(5));
     if (!ev) return reply('That event isn’t there anymore.');
-    return slow(async () => { const r = await postBoard(s, ev, i.channel_id); return r.error || `Posted the signup message for **${ev.title}** here.`; });
+    const ping = id.startsWith('post:') && id !== 'post:ev' ? await s.get(`meta/ping/${ev.id}`, { type: 'json' }) : null;
+    return slow(async () => {
+      const r = await postBoard(s, ev, i.channel_id, { role: ping?.role });
+      if (ping) await s.delete(`meta/ping/${ev.id}`);
+      return r.error || `Posted the signup message for **${ev.title}** here${ping?.role ? ' and pinged the role' : ''}${ev.thread ? ', with a thread for its reminders' : ''}.${r.note || ''}`;
+    });
   }
   // Optional: also put the event on Discord's own Events list (a calendar entry with an Interested button).
   // It links back to the signup message and the site; the class and role signups stay there.
@@ -547,7 +574,8 @@ export async function handleDiscord(req, s, ctx, d) {
     await EV.saveEvent(s, ev);
     await d.log(s, 'event', ev.title, 'discord:' + uid, { date, type, via: 'Discord' });
     return reply(`Made **${ev.title}** · ${EV.whenLabel(ev)}${type !== 'raid' ? ' · not a raid night (no DKP)' : optional ? ' · optional raid (earns DKP, skipping is fine; change its points on the site)' : ' · raid night (counts for DKP)'}.\nPost its signup message here?`,
-      [{ type: 1, components: [btn('post:' + ev.id, 'Post the signup message here', 3), btn('dev:' + ev.id, 'Also add to Discord Events')] }]);
+      [{ type: 1, components: [{ type: 6, custom_id: 'ping:' + ev.id, placeholder: 'Ping a role with it? (optional, uses your note as the message)', min_values: 0, max_values: 1 }] },
+       { type: 1, components: [btn('post:' + ev.id, 'Post the signup message here', 3), btn('dev:' + ev.id, 'Also add to Discord Events')] }]);
   }
   if (id === 'su:switch') return nameModal();
 
