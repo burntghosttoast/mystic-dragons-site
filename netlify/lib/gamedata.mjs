@@ -186,3 +186,35 @@ export async function sourcesStep(s, token, left) {
   await s.setJSON('meta/item-sources', st);
   return st;
 }
+
+// Dungeons and raids with Blizzard's art for each (the journal "tile" image), for event banners.
+// Built once in the hourly job, then refreshed monthly.
+export async function instancesStep(s, token, left) {
+  let st = await s.get('meta/instances', { type: 'json' });
+  if (st?.done && Date.now() - st.at < 30 * 86400000) return st;
+  if (!st || st.done) st = { ns: '', todo: null, list: [], at: 0, done: false };
+  if (!st.todo) {
+    for (const ns of [STATIC, 'static-classic1x-us', 'static-us']) {
+      const tiers = (await bget(token, '/data/wow/journal-expansion/index', ns)).body?.tiers || [];
+      if (!tiers.length) continue;
+      const pick = ns === 'static-us' ? tiers.filter(t => /classic/i.test(t.name || '')) : tiers;
+      const out = [];
+      for (const t of pick) {
+        const e = (await bget(token, `/data/wow/journal-expansion/${t.id}`, ns)).body;
+        for (const x of e?.dungeons || []) out.push({ id: x.id, name: x.name, kind: 'dungeon' });
+        for (const x of e?.raids || []) out.push({ id: x.id, name: x.name, kind: 'raid' });
+      }
+      if (out.length) { st.ns = ns; st.todo = out; break; }
+    }
+    if (!st.todo) { st.todo = []; st.done = true; st.at = Date.now(); await s.setJSON('meta/instances', st); return st; }
+  }
+  while (st.todo.length && left() > 3000) {
+    const x = st.todo.shift();
+    const m = (await bget(token, `/data/wow/media/journal-instance/${x.id}`, st.ns)).body;
+    const img = (m?.assets || []).find(a => a.key === 'tile')?.value || (m?.assets || [])[0]?.value || '';
+    if (!st.list.some(y => y.id === x.id)) st.list.push({ ...x, img: /^https:\/\//.test(img) ? img : '' });
+  }
+  if (!st.todo.length) { st.done = true; st.at = Date.now(); }
+  await s.setJSON('meta/instances', st);
+  return st;
+}

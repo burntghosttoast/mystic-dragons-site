@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { canEnchant, gearSummary, fromBlizzard } from '../lib/gear.mjs';
+import { instanceList } from '../lib/banners.mjs';
 // Guild roster API for Mystic Dragons (WoW Forever).
 // - Syncs the guild roster from Blizzard's Forever API (no realms; profile-forever-us).
 // - Characters are claimed per browser (random device id); no logins.
@@ -420,7 +421,8 @@ async function officerRoute(s, route, body, reqUrl = '') {
         return { ...evPublic(e), post: post ? { at: post.at, ok: post.ok, status: post.status, error: post.error || '' } : null, counts: { yes: ans.filter(a => a === 'Yes').length, maybe: ans.filter(a => a === 'Probably').length, total: ans.length } };
       })),
       log: logs,
-      groups: (await DKP.settings(s)).groups
+      groups: (await DKP.settings(s)).groups,
+      instances: (await instanceList(s)).map(x => ({ id: x.id, name: x.name, kind: x.kind }))
     });
   }
   const c = body.key ? await s.get(`char/${clean(body.key, 40)}`, { type: 'json' }) : null;
@@ -850,7 +852,8 @@ async function officerRoute(s, route, body, reqUrl = '') {
     if (end <= start) return json({ error: 'The end time has to be after the start.' }, 400);
     const old = body.id ? await EV.getEvent(s, clean(body.id, 80)) : null;
     const ev = { ...(old || { id: EV.newId(title, date), created: new Date().toISOString(), by: who }), title, date, start, end,
-      type: body.type === 'other' ? 'other' : 'raid', optional: body.type === 'optional', note: clean(body.note, 600) };
+      type: body.type === 'other' ? 'other' : 'raid', optional: body.type === 'optional', note: clean(body.note, 600),
+      banner: /^(auto|none|\d{1,8})$/.test(String(body.banner || '')) ? String(body.banner) : 'auto' };
     if (ev.optional) ev.pts = { start: Math.min(50, Math.max(0, parseInt(body.ptsStart, 10) || 0)), end: Math.min(50, Math.max(0, parseInt(body.ptsEnd, 10) || 0)) };
     else delete ev.pts;
     delete ev.builtIn;

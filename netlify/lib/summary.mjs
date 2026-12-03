@@ -1,5 +1,6 @@
 // Builds the signup summary embed the bot posts to Discord.
-import { defaultEvent, answerOf, label, whenLabel } from './events.mjs';
+import { defaultEvent, answerOf, label, whenLabel, dayLabel } from './events.mjs';
+import { bannerFor } from './banners.mjs';
 const ORDER = ['Tank', 'Healer', 'Melee DPS', 'Ranged DPS'];
 // Our server's emoji names. Older saves have only a role: a spec icon where class + role tells us the spec, else the class icon.
 export const SPEC = {
@@ -100,10 +101,15 @@ export async function buildSummary(s, ev, room = 990) {
   });
   if (noRole.length) fields.push({ name: `No role picked · ${noRole.length}`, value: fit(noRole.sort(sortR).map(line)), inline: false });
   if (unsure.length) fields.push({ name: `Not sure yet · ${unsure.length}`, value: fit([unsure.sort(sortR).map(r => md(r.c.name)).join(', ')]), inline: false });
+  // Each kind of event looks different: its own colour stripe and a label above the title.
+  const kind = ev.type !== 'raid' ? { label: '🎉 GUILD EVENT · NO DKP', color: 0x8B7FD6 } : ev.optional ? { label: '🌿 OPTIONAL RAID · DKP', color: 0xA3BC6E } : { label: '⚔️ RAID NIGHT', color: 0xD96A5F };
+  const banner = await bannerFor(s, ev).catch(() => '');
   const embed = {
-    title: `${ev.title} signups` + (when ? ` · ${when}` : ''),
+    author: { name: kind.label },
+    title: `${dayLabel(ev)} · ${ev.title}` + (when ? ` · ${when}` : ''),
     url: `https://mysticdragons.org/events?event=${encodeURIComponent(ev.id)}`,
-    color: 0xA3BC6E,
+    color: kind.color,
+    ...(banner ? { image: { url: banner } } : {}),
     description: `${whenLabel(ev)}${ev.type !== 'raid' ? ' · not a raid night, no DKP' : ev.optional ? ' · optional raid, skipping it is fine' : ''}\n**${yes.length}** ${label(ev, 'Yes').toLowerCase()} · **${maybe.length}** ${label(ev, 'Probably').toLowerCase()} · **${unsure.length}** not sure\n${chars.length - rows.length} of ${chars.length} members haven’t signed up${ev.type === 'raid' ? ` · ${at60} are level 60` : ''}`,
     fields,
     footer: { text: `Bold = ${label(ev, 'Yes').toLowerCase()}, italic = ${label(ev, 'Probably').toLowerCase()}. Icons after “also” are other specs they’ll play; (+N) is how many more could fill that role. Sign up or change your answer at mysticdragons.org/events` }
