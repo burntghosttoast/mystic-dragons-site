@@ -7,7 +7,7 @@
 //   meta/discord-guild        the server's id (looked up from a signup message's channel)
 // Each event's signup message and Discord event live on the event itself (see events.mjs).
 import crypto from 'node:crypto';
-import { buildSummary, emojiCodes, specIcon } from './summary.mjs';
+import { buildSummary, buildPost, emojiCodes, specIcon } from './summary.mjs';
 import * as DKP from './dkp.mjs';
 import { checkLock, tooMany, failed } from './lock.mjs';
 import * as EV from './events.mjs';
@@ -64,7 +64,7 @@ const boardButtons = ev => [{ type: 1, components: [
 export async function postBoard(s, ev, channel, opts = {}) {
   const role = opts.role && /^\d+$/.test(opts.role) ? opts.role : '';
   const text = String(opts.text || '').trim().slice(0, 1800);
-  const body = { embeds: [await buildSummary(s, ev)], components: boardButtons(ev), allowed_mentions: { parse: [], roles: role ? [role] : [] } };
+  const body = { embeds: await buildPost(s, ev), components: boardButtons(ev), allowed_mentions: { parse: [], roles: role ? [role] : [] } };
   // A message above the post (only on this post: updates change the signup list, not this).
   if (role || text) body.content = [role ? `<@&${role}>` : '', text || (role ? `${ev.title} · ${EV.whenLabel(ev)}` : '')].filter(Boolean).join(' ');
   const r = await dapi(`/channels/${channel}/messages`, 'POST', body);
@@ -87,7 +87,7 @@ export async function postReminder(s, ev) {
   if (!targets.length) return { ok: false, error: 'Post a signup message in Discord first (from an event’s Edit window), so the bot knows which channel to use.' };
   let r, channel;
   for (channel of targets) {
-    r = await dapi(`/channels/${channel}/messages`, 'POST', { embeds: [await buildSummary(s, ev)], components: boardButtons(ev) });
+    r = await dapi(`/channels/${channel}/messages`, 'POST', { embeds: await buildPost(s, ev), components: boardButtons(ev) });
     if (r.ok) break;
   }
   if (!r.ok) return { ok: false, error: `I couldn’t post (Discord said ${r.status}). Make sure the bot can view and send messages in that channel.` };
@@ -214,7 +214,7 @@ export async function refreshBoard(s, evId) {
   for (const ev of list) {
     if (ev.discord?.id) await dapi(`/guilds/${ev.discord.guild}/scheduled-events/${ev.discord.id}`, 'PATCH', { description: eventText(ev, await signupLine(s, ev)) }).catch(() => {});
     if (!ev.board && !ev.reminder) continue;
-    const msg = { embeds: [await buildSummary(s, ev)], components: boardButtons(ev) }; // built once, used for both posts
+    const msg = { embeds: await buildPost(s, ev), components: boardButtons(ev) }; // built once, used for both posts
     if (ev.reminder) await dapi(`/channels/${ev.reminder.channel}/messages/${ev.reminder.message}`, 'PATCH', msg).catch(() => {});
     if (!ev.board) continue;
     const r = await dapi(`/channels/${ev.board.channel}/messages/${ev.board.message}`, 'PATCH', msg);
