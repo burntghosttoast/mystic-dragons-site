@@ -271,6 +271,10 @@ function parseTime(v) {
 }
 const addHours = (t, n) => { const [h, m] = t.split(':').map(Number); return `${String(Math.min(23, h + n)).padStart(2, '0')}:${String(m).padStart(2, '0')}`; };
 
+// Before posting a signup message: an optional role to ping, then the Post button.
+const postPanel = ev => [`Posting the signup message for **${ev.title}** · ${EV.whenLabel(ev)} here.${ev.board ? ' (It already has one somewhere; the new post becomes the one that keeps updating.)' : ''}`,
+  [{ type: 1, components: [{ type: 6, custom_id: 'ping:' + ev.id, placeholder: 'Ping a role with it? (optional, uses the event note as the message)', min_values: 0, max_values: 1 }] },
+   { type: 1, components: [{ type: 2, style: 3, custom_id: 'post:' + ev.id, label: 'Post it here' }] }]];
 const select = (id, placeholder, options) => ({ type: 1, components: [{ type: 3, custom_id: id, placeholder, min_values: 1, max_values: 1, options: options.slice(0, 25) }] });
 const btn = (id, label, style = 2) => ({ type: 2, style, custom_id: id, label });
 
@@ -412,8 +416,8 @@ export async function handleDiscord(req, s, ctx, d) {
       const up = await EV.upcoming(s);
       if (!up.length) return reply('There are no upcoming events. Make one with /event or on the site’s officer page.');
       if (up.length > 1) return reply('Which event’s signup message should I post here?', [select('post:ev', 'Pick an event', up.slice(0, 25).map(e => ({ label: e.title.slice(0, 100), description: EV.whenLabel(e).slice(0, 100), value: e.id })))]);
-      return slow(async () => { const r = await postBoard(s, up[0], i.channel_id);
-        return r.error || `Posted the signup message for **${up[0].title}**. It updates on its own whenever someone signs up here or on the website.`; });
+      await s.delete(`meta/ping/${up[0].id}`);
+      return reply(...postPanel(up[0]));
     }
     if (name === 'event') return eventModal();
     if (name === 'signup') {
@@ -540,7 +544,12 @@ export async function handleDiscord(req, s, ctx, d) {
     if (!canManage()) return reply('Only officers can post signup messages.');
     const ev = await EV.getEvent(s, id === 'post:ev' ? d.clean(i.data.values?.[0], 80) : id.slice(5));
     if (!ev) return reply('That event isn’t there anymore.');
-    const ping = id.startsWith('post:') && id !== 'post:ev' ? await s.get(`meta/ping/${ev.id}`, { type: 'json' }) : null;
+    if (id === 'post:ev') { // picked from /signup-post's list: offer the role ping before posting
+      await s.delete(`meta/ping/${ev.id}`);
+      const [content, components] = postPanel(ev);
+      return json({ type: 7, data: { content, components } });
+    }
+    const ping = await s.get(`meta/ping/${ev.id}`, { type: 'json' });
     return slow(async () => {
       const r = await postBoard(s, ev, i.channel_id, { role: ping?.role });
       if (ping) await s.delete(`meta/ping/${ev.id}`);
