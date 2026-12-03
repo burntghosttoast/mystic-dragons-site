@@ -147,6 +147,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 <label style="display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: #AEA49A">Ends (ET)<input class="md-in" id="evEnd" type="time" value="23:00"></label>
 </div>
 <label style="display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: #AEA49A">Note (shows on the Events page and in Discord)<textarea class="md-in" id="evNote" rows="2" maxlength="600" placeholder="Invites go out 15 minutes before. Bring fire resistance."></textarea></label>
+<label style="display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: #AEA49A">Discord banner<select class="md-in" id="evBanner"><option value="auto">Automatic: the dungeon or raid named in the title or note</option><option value="none">No banner</option></select></label>
 <div style="border-top: 1px solid #362D2A; padding-top: 12px; display: flex; flex-direction: column; gap: 8px">
 <span class="md-lab">IN DISCORD</span>
 <label style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 15px; color: #CFC7BE">Post the signup message in <select class="md-in" id="evPostCh" style="max-width: 240px"><option value="">don’t post it</option></select></label>
@@ -791,7 +792,7 @@ function openEvent(mode){
  evMode=mode;const e=mode==='new'?{title:'',type:'raid',date:'',start:'21:00',end:'23:00',note:'',channel:'',discord:'',board:false}:evNow();
  $('evDlgTitle').textContent=mode==='new'?'New event':`Edit: ${e.title}`;
  $('evSave').textContent=mode==='new'?'CREATE EVENT':'SAVE CHANGES';
- $('evTitle').value=e.title;$('evType').value=e.optional?'optional':e.type;$('evPtsS').value=e.pts?e.pts.start:(dk?.settings?.attendStart??5);$('evPtsE').value=e.pts?e.pts.end:(dk?.settings?.attendEnd??5);$('evPts').hidden=!e.optional;$('evDate').value=e.date;$('evStart').value=e.start;$('evEnd').value=e.end;$('evNote').value=e.note||'';
+ $('evTitle').value=e.title;$('evType').value=e.optional?'optional':e.type;$('evPtsS').value=e.pts?e.pts.start:(dk?.settings?.attendStart??5);$('evPtsE').value=e.pts?e.pts.end:(dk?.settings?.attendEnd??5);$('evPts').hidden=!e.optional;$('evDate').value=e.date;$('evStart').value=e.start;$('evEnd').value=e.end;$('evNote').value=e.note||'';{const L=(data&&data.instances)||[],o=k=>L.filter(x=>x.kind===k).sort((a,b)=>a.name.localeCompare(b.name)).map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('');$('evBanner').innerHTML='<option value="auto">Automatic: the dungeon or raid named in the title or note</option><option value="none">No banner</option>'+(L.length?`<optgroup label="Raids">${o('raid')}</optgroup><optgroup label="Dungeons">${o('dungeon')}</optgroup>`:'')}$('evBanner').value=e.banner||'auto';if(!$('evBanner').value)$('evBanner').value='auto';
  $('evDiscord').checked=!!e.discord;$('evWhere').value=e.channel||'';$('evPostCh').value='';
  $('evPostCh').options[0].textContent=e.board?'leave the existing post':'don’t post it';
  $('evDel').hidden=mode==='new';
@@ -809,7 +810,7 @@ $('evType').addEventListener('change',()=>{$('evPts').hidden=$('evType').value!=
 $('evX').addEventListener('click',()=>$('evDlg').close());$('evCancel').addEventListener('click',()=>$('evDlg').close());
 $('evSave').addEventListener('click',async()=>{
  const b=$('evSave');b.disabled=true;$('evOut').textContent='Saving…';
- try{const d=await oapi('event-save',{id:evMode==='new'?'':evNow().id,title:$('evTitle').value,type:$('evType').value,ptsStart:$('evPtsS').value,ptsEnd:$('evPtsE').value,date:$('evDate').value,start:$('evStart').value,end:$('evEnd').value,note:$('evNote').value,discord:$('evDiscord').checked,channel:$('evDiscord').checked?$('evWhere').value:undefined});
+ try{const d=await oapi('event-save',{id:evMode==='new'?'':evNow().id,title:$('evTitle').value,type:$('evType').value,ptsStart:$('evPtsS').value,ptsEnd:$('evPtsE').value,date:$('evDate').value,start:$('evStart').value,end:$('evEnd').value,note:$('evNote').value,banner:$('evBanner').value,discord:$('evDiscord').checked,channel:$('evDiscord').checked?$('evWhere').value:undefined});
   const notes=[];
   if(d.discordError)notes.push('Discord event: '+d.discordError);
   if($('evPostCh').value){try{await oapi('event-post',{id:d.event.id,channel:$('evPostCh').value})}catch(x){notes.push('Signup post: '+x.message)}}

@@ -1,4 +1,6 @@
 import crypto from 'node:crypto';
+import { canEnchant, gearSummary, fromBlizzard } from '../lib/gear.mjs';
+import { instanceList } from '../lib/banners.mjs';
 // Guild roster API for Mystic Dragons (WoW Forever).
 // - Syncs the guild roster from Blizzard's Forever API (no realms; profile-forever-us).
 // - Characters are claimed per browser (random device id); no logins.
@@ -10,7 +12,7 @@ import * as EV from '../lib/events.mjs';
 import { backup as dkpBackup } from '../lib/dkpbackup.mjs';
 import * as DKP from '../lib/dkp.mjs';
 import { makeLock, checkLock, tooMany, failed } from '../lib/lock.mjs';
-import { blizzToken, bget, iconFor, recipeDetail, RECIPE_V } from '../lib/gamedata.mjs';
+import { blizzToken, bget, iconFor, itemLevelFor, recipeDetail, RECIPE_V } from '../lib/gamedata.mjs';
 
 const CLASSES = {
   Warrior: ['Tank', 'Melee DPS'], Paladin: ['Tank', 'Healer', 'Melee DPS'], Hunter: ['Ranged DPS', 'Melee DPS'],
@@ -42,7 +44,7 @@ const PROFILE_EVERY_MS = 6 * 60 * 60 * 1000;
 const PROF_EVERY_MS = 6 * 60 * 60 * 1000; // professions and known recipes
 const PROF_V = 2; // bump to re-collect professions after format changes
 const INFO_TTL_MS = 30 * 60 * 1000;
-const INFO_V = 3; // bump to refresh cached game data after format changes
+const INFO_V = 6; // bump to refresh cached game data after format changes
 
 const store = () => getStore({ name: 'guild', consistency: 'strong' });
 const slug = n => String(n || '').trim().toLowerCase().normalize('NFKC').replace(/\s+/g, ' ');
@@ -78,7 +80,8 @@ function roleFields(body, cls, prev = {}) {
 const publicChar = c => ({
   key: c.key, name: c.name, first: c.first || c.name, cls: c.cls, level: c.level, race: c.race || '', rank: c.rank ?? null,
   main_role: c.main_role || '', also_play: c.also_play || [], main_spec: c.main_spec || '', also_specs: c.also_specs || [], synced: !!c.synced, in_guild: c.in_guild !== false,
-  claimed: (c.claims || []).length > 0, locked: !!c.lock, alt_of: c.alt_of || '', updated_at: c.updated_at
+  claimed: (c.claims || []).length > 0, locked: !!c.lock, alt_of: c.alt_of || '', updated_at: c.updated_at,
+  gear: c.gear ? { ilvl: c.gear.ilvl ?? null, ench: c.gear.ench, enchOf: c.gear.enchOf } : null
 });
 async function moveSignup(s, fromKey, toKey) {
   for (const ev of await EV.allEvents(s)) {
@@ -182,7 +185,7 @@ async function syncGuild(s, force) {
     await s.setJSON('meta/aliases', aliases);
 
     // Fill in surnames and race from character profiles, a few per sync.
-    const todo = [...byKey.values()].filter(c => c.synced && ids.has(c.key) && (!c.profile_at || Date.now() - c.profile_at > PROFILE_EVERY_MS))
+    const todo = [...byKey.values()].filter(c => c.synced && ids.has(c.key) && (!c.profile_at || Date.now() - c.profile_at > PROFILE_EVERY_MS || (!c.gear && (c.level || 0) >= 50)))
       .sort((a, b) => (a.profile_at || 0) - (b.profile_at || 0));
     const batchTodo = todo.slice(0, 30);
     for (let i = 0; i < batchTodo.length; i += 10) {
@@ -197,6 +200,14 @@ async function syncGuild(s, force) {
           upd.race = clean(prof.race?.name, 24);
           if (prof.level) { upd.profile_level = prof.level; upd.level = Math.max(upd.level || 1, prof.level); }
           upd.faction = clean(prof.faction?.name, 16);
+          if ((prof.level || 0) >= 50) { // item level and enchants for the roster
+            const eq = await bget(token, `/profile/wow/character/${encodeURIComponent(c.bslug)}/equipment`);
+            if ((eq.body?.equipped_items || []).length) {
+              const items = eq.body.equipped_items.map(fromBlizzard);
+              await Promise.all(items.map(async it => { if (!it.level && it.id) it.level = await itemLevelFor(s, token, it.id).catch(() => null); }));
+              const g = gearSummary(items); upd.gear = { ...g, ilvl: g.ilvl ?? prof.equipped_item_level ?? null, at: Date.now() };
+            }
+          }
         }
         await s.setJSON(`char/${c.key}`, upd);
       }));
@@ -224,17 +235,19 @@ async function syncGuild(s, force) {
 // Forever's own namespace first, then Classic and Retail (item ids are shared).
 async function addIcons(s, token, info) {
   const ids = [...new Set((info.equipment || []).map(it => it.id).filter(Boolean))];
-  const icons = await Promise.all(ids.map(async id => [id, await iconFor(s, token, id)]));
-  const map = Object.fromEntries(icons);
-  (info.equipment || []).forEach(it => { it.icon = map[it.id] || ''; });
-  info.icons_v = 2;
+  const got = await Promise.all(ids.map(async id => [id, await iconFor(s, token, id), await itemLevelFor(s, token, id).catch(() => null)]));
+  const icon = Object.fromEntries(got.map(g => [g[0], g[1]])), lvl = Object.fromEntries(got.map(g => [g[0], g[2]]));
+  (info.equipment || []).forEach(it => { it.icon = icon[it.id] || ''; if (!it.level && lvl[it.id]) it.level = lvl[it.id]; });
+  info.gear = gearSummary(info.equipment);
+  if (info.gear.ilvl == null && info.profile?.item_level) info.gear.ilvl = info.profile.item_level;
+  info.icons_v = 3;
 }
 
 // Everything Blizzard has on one character, cached for half an hour.
 async function characterInfo(s, c) {
   const cached = await s.get(`info/${c.key}`, { type: 'json' });
   if (cached && cached.v === INFO_V && Date.now() - cached.at < INFO_TTL_MS) {
-    if (cached.available && cached.icons_v !== 2) {
+    if (cached.available && cached.icons_v !== 3) {
       const token = await blizzToken(s);
       if (token) { await addIcons(s, token, cached); await s.setJSON(`info/${c.key}`, cached); }
     }
@@ -261,11 +274,7 @@ async function characterInfo(s, c) {
       last_login: p.last_login_timestamp || null
     },
     media: (res['/character-media']?.assets || []).map(a => ({ key: a.key, url: a.value })).filter(a => /^https:\/\//.test(a.url)),
-    equipment: (res['/equipment']?.equipped_items || []).map(it => ({
-      slot: nm(it.slot), name: nm(it), quality: it.quality?.type || '', level: it.level?.value ?? null, id: it.item?.id ?? null,
-      stats: (it.stats || []).map(st => st.display?.display_string).filter(Boolean),
-      enchant: (it.enchantments || []).map(e => e.display_string).filter(Boolean)
-    })),
+    equipment: (res['/equipment']?.equipped_items || []).map(fromBlizzard).map(it => ({ ...it, canEnchant: canEnchant(it) })),
     professions: ['primaries', 'secondaries'].flatMap(k => (res['/professions']?.[k] || []).map(pr => ({
       name: nm(pr.profession), primary: k === 'primaries',
       tiers: (pr.tiers || [pr]).map(t => ({ name: nm(t.tier) || nm(pr.profession), skill: t.skill_points ?? null, max: t.max_skill_points ?? null,
@@ -298,8 +307,13 @@ async function characterInfo(s, c) {
       stats: [...(cat.statistics || []), ...(cat.sub_categories || []).flatMap(sc => sc.statistics || [])].map(st => ({ name: st.name, value: st.quantity }))
     })).filter(cat => cat.stats.length)
   };
+
   await addIcons(s, token, info);
   await s.setJSON(`info/${c.key}`, info);
+  if (info.equipment.length) { // keep the roster's item level as fresh as the character page
+    const cur = await s.get(`char/${c.key}`, { type: 'json' });
+    if (cur) await s.setJSON(`char/${c.key}`, { ...cur, gear: { ...info.gear, at: Date.now() } });
+  }
   return info;
 }
 
@@ -407,7 +421,8 @@ async function officerRoute(s, route, body, reqUrl = '') {
         return { ...evPublic(e), post: post ? { at: post.at, ok: post.ok, status: post.status, error: post.error || '' } : null, counts: { yes: ans.filter(a => a === 'Yes').length, maybe: ans.filter(a => a === 'Probably').length, total: ans.length } };
       })),
       log: logs,
-      groups: (await DKP.settings(s)).groups
+      groups: (await DKP.settings(s)).groups,
+      instances: (await instanceList(s)).map(x => ({ id: x.id, name: x.name, kind: x.kind }))
     });
   }
   const c = body.key ? await s.get(`char/${clean(body.key, 40)}`, { type: 'json' }) : null;
@@ -837,7 +852,8 @@ async function officerRoute(s, route, body, reqUrl = '') {
     if (end <= start) return json({ error: 'The end time has to be after the start.' }, 400);
     const old = body.id ? await EV.getEvent(s, clean(body.id, 80)) : null;
     const ev = { ...(old || { id: EV.newId(title, date), created: new Date().toISOString(), by: who }), title, date, start, end,
-      type: body.type === 'other' ? 'other' : 'raid', optional: body.type === 'optional', note: clean(body.note, 600) };
+      type: body.type === 'other' ? 'other' : 'raid', optional: body.type === 'optional', note: clean(body.note, 600),
+      banner: /^(auto|none|\d{1,8})$/.test(String(body.banner || '')) ? String(body.banner) : 'auto' };
     if (ev.optional) ev.pts = { start: Math.min(50, Math.max(0, parseInt(body.ptsStart, 10) || 0)), end: Math.min(50, Math.max(0, parseInt(body.ptsEnd, 10) || 0)) };
     else delete ev.pts;
     delete ev.builtIn;
@@ -971,6 +987,26 @@ export default async (req, context) => {
         synced_at: sync && sync.ok ? sync.at : null,
         aliases: (await s.get('meta/aliases', { type: 'json' })) || {}
       });
+    }
+
+    if (req.method === 'GET' && route === 'item-source') {
+      // How to get an item: boss drops from the journal, or a recipe someone in the guild can craft.
+      const id = parseInt(url.searchParams.get('id'), 10), name = String(url.searchParams.get('name') || '').toLowerCase().trim();
+      const out = { drops: [], crafted: null };
+      const src = await s.get('meta/item-sources', { type: 'json' });
+      if (id && src?.items?.[id]) out.drops = src.items[id].slice(0, 6).map(([boss, place]) => ({ boss, place }));
+      if (name) {
+        const idx = await s.get('meta/recipe-index', { type: 'json' });
+        const hit = Object.entries(idx?.e || {}).find(([, e]) => e.q && String(e.n).toLowerCase() === name);
+        if (hit) {
+          const [rid, e] = hit;
+          const known = (await s.get('meta/craft-known', { type: 'json' })) || {};
+          const who = (known.r?.['i' + rid]?.k || []).map(([k]) => known.c?.[k]?.name).filter(Boolean);
+          out.crafted = { prof: e.p, recipe: e.n, rid: Number(rid), crafters: who.slice(0, 8), learn: e.src?.name || '' };
+        }
+      }
+      out.indexing = !src?.done;
+      return Response.json(out, { headers: { 'Cache-Control': 'public, max-age=3600' } });
     }
 
     if (req.method === 'GET' && route === 'recipe') {

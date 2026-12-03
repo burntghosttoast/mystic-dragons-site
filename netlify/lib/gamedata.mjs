@@ -44,6 +44,20 @@ export async function iconFor(s, token, id) {
   return /^https:\/\//.test(url || '') ? url : '';
 }
 
+// An item's item level from game data (the character API leaves it out for Forever). Kept forever once found.
+export async function itemLevelFor(s, token, id) {
+  const k = `ilvl/${id}`, got = await s.get(k);
+  if (got && !got.startsWith('none:')) return Number(got) || null;
+  if (got && Date.now() - Number(got.slice(5)) < 86400000) return null;
+  let lvl = null;
+  for (const ns of [STATIC, 'static-classic1x-us', 'static-us']) {
+    const r = await bget(token, `/data/wow/item/${id}`, ns);
+    if (r.body?.level) { lvl = r.body.level; break; }
+  }
+  await s.set(k, lvl ? String(lvl) : 'none:' + Date.now());
+  return lvl;
+}
+
 const nm = o => (typeof o?.name === 'object' ? o.name?.en_US : o?.name) ?? '';
 const ds = x => x?.display_string || x?.display?.display_string || '';
 
@@ -131,4 +145,76 @@ export async function buildCatalog(token) {
     if (recipes.length) profs[p.name] = { id: p.id, recipes };
   }
   return { at: Date.now(), profs };
+}
+
+// Where items drop: built a little at a time from Blizzard's dungeon journal (bosses and their loot).
+// Forever's own journal if it has one; otherwise the Classic section of the main journal (item ids are shared).
+export const SOURCES_V = 1;
+export async function sourcesStep(s, token, left) {
+  let st = await s.get('meta/item-sources', { type: 'json' });
+  if (!st || st.v !== SOURCES_V) st = { v: SOURCES_V, ns: '', todo: null, items: {}, at: 0, done: false };
+  if (st.done && Date.now() - st.at < 30 * 86400000) return st;
+  if (st.done) { st.todo = null; st.done = false; }
+  if (!st.todo) {
+    for (const ns of [STATIC, 'static-classic1x-us', 'static-us']) {
+      const ex = (await bget(token, '/data/wow/journal-expansion/index', ns)).body;
+      const tiers = ex?.tiers || [];
+      if (!tiers.length) continue;
+      const pick = ns === 'static-us' ? tiers.filter(t => /classic/i.test(t.name || '')) : tiers;
+      const ids = [];
+      for (const t of pick) {
+        const e = (await bget(token, `/data/wow/journal-expansion/${t.id}`, ns)).body;
+        for (const x of [...(e?.dungeons || []), ...(e?.raids || [])]) if (x.id) ids.push(x.id);
+      }
+      if (ids.length) { st.ns = ns; st.todo = [...new Set(ids)]; break; }
+    }
+    if (!st.todo) { st.todo = []; st.done = true; st.at = Date.now(); await s.setJSON('meta/item-sources', st); return st; }
+  }
+  while (st.todo.length && left() > 4000) {
+    const id = st.todo[0];
+    const inst = (await bget(token, `/data/wow/journal-instance/${id}`, st.ns)).body;
+    for (const enc of inst?.encounters || []) {
+      const e = (await bget(token, `/data/wow/journal-encounter/${enc.id}`, st.ns)).body;
+      for (const it of e?.items || []) {
+        const iid = it.item?.id;
+        if (iid) (st.items[iid] = st.items[iid] || []).push([enc.name || e?.name || '', inst?.name || '']);
+      }
+    }
+    st.todo.shift();
+  }
+  if (!st.todo.length) { st.done = true; st.at = Date.now(); }
+  await s.setJSON('meta/item-sources', st);
+  return st;
+}
+
+// Dungeons and raids with Blizzard's art for each (the journal "tile" image), for event banners.
+// Built once in the hourly job, then refreshed monthly.
+export async function instancesStep(s, token, left) {
+  let st = await s.get('meta/instances', { type: 'json' });
+  if (st?.done && Date.now() - st.at < 30 * 86400000) return st;
+  if (!st || st.done) st = { ns: '', todo: null, list: [], at: 0, done: false };
+  if (!st.todo) {
+    for (const ns of [STATIC, 'static-classic1x-us', 'static-us']) {
+      const tiers = (await bget(token, '/data/wow/journal-expansion/index', ns)).body?.tiers || [];
+      if (!tiers.length) continue;
+      const pick = ns === 'static-us' ? tiers.filter(t => /classic/i.test(t.name || '')) : tiers;
+      const out = [];
+      for (const t of pick) {
+        const e = (await bget(token, `/data/wow/journal-expansion/${t.id}`, ns)).body;
+        for (const x of e?.dungeons || []) out.push({ id: x.id, name: x.name, kind: 'dungeon' });
+        for (const x of e?.raids || []) out.push({ id: x.id, name: x.name, kind: 'raid' });
+      }
+      if (out.length) { st.ns = ns; st.todo = out; break; }
+    }
+    if (!st.todo) { st.todo = []; st.done = true; st.at = Date.now(); await s.setJSON('meta/instances', st); return st; }
+  }
+  while (st.todo.length && left() > 3000) {
+    const x = st.todo.shift();
+    const m = (await bget(token, `/data/wow/media/journal-instance/${x.id}`, st.ns)).body;
+    const img = (m?.assets || []).find(a => a.key === 'tile')?.value || (m?.assets || [])[0]?.value || '';
+    if (!st.list.some(y => y.id === x.id)) st.list.push({ ...x, img: /^https:\/\//.test(img) ? img : '' });
+  }
+  if (!st.todo.length) { st.done = true; st.at = Date.now(); }
+  await s.setJSON('meta/instances', st);
+  return st;
 }

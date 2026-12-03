@@ -16,7 +16,7 @@ const API = 'https://discord.com/api/v10';
 const EPHEMERAL = 64;
 // view, send, embed links, read history, external emojis, connect (needed to put an event in a voice channel),
 // manage events + create events (raid nights as Discord events)
-export const INVITE_PERMISSIONS = 1024 + 2048 + 16384 + 65536 + 262144 + 1048576 + 8589934592 + 17592186044416;
+export const INVITE_PERMISSIONS = 1024 + 2048 + 16384 + 65536 + 131072 + 262144 + 1048576 + 8589934592 + 17592186044416 + 34359738368 + 274877906944; // + mention roles (and thread rights, harmless if unused)
 
 const COMMANDS = [
   { name: 'signup', description: 'Sign up or change your answer for a guild event', type: 1, dm_permission: false },
@@ -60,14 +60,20 @@ const boardButtons = ev => [{ type: 1, components: [
 ] }];
 
 // Post an event's signup message in a channel; it keeps itself up to date from then on.
-export async function postBoard(s, ev, channel) {
-  const r = await dapi(`/channels/${channel}/messages`, 'POST', { embeds: [await buildSummary(s, ev)], components: boardButtons(ev) });
+// The signup message. Optionally pings a role, with the event's note as the message.
+export async function postBoard(s, ev, channel, opts = {}) {
+  const role = opts.role && /^\d+$/.test(opts.role) ? opts.role : '';
+  const body = { embeds: [await buildSummary(s, ev)], components: boardButtons(ev), allowed_mentions: { parse: [], roles: role ? [role] : [] } };
+  if (role) body.content = `<@&${role}>${ev.note ? ' ' + String(ev.note).slice(0, 1800) : ''}`;
+  const r = await dapi(`/channels/${channel}/messages`, 'POST', body);
   if (!r.ok) return { error: `I couldn’t post there (Discord said ${r.status}). Make sure I can view and send messages in that channel.` };
   const m = await r.json();
   ev.board = { channel, message: m.id, at: new Date().toISOString() };
   await EV.saveEvent(s, ev);
   if (!(await s.get('meta/discord-guild', { type: 'json' }))) await guildId(s, channel);
-  return { ok: true };
+  let note = '';
+  if (role && r.ok && !m.mention_roles?.includes(role)) note += ' (The role ping didn’t go through: let the bot mention all roles, or make that role mentionable.)';
+  return { ok: true, note };
 }
 
 // A reminder: a fresh copy of the signup message, with the same signup buttons, that keeps itself up to date.
@@ -75,9 +81,13 @@ export async function postBoard(s, ev, channel) {
 export async function postReminder(s, ev) {
   if (!process.env.DISCORD_BOT_TOKEN) return { ok: false, error: 'The Discord bot isn’t set up.' };
   const latest = (await EV.allEvents(s)).filter(e => e.board).sort((a, b) => (b.board.at || '').localeCompare(a.board.at || ''))[0];
-  const channel = ev.board?.channel || latest?.board.channel || (await s.get('meta/discord-board', { type: 'json' }))?.channel;
-  if (!channel) return { ok: false, error: 'Post a signup message in Discord first (from an event’s Edit window), so the bot knows which channel to use.' };
-  const r = await dapi(`/channels/${channel}/messages`, 'POST', { embeds: [await buildSummary(s, ev)], components: boardButtons(ev) });
+  const targets = [ev.board?.channel || latest?.board.channel || (await s.get('meta/discord-board', { type: 'json' }))?.channel].filter(Boolean);
+  if (!targets.length) return { ok: false, error: 'Post a signup message in Discord first (from an event’s Edit window), so the bot knows which channel to use.' };
+  let r, channel;
+  for (channel of targets) {
+    r = await dapi(`/channels/${channel}/messages`, 'POST', { embeds: [await buildSummary(s, ev)], components: boardButtons(ev) });
+    if (r.ok) break;
+  }
   if (!r.ok) return { ok: false, error: `I couldn’t post (Discord said ${r.status}). Make sure the bot can view and send messages in that channel.` };
   ev.reminder = { channel, message: (await r.json()).id, at: new Date().toISOString() };
   await EV.saveEvent(s, ev);
@@ -261,6 +271,10 @@ function parseTime(v) {
 }
 const addHours = (t, n) => { const [h, m] = t.split(':').map(Number); return `${String(Math.min(23, h + n)).padStart(2, '0')}:${String(m).padStart(2, '0')}`; };
 
+// Before posting a signup message: an optional role to ping, then the Post button.
+const postPanel = ev => [`Posting the signup message for **${ev.title}** · ${EV.whenLabel(ev)} here.${ev.board ? ' (It already has one somewhere; the new post becomes the one that keeps updating.)' : ''}`,
+  [{ type: 1, components: [{ type: 6, custom_id: 'ping:' + ev.id, placeholder: 'Ping a role with it? (optional, uses the event note as the message)', min_values: 0, max_values: 1 }] },
+   { type: 1, components: [{ type: 2, style: 3, custom_id: 'post:' + ev.id, label: 'Post it here' }] }]];
 const select = (id, placeholder, options) => ({ type: 1, components: [{ type: 3, custom_id: id, placeholder, min_values: 1, max_values: 1, options: options.slice(0, 25) }] });
 const btn = (id, label, style = 2) => ({ type: 2, style, custom_id: id, label });
 
@@ -402,8 +416,8 @@ export async function handleDiscord(req, s, ctx, d) {
       const up = await EV.upcoming(s);
       if (!up.length) return reply('There are no upcoming events. Make one with /event or on the site’s officer page.');
       if (up.length > 1) return reply('Which event’s signup message should I post here?', [select('post:ev', 'Pick an event', up.slice(0, 25).map(e => ({ label: e.title.slice(0, 100), description: EV.whenLabel(e).slice(0, 100), value: e.id })))]);
-      return slow(async () => { const r = await postBoard(s, up[0], i.channel_id);
-        return r.error || `Posted the signup message for **${up[0].title}**. It updates on its own whenever someone signs up here or on the website.`; });
+      await s.delete(`meta/ping/${up[0].id}`);
+      return reply(...postPanel(up[0]));
     }
     if (name === 'event') return eventModal();
     if (name === 'signup') {
@@ -519,11 +533,28 @@ export async function handleDiscord(req, s, ctx, d) {
   }
   if (id === 'su:ev') { await setEv(d.clean(i.data.values?.[0], 80)); const c = await linked(); return c ? showFor(c) : nameModal(); }
   if (id === 'su:evs') return evPicker(await EV.upcoming(s), 'su:ev', 'Which event?');
+  // Picking a role to ping on the post (from the /event reply). Remembered until the post button is clicked.
+  if (id.startsWith('ping:')) {
+    if (!canManage()) return reply('Only officers can do that.');
+    const role = d.clean(i.data.values?.[0] || '', 30);
+    await s.setJSON(`meta/ping/${d.clean(id.slice(5), 80)}`, { role, by: uid });
+    return json({ type: 6 }); // just acknowledge; the reply stays as it is
+  }
   if (id === 'post:ev' || id.startsWith('post:')) {
     if (!canManage()) return reply('Only officers can post signup messages.');
     const ev = await EV.getEvent(s, id === 'post:ev' ? d.clean(i.data.values?.[0], 80) : id.slice(5));
     if (!ev) return reply('That event isn’t there anymore.');
-    return slow(async () => { const r = await postBoard(s, ev, i.channel_id); return r.error || `Posted the signup message for **${ev.title}** here.`; });
+    if (id === 'post:ev') { // picked from /signup-post's list: offer the role ping before posting
+      await s.delete(`meta/ping/${ev.id}`);
+      const [content, components] = postPanel(ev);
+      return json({ type: 7, data: { content, components } });
+    }
+    const ping = await s.get(`meta/ping/${ev.id}`, { type: 'json' });
+    return slow(async () => {
+      const r = await postBoard(s, ev, i.channel_id, { role: ping?.role });
+      if (ping) await s.delete(`meta/ping/${ev.id}`);
+      return r.error || `Posted the signup message for **${ev.title}** here${ping?.role ? ' and pinged the role' : ''}.${r.note || ''}`;
+    });
   }
   // Optional: also put the event on Discord's own Events list (a calendar entry with an Interested button).
   // It links back to the signup message and the site; the class and role signups stay there.
@@ -547,7 +578,8 @@ export async function handleDiscord(req, s, ctx, d) {
     await EV.saveEvent(s, ev);
     await d.log(s, 'event', ev.title, 'discord:' + uid, { date, type, via: 'Discord' });
     return reply(`Made **${ev.title}** · ${EV.whenLabel(ev)}${type !== 'raid' ? ' · not a raid night (no DKP)' : optional ? ' · optional raid (earns DKP, skipping is fine; change its points on the site)' : ' · raid night (counts for DKP)'}.\nPost its signup message here?`,
-      [{ type: 1, components: [btn('post:' + ev.id, 'Post the signup message here', 3), btn('dev:' + ev.id, 'Also add to Discord Events')] }]);
+      [{ type: 1, components: [{ type: 6, custom_id: 'ping:' + ev.id, placeholder: 'Ping a role with it? (optional, uses your note as the message)', min_values: 0, max_values: 1 }] },
+       { type: 1, components: [btn('post:' + ev.id, 'Post the signup message here', 3), btn('dev:' + ev.id, 'Also add to Discord Events')] }]);
   }
   if (id === 'su:switch') return nameModal();
 
