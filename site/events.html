@@ -202,7 +202,7 @@ function drawEvent(){
  $('evBar').innerHTML=list.map(x=>`<button type="button" class="ev-chip" data-ev="${esc(x.id)}" aria-pressed="${x.id===e.id}"><b>${esc(x.title)}</b><span>${esc(x.when.replace(/ ET$/,''))}${x.type==='raid'?' · raid':' · not a raid'}</span></button>`).join('');
  $('evBar').hidden=!list.length;
  $('qTitle').textContent=e.type==='raid'?`Raiding: ${e.title}?`:`Coming to ${e.title}?`;
- $('qSub').textContent=`${e.when}.${e.type!=='raid'?' Not a raid night, so no DKP.':e.optional?' Optional raid: it earns DKP, and skipping it is fine.':''} ${e.note?e.note.replace(/[^.!?]$/,'$&.')+' ':''}Change your answer any time.`;
+ $('qSub').textContent=`${e.when}.${e.banner?'':e.type!=='raid'?' Not a raid night, so no DKP.':e.optional?' Optional raid: it earns DKP, and skipping it is fine.':''} ${e.note?e.note.replace(/[^.!?]$/,'$&.')+' ':''}Change your answer any time.`;
  $('rTitle').textContent=`Who’s in: ${e.title}`;
  // The same art as the event's Discord post, when it has some.
  const k=e.type!=='raid'?['GUILD EVENT · NO DKP','#B3AAF0']:e.optional?['OPTIONAL RAID · DKP','#A3BC6E']:['RAID NIGHT','#D96A5F'];
