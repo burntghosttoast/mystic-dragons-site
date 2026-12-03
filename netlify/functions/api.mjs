@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { canEnchant, gearSummary, fromBlizzard } from '../lib/gear.mjs';
-import { instanceList, customPlaces } from '../lib/banners.mjs';
+import { instanceList, customPlaces, bannerFor } from '../lib/banners.mjs';
 // Guild roster API for Mystic Dragons (WoW Forever).
 // - Syncs the guild roster from Blizzard's Forever API (no realms; profile-forever-us).
 // - Characters are claimed per browser (random device id); no logins.
@@ -1035,7 +1035,7 @@ export default async (req, context) => {
           ...publicChar(c), locked: !!c.lock || lockedMain.has(c.alt_of), lock_via: !c.lock && lockedMain.has(c.alt_of) ? c.alt_of : undefined,
           signup: signPublic(sign[i])
         })),
-        event: ev ? evPublic(ev) : null,
+        event: ev ? { ...evPublic(ev), banner: await bannerFor(s, ev).catch(() => '') } : null,
         events: (await EV.upcoming(s)).map(evPublic),
         synced_at: sync && sync.ok ? sync.at : null,
         aliases: (await s.get('meta/aliases', { type: 'json' })) || {}
