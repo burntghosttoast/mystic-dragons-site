@@ -82,8 +82,7 @@ export async function buildSummary(s, ev, room = 990) {
     const lvl = r.c.level && r.c.level < 60 ? ` · ${r.c.level}` : '';
     const tag = ic ? '' : ` · ${r.c.cls}`;
     // Other specs they'll play, as icons (or names where there's no emoji).
-    const also = (r.c.also_specs || []).map(sp => codes[SPEC_PICKED[`${r.c.cls}|${sp}`]] || sp).join(' ');
-    const extra = also ? ` · also ${also}` : '';
+    const extra = ''; // other specs they'd play stay on the website; in Discord they made lines wrap
     return r.a === 'Yes' ? `${ic} **${md(r.c.name)}**${tag}${lvl}${extra}`.trim() : `${ic} *${md(r.c.name)}*${tag}${lvl}${extra}`.trim();
   };
   const fit = (lines) => { let out = ''; for (let i = 0; i < lines.length; i++) { const next = (out ? out + '\n' : '') + lines[i]; if (next.length > room) return out + `\n…and ${lines.length - i} more`; out = next; } return out || '—'; };
@@ -115,7 +114,7 @@ export async function buildSummary(s, ev, room = 990) {
     description: `${head}\n\n${counts}`,
     _head: head, _counts: counts,
     fields,
-    footer: { text: `Bold = ${label(ev, 'Yes').toLowerCase()}, italic = ${label(ev, 'Probably').toLowerCase()}. Icons after “also” are other specs they’ll play; (+N) is how many more could fill that role. Sign up or change your answer at mysticdragons.org/events` }
+    footer: { text: `Bold = ${label(ev, 'Yes').toLowerCase()}, italic = ${label(ev, 'Probably').toLowerCase()}. (+N) is how many more could fill that role. Sign up or change your answer at mysticdragons.org/events` }
   };
   // Discord refuses an embed over 6000 characters in all: list fewer names per role until it fits.
   const size = e => (e.title || '').length + (e.description || '').length + (e.footer?.text || '').length + e.fields.reduce((n, f) => n + f.name.length + f.value.length, 0);
@@ -123,16 +122,11 @@ export async function buildSummary(s, ev, room = 990) {
   return embed;
 }
 
-// The signup post as Discord embeds. With a banner, it's two cards that read as one: the header with the art
-// right under it, then the signup lists, so the art stays near the top however long the lists get.
+// The signup post as Discord embeds.
 export async function buildPost(s, ev) {
   const e = await buildSummary(s, ev);
   const { _head, _counts, ...one } = e;
-  if (!e.image) return [one];
-  return [
-    { author: e.author, title: e.title, url: e.url, color: e.color, description: _head, image: e.image },
-    { color: e.color, description: _counts, fields: e.fields, footer: e.footer }
-  ];
+  return [one]; // one card (the two-card version with the art on top looked split)
 }
 
 // Our server's emoji codes (built in, plus any officers pasted on the officer page).
