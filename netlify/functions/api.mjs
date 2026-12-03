@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { itemScore, canEnchant, gearSummary, fromBlizzard } from '../lib/gearscore.mjs';
+import { canEnchant, gearSummary, fromBlizzard } from '../lib/gear.mjs';
 // Guild roster API for Mystic Dragons (WoW Forever).
 // - Syncs the guild roster from Blizzard's Forever API (no realms; profile-forever-us).
 // - Characters are claimed per browser (random device id); no logins.
@@ -80,7 +80,7 @@ const publicChar = c => ({
   key: c.key, name: c.name, first: c.first || c.name, cls: c.cls, level: c.level, race: c.race || '', rank: c.rank ?? null,
   main_role: c.main_role || '', also_play: c.also_play || [], main_spec: c.main_spec || '', also_specs: c.also_specs || [], synced: !!c.synced, in_guild: c.in_guild !== false,
   claimed: (c.claims || []).length > 0, locked: !!c.lock, alt_of: c.alt_of || '', updated_at: c.updated_at,
-  gear: c.gear ? { gs: c.gear.gs, ilvl: c.gear.ilvl ?? null, ench: c.gear.ench, enchOf: c.gear.enchOf } : null
+  gear: c.gear ? { ilvl: c.gear.ilvl ?? null, ench: c.gear.ench, enchOf: c.gear.enchOf } : null
 });
 async function moveSignup(s, fromKey, toKey) {
   for (const ev of await EV.allEvents(s)) {
@@ -199,9 +199,9 @@ async function syncGuild(s, force) {
           upd.race = clean(prof.race?.name, 24);
           if (prof.level) { upd.profile_level = prof.level; upd.level = Math.max(upd.level || 1, prof.level); }
           upd.faction = clean(prof.faction?.name, 16);
-          if ((prof.level || 0) >= 50) { // GearScore and enchants for the roster
+          if ((prof.level || 0) >= 50) { // item level and enchants for the roster
             const eq = await bget(token, `/profile/wow/character/${encodeURIComponent(c.bslug)}/equipment`);
-            if ((eq.body?.equipped_items || []).length) upd.gear = { ...gearSummary((eq.body.equipped_items || []).map(fromBlizzard), c.cls), ilvl: prof.equipped_item_level ?? prof.average_item_level ?? null, at: Date.now() };
+            if ((eq.body?.equipped_items || []).length) { const g = gearSummary(eq.body.equipped_items.map(fromBlizzard)); upd.gear = { ...g, ilvl: g.ilvl ?? prof.equipped_item_level ?? null, at: Date.now() }; }
           }
         }
         await s.setJSON(`char/${c.key}`, upd);
@@ -267,7 +267,7 @@ async function characterInfo(s, c) {
       last_login: p.last_login_timestamp || null
     },
     media: (res['/character-media']?.assets || []).map(a => ({ key: a.key, url: a.value })).filter(a => /^https:\/\//.test(a.url)),
-    equipment: (res['/equipment']?.equipped_items || []).map(fromBlizzard).map(it => ({ ...it, gs: itemScore(it, nm(p.character_class)), canEnchant: canEnchant(it) })),
+    equipment: (res['/equipment']?.equipped_items || []).map(fromBlizzard).map(it => ({ ...it, canEnchant: canEnchant(it) })),
     professions: ['primaries', 'secondaries'].flatMap(k => (res['/professions']?.[k] || []).map(pr => ({
       name: nm(pr.profession), primary: k === 'primaries',
       tiers: (pr.tiers || [pr]).map(t => ({ name: nm(t.tier) || nm(pr.profession), skill: t.skill_points ?? null, max: t.max_skill_points ?? null,
@@ -300,13 +300,14 @@ async function characterInfo(s, c) {
       stats: [...(cat.statistics || []), ...(cat.sub_categories || []).flatMap(sc => sc.statistics || [])].map(st => ({ name: st.name, value: st.quantity }))
     })).filter(cat => cat.stats.length)
   };
-  info.gear = gearSummary(info.equipment, info.profile?.cls);
+  info.gear = gearSummary(info.equipment);
+  if (info.gear.ilvl == null && info.profile?.item_level) info.gear.ilvl = info.profile.item_level;
 
   await addIcons(s, token, info);
   await s.setJSON(`info/${c.key}`, info);
-  if (info.equipment.length) { // keep the roster's GearScore as fresh as the character page
+  if (info.equipment.length) { // keep the roster's item level as fresh as the character page
     const cur = await s.get(`char/${c.key}`, { type: 'json' });
-    if (cur) await s.setJSON(`char/${c.key}`, { ...cur, gear: { ...info.gear, ilvl: info.profile?.item_level ?? null, at: Date.now() } });
+    if (cur) await s.setJSON(`char/${c.key}`, { ...cur, gear: { ...info.gear, at: Date.now() } });
   }
   return info;
 }
