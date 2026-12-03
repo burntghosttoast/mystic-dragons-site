@@ -158,6 +158,41 @@ export async function deleteDiscordEvent(s, ev) {
   if (ev.board) await dapi(`/channels/${ev.board.channel}/messages/${ev.board.message}`, 'DELETE').catch(() => {});
 }
 
+// Messages from people who want to join, sent from the site's Join us page.
+// The bot posts each one in the officers' recruit channel with a button so one of them can take it.
+const RC_GAME = { forever: 'WoW Forever', retail: 'Retail' };
+export const RC_RAID = { yes: 'Yes', no: 'No', maybe: 'Not sure yet' };
+const rcEmbed = r => ({
+  title: `${RC_GAME[r.game] || 'Joining'}: message from ${r.discord}`.slice(0, 256),
+  description: String(r.message || '').slice(0, 3500),
+  color: r.takenBy ? 0x5B524B : (r.game === 'retail' ? 0xD96A5F : 0xA3BC6E),
+  fields: [
+    { name: 'Discord', value: '`' + String(r.discord).replace(/`/g, '') + '`', inline: true },
+    ...(r.character ? [{ name: 'Character', value: r.character.slice(0, 100), inline: true }] : []),
+    ...(r.raid ? [{ name: 'Looking to raid', value: RC_RAID[r.raid] || r.raid, inline: true }] : [])
+  ],
+  footer: { text: r.takenBy ? `Taken by ${r.takenBy}. Reach out to them on Discord.` : 'Nobody has this yet. Take it, then reach out to them on Discord.' },
+  timestamp: r.takenAt || r.at
+});
+const rcButtons = r => [{ type: 1, components: r.takenBy
+  ? [{ type: 2, style: 2, custom_id: 'rc:x:' + r.id, label: `Taken by ${r.takenBy}`.slice(0, 80), disabled: true }, { type: 2, style: 2, custom_id: 'rc:drop:' + r.id, label: 'Let it go' }]
+  : [{ type: 2, style: 3, custom_id: 'rc:take:' + r.id, label: 'I’ll take this one' }] }];
+
+// Keep the Discord post in step after someone takes or lets go of a message on the site.
+export async function updateRecruitPost(r) {
+  if (!process.env.DISCORD_BOT_TOKEN || !r.post) return;
+  await dapi(`/channels/${r.post.channel}/messages/${r.post.message}`, 'PATCH', { embeds: [rcEmbed(r)], components: rcButtons(r), allowed_mentions: { parse: [] } }).catch(() => {});
+}
+
+export async function postRecruit(s, r) {
+  const ch = await s.get('meta/recruit-channel', { type: 'json' });
+  if (!process.env.DISCORD_BOT_TOKEN || !ch?.id) return { error: 'No recruit channel set' };
+  const res = await dapi(`/channels/${ch.id}/messages`, 'POST', { embeds: [rcEmbed(r)], components: rcButtons(r), allowed_mentions: { parse: [] } });
+  if (!res.ok) return { error: `Discord said ${res.status}` };
+  r.post = { channel: ch.id, message: (await res.json()).id };
+  return { ok: true };
+}
+
 // Keeps an event's signup message and Discord event current (or every upcoming event's, with no id).
 // Safe to call after any signup change.
 export async function refreshBoard(s, evId) {
@@ -312,6 +347,7 @@ export async function handleDiscord(req, s, ctx, d) {
     if (complete(c, a, ev)) {
       const doc = { answer: a.answer, attune: a.attune || '', later: a.later || '', eta: a.eta || '', discord: handle || sign?.discord || '', notes: d.clean(a.notes, 1000), at: new Date().toISOString(), via: 'discord' };
       if (ev.id === 'dec9') doc.dec9 = a.answer; // older code paths read this name
+      Object.assign(doc, EV.firstStamp(sign, a.answer, doc.at));
       await s.setJSON(`signup/${ev.id}/${c.key}`, doc);
       if (draft) await s.delete(`ddraft/${uid}`);
       if (!sign || EV.answerOf(sign) !== doc.answer || patch.answer) await d.log(s, 'signup', c.name, 'discord:' + uid, { event: ev.id, answer: doc.answer, discord: handle, via: 'Discord' });
@@ -463,6 +499,20 @@ export async function handleDiscord(req, s, ctx, d) {
 
   /* ---------- buttons, dropdowns, forms ---------- */
   const canManage = () => { try { const p = BigInt(i.member?.permissions || '0'); return (p & 8n) || (p & 32n) || (p & 8589934592n); } catch (_) { return false; } };
+  if (id.startsWith('rc:take:') || id.startsWith('rc:drop:')) {
+    const rid = d.clean(id.split(':')[2], 40), r = await s.get(`recruit/${rid}`, { type: 'json' });
+    if (!r) return reply('I can’t find that message anymore.');
+    const who = d.clean(i.member?.nick || user.global_name || user.username || 'someone', 40);
+    if (id.startsWith('rc:take:')) {
+      if (r.takenBy) return reply(`${r.takenBy} already has this one.`);
+      Object.assign(r, { takenBy: who, takenById: uid, takenAt: new Date().toISOString() });
+    } else {
+      if (r.takenById !== uid && !canManage()) return reply(`Only ${r.takenBy} can let this one go.`);
+      Object.assign(r, { takenBy: '', takenById: '', takenAt: '' });
+    }
+    await s.setJSON(`recruit/${rid}`, r);
+    return json({ type: 7, data: { embeds: [rcEmbed(r)], components: rcButtons(r), allowed_mentions: { parse: [] } } });
+  }
   if (id === 'su:start' || id.startsWith('su:start:')) {
     await setEv(id.slice(9) || 'dec9'); // older Dec 9 messages have the plain su:start button
     const c = await linked(); return c ? showFor(c) : nameModal();

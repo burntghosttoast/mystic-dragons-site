@@ -32,6 +32,15 @@
   var base = GUILD.map(function (p) { return 'nav[aria-label="Forever pages"] a[href="' + p + '"]'; }).join(',') + '{display:none!important}'
     + '.md-visitor header a[href="/characters"]{display:none!important}';
   var st0 = document.createElement('style'); st0.textContent = base; document.head.appendChild(st0);
+  // Guildies don't need Join us: for them the button is My characters (and the plain menu link goes).
+  if (claimed) document.addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('header a[data-join]').forEach(function (a) {
+      a.href = '/characters';
+      var sp = a.querySelector('span'); if (sp) sp.textContent = 'MY CHARACTERS';
+      var plain = a.parentNode.querySelector('a[href="/characters"]:not([data-join])');
+      if (plain) { plain.style.display = 'none'; if (path === '/characters') a.style.boxShadow = 'inset 0 -2px 0 #F1ECE6'; }
+    });
+  });
   if (claimed) {
     document.addEventListener('DOMContentLoaded', function () {
       var sub = document.querySelector('nav[aria-label="Forever pages"]');
@@ -72,7 +81,7 @@
         + '<h1 style="font-size:clamp(30px,4.6vw,42px);line-height:1.1;color:#F7F2EC">Claim your character to see this</h1>'
         + '<p style="color:#CFC7BE;font-size:17px">Crafters, raid signups, the roster and DKP are for Mystic Dragons members. Find your character in the guild list and claim it. It takes a few seconds and stays on this device.</p>'
         + '<a href="/claim?next=' + next + '" style="display:inline-flex;align-items:center;gap:10px;background:#A3BC6E;color:#121011;text-decoration:none;font-family:\'Barlow Condensed\',sans-serif;font-weight:600;font-size:17px;letter-spacing:.1em;padding:14px 22px;border-radius:4px">CLAIM YOUR CHARACTER →</a>'
-        + '<p style="color:#8F857C;font-size:15px">Not in the guild yet? <a href="https://discord.gg/mfScPwH9rY" target="_blank" rel="noopener" style="color:#CDB07C">Come say hi on Discord</a>.</p></div>';
+        + '<p style="color:#8F857C;font-size:15px">Not in the guild yet? <a href="/join" style="color:#CDB07C">Here’s how to join</a>.</p></div>';
       if (bar) bar.after(box); else (document.querySelector('header') || document.body.firstChild).after(box);
       return;
     }

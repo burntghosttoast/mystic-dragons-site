@@ -22,10 +22,9 @@ local C, D, M, A, B, UI = ns.C, ns.D, ns.M, ns.A, ns.B, ns.UI
 
 function ns.Print(msg) print("|cffCDB07CMD Bids|r " .. tostring(msg)) end
 function ns.When(iso)
-    local m, d, hh, mm = tostring(iso):match("^%d+%-(%d+)%-(%d+)T(%d+):(%d+)")
-    if not m then return tostring(iso) end
-    local months = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" }
-    return (months[tonumber(m)] or m) .. " " .. tonumber(d) .. ", " .. hh .. ":" .. mm .. " UTC"
+    local t = ns.D and ns.D.IsoToUnix(iso) or 0
+    if t == 0 then return tostring(iso) end
+    return ns.C.WhenET(t)
 end
 
 -- Show a held whisper in chat the way the game would have.

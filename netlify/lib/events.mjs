@@ -80,3 +80,30 @@ export const whenLabel = ev => `${dayLabel(ev)}, ${timeLabel(ev.start)}–${time
 export async function signupsFor(s, ev, chars) {
   return Promise.all(chars.map(c => s.get(`signup/${ev.id}/${c.key}`, { type: 'json' })));
 }
+
+// When someone first answered, what they first said, and when they first said Yes or Probably.
+// Kept through every later change. Signups from before this existed get filled in from the change log.
+const goingAns = a => a === 'Yes' || a === 'Probably';
+export function firstStamp(prev, answer, now) {
+  if (prev && !prev.first) return { firstGoing: prev.firstGoing || '' }; // older signup: the log backfill fills these in
+  return {
+    first: prev?.first || now,
+    firstAnswer: prev?.firstAnswer || answer,
+    firstGoing: prev?.firstGoing || (goingAns(answer) ? now : '')
+  };
+}
+export async function backfillFirst(s, ev, chars, signs) {
+  if (!signs.some(sg => sg && !sg.first)) return signs;
+  const { blobs } = await s.list({ prefix: 'log/' });
+  const logs = (await Promise.all(blobs.map(b => s.get(b.key, { type: 'json' }))))
+    .filter(l => l && l.action === 'signup' && (l.event || 'dec9') === ev.id).sort((a, b) => a.at.localeCompare(b.at));
+  return Promise.all(signs.map(async (sg, i) => {
+    if (!sg || sg.first) return sg;
+    const mine = logs.filter(l => l.character === chars[i].name);
+    const cur = answerOf(sg);
+    const goingAt = [mine.find(l => goingAns(l.answer || l.dec9))?.at, sg.firstGoing, goingAns(cur) ? sg.at : ''].filter(Boolean).sort()[0] || '';
+    const next = { ...sg, first: mine[0]?.at || sg.at || '', firstAnswer: mine[0]?.answer || mine[0]?.dec9 || cur, firstGoing: goingAt };
+    await s.setJSON(`signup/${ev.id}/${chars[i].key}`, next);
+    return next;
+  }));
+}

@@ -1,10 +1,11 @@
+import crypto from 'node:crypto';
 // Guild roster API for Mystic Dragons (WoW Forever).
 // - Syncs the guild roster from Blizzard's Forever API (no realms; profile-forever-us).
 // - Characters are claimed per browser (random device id); no logins.
 // - Raid signups and a change log live in Netlify Blobs (store "guild").
 import { getStore } from '@netlify/blobs';
 import { DEFAULT_CODES } from '../lib/summary.mjs';
-import { handleDiscord, refreshBoard, postReminder, registerCommands, voiceChannels, syncDiscordEvent, postBoard, deleteDiscordEvent, textChannels } from '../lib/discordbot.mjs';
+import { handleDiscord, refreshBoard, postReminder, registerCommands, voiceChannels, syncDiscordEvent, postBoard, deleteDiscordEvent, textChannels, postRecruit, updateRecruitPost } from '../lib/discordbot.mjs';
 import * as EV from '../lib/events.mjs';
 import { backup as dkpBackup } from '../lib/dkpbackup.mjs';
 import * as DKP from '../lib/dkp.mjs';
@@ -389,7 +390,7 @@ async function officerRoute(s, route, body, reqUrl = '') {
   if (route === 'officer/data') {
     const chars = await allChars(s);
     const ev = await EV.pickEvent(s, clean(body.event, 80));
-    const signs = ev ? await EV.signupsFor(s, ev, chars) : chars.map(() => null);
+    const signs = ev ? await EV.backfillFirst(s, ev, chars, await EV.signupsFor(s, ev, chars)) : chars.map(() => null);
     const { blobs } = await s.list({ prefix: 'log/' });
     const recent = blobs.map(b => b.key).sort().reverse().slice(0, 200);
     const logs = (await Promise.all(recent.map(k => s.get(k, { type: 'json' })))).filter(Boolean);
@@ -848,6 +849,31 @@ async function officerRoute(s, route, body, reqUrl = '') {
     if (ev.board) await refreshBoard(s, ev.id).catch(() => {});
     return json({ ok: true, event: evPublic(await EV.getEvent(s, ev.id)), discordError: discord?.error || null });
   }
+  if (route === 'officer/recruits') {
+    // Join us messages: where the bot posts them, and the latest ones (in case a post didn't make it).
+    if (body.channel !== undefined) {
+      const id = clean(body.channel, 30);
+      if (id) await s.setJSON('meta/recruit-channel', { id, by: who, at: new Date().toISOString() }); else await s.delete('meta/recruit-channel');
+    }
+    if (body.take || body.drop) {
+      // Same as the buttons on the Discord post: one officer takes it, and the post shows who.
+      const r = await s.get(`recruit/${clean(body.take || body.drop, 40)}`, { type: 'json' });
+      if (r) {
+        if (body.take && r.takenBy && r.takenBy !== who) return json({ error: `${r.takenBy} already has this one.` }, 409);
+        Object.assign(r, body.take ? { takenBy: who, takenById: 'site:' + who, takenAt: new Date().toISOString() } : { takenBy: '', takenById: '', takenAt: '' });
+        await s.setJSON(`recruit/${r.id}`, r);
+        await updateRecruitPost(r);
+      }
+    }
+    if (body.resend) {
+      const r = await s.get(`recruit/${clean(body.resend, 40)}`, { type: 'json' });
+      if (r) { const p = await postRecruit(s, r); r.postError = p.error || ''; await s.setJSON(`recruit/${r.id}`, r); if (p.error) return json({ error: p.error }, 400); }
+    }
+    const { blobs } = await s.list({ prefix: 'recruit/' });
+    const keys = blobs.map(b => b.key).sort().reverse().slice(0, 20);
+    const list = (await Promise.all(keys.map(k => s.get(k, { type: 'json' })))).filter(Boolean);
+    return json({ channel: (await s.get('meta/recruit-channel', { type: 'json' }))?.id || '', recruits: list });
+  }
   if (route === 'officer/board-refresh') {
     const ev = await EV.getEvent(s, clean(body.id, 80));
     if (!ev) return json({ error: 'That event isn’t there anymore.' }, 404);
@@ -902,6 +928,28 @@ export default async (req, context) => {
       return await handleDiscord(req, s, context, { clean, slug, allChars, roleFields, SPECS, DEC9, ATTUNE, LATER, ETA, log });
     }
     await migrateKeys(s);
+
+    if (req.method === 'POST' && route === 'contact') {
+      // Join us page: a message to the officers, posted by the bot in their recruit channel.
+      const b = await req.json().catch(() => ({}));
+      if (b.website) return json({ ok: true }); // filled only by bots
+      const discord = clean(b.discord, 40), message = clean(b.message, 1500);
+      if (discord.length < 2) return json({ error: 'Add your Discord username so we can reach you.' }, 400);
+      if (message.length < 10) return json({ error: 'Tell us a bit more in your message.' }, 400);
+      const ip = crypto.createHash('sha256').update(String(context?.ip || req.headers.get('x-nf-client-connection-ip') || 'x')).digest('hex').slice(0, 16);
+      const rate = (await s.get(`contact-rate/${ip}`, { type: 'json' })) || [];
+      const recent = rate.filter(at => Date.now() - at < 60 * 60 * 1000);
+      if (recent.length >= 3) return json({ error: 'You’ve sent a few already. We’ll get back to you, so give us a little time.' }, 429);
+      await s.setJSON(`contact-rate/${ip}`, [...recent, Date.now()]);
+      const at = new Date().toISOString();
+      const r = { id: at.replace(/\D/g, '').slice(0, 14) + Math.random().toString(36).slice(2, 6), at, game: b.game === 'retail' ? 'retail' : 'forever',
+        discord, character: clean(b.character, 40), raid: ['yes', 'no', 'maybe'].includes(b.raid) ? b.raid : '', message, takenBy: '' };
+      const posted = await postRecruit(s, r).catch(e => ({ error: String(e.message || e) }));
+      if (posted.error) r.postError = posted.error;
+      await s.setJSON(`recruit/${r.id}`, r);
+      await log(s, 'contact', discord, 'web', { game: r.game });
+      return json({ ok: true });
+    }
 
     if (req.method === 'GET' && route === 'roster') {
       await seedFromForms(s, context);
@@ -1141,6 +1189,7 @@ export default async (req, context) => {
       const prevSign = await s.get(`signup/${ev.id}/${c.key}`, { type: 'json' });
       const named = verified ? null : await s.get(`discord/${device}`, { type: 'json' });
       doc.discord = clean(verified?.discord || named?.discord || body.discord || prevSign?.discord, 40);
+      Object.assign(doc, EV.firstStamp(prevSign, answer, doc.at));
       await s.setJSON(`signup/${ev.id}/${c.key}`, doc);
       await log(s, 'signup', c.name, device, { event: ev.id, answer });
       await refreshBoard(s, ev.id).catch(() => {});

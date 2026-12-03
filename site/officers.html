@@ -76,7 +76,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 <a href="/retail" style="color: #AEA49A; text-decoration: none; padding: 7px 12px; border-bottom: 2px solid transparent">RETAIL</a>
 <a href="/history" style="color: #AEA49A; text-decoration: none; padding: 7px 12px; border-bottom: 2px solid transparent">HISTORY</a>
 <a href="/characters" style="color: #AEA49A; text-decoration: none; padding: 7px 12px; border-bottom: 2px solid transparent">MY CHARACTERS</a>
-<a href="https://discord.gg/mfScPwH9rY" target="_blank" rel="noopener" style="display: inline-flex; align-items: center; gap: 8px; color: #F7F2EC; background: #A83A35; text-decoration: none; padding: 7px 14px; border-radius: 4px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"></path><path d="M8.5 12h.01M12 12h.01M15.5 12h.01"></path></svg>JOIN DISCORD</a>
+<a href="/join" data-join style="display: inline-flex; align-items: center; gap: 8px; color: #F7F2EC; background: #A83A35; text-decoration: none; padding: 7px 14px; border-radius: 4px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M19 8v6M22 11h-6"></path></svg><span>JOIN US</span></a>
 </nav>
 </div>
 </header>
@@ -162,10 +162,18 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 
 <h3 id="sTitle" style="font-size: 22px; margin-top: 10px; border-top: 1px solid #362D2A; padding-top: 18px"></h3>
 <div class="rs-tally" id="tally"></div>
-<div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center"><div style="display: flex; flex-wrap: wrap; gap: 8px" id="sFilter"></div><button type="button" id="botSetup" class="rs-btn" style="margin-left: auto">SET UP DISCORD BOT</button><button type="button" id="postNow" class="rs-btn">POST A REMINDER NOW</button></div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center"><div style="display: flex; flex-wrap: wrap; gap: 8px" id="sFilter"></div><div style="display: flex; gap: 6px; align-items: center" id="sSort"></div><button type="button" id="botSetup" class="rs-btn" style="margin-left: auto">SET UP DISCORD BOT</button><button type="button" id="postNow" class="rs-btn">POST A REMINDER NOW</button></div>
 <p id="botOut" hidden style="font-size: 15px; color: #CFC7BE"></p>
 
-<div class="rs-wrap"><table class="rs-table"><thead><tr><th>Character</th><th>Discord</th><th>Class</th><th class="n">Lvl</th><th id="ansHead">Answer</th><th id="grpHead">Group</th><th>Attunement / later</th><th>Notes</th><th>Saved</th><th></th></tr></thead><tbody id="sRows"></tbody></table></div>
+<div class="rs-wrap"><table class="rs-table"><thead><tr><th>Character</th><th>Discord</th><th>Class</th><th class="n">Lvl</th><th id="ansHead">Answer</th><th id="grpHead">Group</th><th>Attunement / later</th><th>Notes</th><th>First answered</th><th>Last changed</th><th></th></tr></thead><tbody id="sRows"></tbody></table></div>
+</div>
+
+<!-- JOIN MESSAGES -->
+<div data-tab="recruits" hidden style="display: flex; flex-direction: column; gap: 14px">
+<p style="color: #CFC7BE">Messages from the Join us page. The bot posts each one in the channel below with an <strong style="color:#F1ECE6">I’ll take this one</strong> button, so everyone can see who’s reaching out to who. Taking one here or in Discord shows in both places. Reply to them on Discord using the username they gave.</p>
+<label style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center"><span class="md-lab">POST THEM IN</span><select class="md-in" id="rcCh" style="width: auto; min-height: 40px"><option value="">Loading channels…</option></select></label>
+<p style="font-size: 14px; color: #8F857C">Pick an officers-only channel. The bot needs to be able to see it and send messages there.</p>
+<div id="rcList" style="display: flex; flex-direction: column; gap: 10px"></div>
 </div>
 
 <!-- CHARACTERS -->
@@ -183,7 +191,9 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 <p id="dkStatus" style="font-size: 16px; color: #CFC7BE"></p>
 <div style="display: flex; flex-wrap: wrap; gap: 8px"><button type="button" id="dkReview" class="rs-btn rs-btn-p">REVIEW &amp; APPROVE</button><button type="button" id="dkCsvBal" class="rs-btn">DOWNLOAD BALANCES</button><button type="button" id="dkCsvTx" class="rs-btn">DOWNLOAD FULL LEDGER</button></div>
 <p style="font-size: 14px; color: #8F857C">Downloads are spreadsheet files (.csv) that open in Excel or Google Sheets.</p>
-<div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center; border-top: 1px solid #362D2A; padding-top: 12px"><span class="md-lab" style="margin-right: 6px">IN-GAME ADDON</span><button type="button" id="dkAddonCopy" class="rs-btn">COPY SHEET FOR THE ADDON</button><button type="button" id="dkAddonPaste" class="rs-btn">PASTE RESULTS FROM THE ADDON</button></div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; border-top: 1px solid #362D2A; padding-top: 12px"><span class="md-lab" style="margin-right: 6px">IN-GAME ADDON</span><span id="cpBox" style="display: contents"></span><span style="font-size: 14px; color: #8F857C; margin-left: 6px">or by hand:</span><button type="button" id="dkAddonCopy" class="link-btn" style="font-size: 14px">Copy sheet</button><button type="button" id="dkAddonPaste" class="link-btn" style="font-size: 14px">Paste results</button></div>
+<p id="cpHelp" style="font-size: 14px; color: #8F857C"><strong style="color:#CFC7BE">Before raid:</strong> sync, then log in (or <code>/reload</code> if you’re already in) so the addon picks up the latest approved sheet. <strong style="color:#CFC7BE">After raid:</strong> <code>/reload</code> or log out first so the game saves the night, then sync to send loot and attendance here as drafts.</p>
+<div id="cpLog" style="display: flex; flex-direction: column; gap: 2px; font-size: 14px; color: #AEA49A"></div>
 <p id="dkAddonMsg" style="font-size: 14px; color: #CFC7BE" hidden></p>
 <div id="dkAddonBox" hidden><div style="display: flex; flex-direction: column; gap: 8px">
 <p style="font-size: 14px; color: #8F857C">In game, the loot master types <code>/mdkp export</code>, presses Ctrl+C, and pastes here. Pasting the same results twice is fine: ones already on the site are skipped.</p>
@@ -358,8 +368,10 @@ const G=Guild,$=G.$,esc=G.esc,low=G.low;
 const TKEY='md-officer';
 let sess=(()=>{try{return JSON.parse(localStorage.getItem(TKEY)||'null')}catch(_){return null}})();
 const saveSess=v=>{sess=v;try{v?localStorage.setItem(TKEY,JSON.stringify(v)):localStorage.removeItem(TKEY)}catch(_){}};
-let data=null, tab='signups', sF='all', bF='open', posts=[];
+let data=null, tab='signups', sF='all', sSort='new', bF='open', posts=[];
 const when=t=>t?new Date(t).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'';
+// Addon sync state (the code for it is near the end).
+const CP={root:null,game:null,busy:false,last:null};
 async function oapi(path,body={}){
  try{return await G.api('officer/'+path,{token:sess&&sess.token,...body})}
  catch(e){if(/expired|Log in again/.test(e.message)){saveSess(null);showLogin()}throw e}
@@ -373,12 +385,12 @@ $('login').addEventListener('submit',async e=>{
 $('logout').addEventListener('click',()=>{saveSess(null);showLogin()});
 $('refresh').addEventListener('click',()=>load());
 
-const TABS=[['signups','Events'],['dkp','DKP'],['characters','Characters'],['log','Change log'],['board','Bulletin board']];
+const TABS=[['signups','Events'],['dkp','DKP'],['characters','Characters'],['recruits','Join messages'],['log','Change log'],['board','Bulletin board']];
 function drawTabs(){
  $('tabs').innerHTML=TABS.map(([k,l])=>`<button type="button" data-t="${k}" role="tab" aria-selected="${tab===k}" style='${G.chipStyle(tab===k)}'>${l.toUpperCase()}</button>`).join('');
  document.querySelectorAll('[data-tab]').forEach(el=>{el.hidden=el.dataset.tab!==tab});
 }
-$('tabs').addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(!b)return;tab=b.dataset.t;drawTabs();if(tab==='board')loadBoard();if(tab==='dkp')loadDkp()});
+$('tabs').addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(!b)return;tab=b.dataset.t;drawTabs();if(tab==='board')loadBoard();if(tab==='dkp')loadDkp();if(tab==='recruits')loadRc()});
 
 function confirmBtn(btn,label,fn){
  if(!btn.dataset.sure){btn.dataset.sure='1';const old=btn.textContent;btn.textContent=label;setTimeout(()=>{delete btn.dataset.sure;btn.textContent=old},4000);return}
@@ -815,10 +827,13 @@ function drawSignups(){
  drawEvents();
  $('tally').innerHTML=[...D.map(d=>[evLab(d),all.filter(c=>c.signup.dec9===d).length]),['Total',all.length]].map(([l,n])=>`<div class="md-card"><span class="md-lab">${esc(l.toUpperCase())}</span><strong style="font:700 clamp(26px,3.6vw,36px)/1.05 Cinzel,serif;color:#F7F2EC">${n}</strong></div>`).join('');
  $('sFilter').innerHTML=['all',...D].map(d=>`<button type="button" data-f="${d}" style='${G.chipStyle(sF===d)};min-height:38px'>${d==='all'?'ALL':esc(evLab(d)).toUpperCase()}</button>`).join('');
- const list=all.filter(c=>sF==='all'||c.signup.dec9===sF).sort((a,b)=>String(b.signup.at||'').localeCompare(String(a.signup.at||''))||a.name.localeCompare(b.name)); // newest saves first
- $('sRows').innerHTML=list.map(c=>{const sg=c.signup;return `<tr><td data-l="Character"><strong>${esc(c.name)}</strong></td><td data-l="Discord">${esc(sg.discord||'—')}</td><td data-l="Class">${G.dot(c.cls)}${esc(c.cls)}</td><td data-l="Lvl" class="n">${esc(c.level)}</td><td data-l="Answer">${esc(evLab(sg.dec9))}</td><td data-l="Group">${evNow()?.type==='raid'&&['Yes','Probably','Not sure yet'].includes(sg.dec9)?`<select class="md-in" data-grp="${esc(c.key)}" style="min-height:32px;padding:2px 6px;font-size:14px;width:auto"><option value="">—</option>${GROUPS().map(g=>`<option${sg.group===g?' selected':''}>${esc(g)}</option>`).join('')}${sg.group&&!GROUPS().includes(sg.group)?`<option selected>${esc(sg.group)}</option>`:''}</select>`:'<span style="color:#8F857C">—</span>'}</td><td data-l="Attunement / later">${esc(sg.attune||[sg.later,sg.eta].filter(Boolean).join(' · ')||'—')}</td><td data-l="Notes" style="max-width:280px;white-space:pre-wrap">${esc(sg.notes||'')}</td><td data-l="Saved" style="white-space:nowrap;color:#8F857C">${esc(when(sg.at))}</td><td><button type="button" class="link-btn" data-rm="${esc(c.key)}">Remove</button></td></tr>`}).join('')||'<tr><td colspan="10" style="color:#8F857C">No signups.</td></tr>';
+ $('sSort').innerHTML='<span style="font-size:13px;color:#8F857C;margin-left:8px">SORT</span>'+[['new','LATEST CHANGES'],['first','FIRST TO ANSWER'],['going','FIRST YES / PROBABLY']].map(([k,l])=>`<button type="button" data-so="${k}" style='${G.chipStyle(sSort===k)};min-height:34px;font-size:13px'>${l}</button>`).join('');
+ const fk=c=>sSort==='going'?(c.signup.firstGoing||'~'):(c.signup.first||c.signup.at||'~');
+ const list=all.filter(c=>sF==='all'||c.signup.dec9===sF).sort((a,b)=>sSort==='new'?String(b.signup.at||'').localeCompare(String(a.signup.at||''))||a.name.localeCompare(b.name):fk(a).localeCompare(fk(b))||a.name.localeCompare(b.name));
+ $('sRows').innerHTML=list.map(c=>{const sg=c.signup;return `<tr><td data-l="Character"><strong>${esc(c.name)}</strong></td><td data-l="Discord">${esc(sg.discord||'—')}</td><td data-l="Class">${G.dot(c.cls)}${esc(c.cls)}</td><td data-l="Lvl" class="n">${esc(c.level)}</td><td data-l="Answer">${esc(evLab(sg.dec9))}</td><td data-l="Group">${evNow()?.type==='raid'&&['Yes','Probably','Not sure yet'].includes(sg.dec9)?`<select class="md-in" data-grp="${esc(c.key)}" style="min-height:32px;padding:2px 6px;font-size:14px;width:auto"><option value="">—</option>${GROUPS().map(g=>`<option${sg.group===g?' selected':''}>${esc(g)}</option>`).join('')}${sg.group&&!GROUPS().includes(sg.group)?`<option selected>${esc(sg.group)}</option>`:''}</select>`:'<span style="color:#8F857C">—</span>'}</td><td data-l="Attunement / later">${esc(sg.attune||[sg.later,sg.eta].filter(Boolean).join(' · ')||'—')}</td><td data-l="Notes" style="max-width:280px;white-space:pre-wrap">${esc(sg.notes||'')}</td><td data-l="First answered" style="white-space:nowrap">${esc(when(sg.first)||'—')}${sg.firstAnswer&&sg.firstAnswer!==sg.dec9?`<br><span style="font-size:13px;color:#8F857C">first said ${esc(evLab(sg.firstAnswer))}</span>`:''}${sg.firstGoing&&sg.firstGoing!==sg.first?`<br><span style="font-size:13px;color:#8F857C">${esc(evLab('Yes'))}/${esc(evLab('Probably'))} since ${esc(when(sg.firstGoing))}</span>`:''}</td><td data-l="Last changed" style="white-space:nowrap;color:#8F857C">${esc(sg.at&&sg.at!==sg.first?when(sg.at):'—')}</td><td><button type="button" class="link-btn" data-rm="${esc(c.key)}">Remove</button></td></tr>`}).join('')||'<tr><td colspan="11" style="color:#8F857C">No signups.</td></tr>';
 }
 $('sFilter').addEventListener('click',e=>{const b=e.target.closest('[data-f]');if(!b)return;sF=b.dataset.f;drawSignups()});
+$('sSort').addEventListener('click',e=>{const b=e.target.closest('[data-so]');if(!b)return;sSort=b.dataset.so;drawSignups()});
 // Group names come from DKP settings (loaded with the DKP tab); fall back to the defaults.
 const GROUPS=()=>String(dk?.settings?.groups||data?.groups||'Fang, Claw').split(',').map(x=>x.trim()).filter(Boolean);
 $('sRows').addEventListener('change',async e=>{const sel=e.target.closest('[data-grp]');if(!sel)return;
@@ -868,10 +883,100 @@ $('botSetup').addEventListener('click',async()=>{
 });
 $('postNow').addEventListener('click',()=>confirmBtn($('postNow'),'POST IT?',async()=>{try{await oapi('post-summary',{event:evNow()?.id});$('msg').textContent='Posted a signup reminder to Discord.'}catch(e){$('msg').textContent=e.message}}));
 async function load(){
- try{data=await oapi('data',{event:evCur});evCur=data.event?.id||evCur;$('app').hidden=false;$('whoLine').textContent='Logged in as '+(sess.who||'Officer')+'.';drawTabs();drawSignups();drawChars();drawLog();if(tab==='board')loadBoard();if(tab==='dkp')loadDkp()}
+ try{data=await oapi('data',{event:evCur});evCur=data.event?.id||evCur;$('app').hidden=false;$('whoLine').textContent='Logged in as '+(sess.who||'Officer')+'.';drawTabs();drawSignups();drawChars();drawLog();if(tab==='board')loadBoard();if(tab==='dkp')loadDkp();if(tab==='recruits')loadRc();if(!CP.inited){CP.inited=true;cpInit()}}
  catch(e){if(!$('login').hidden)return;$('msg').textContent=e.message}
 }
 if(sess&&sess.token)load();else showLogin();
+
+// Join us messages
+let rcChLoaded=false;
+async function loadRc(extra){
+ try{const d=await oapi('recruits',extra||{});
+  if(!rcChLoaded){const c=await oapi('discord-channels').catch(x=>({error:x.message}));
+   $('rcCh').innerHTML='<option value="">Not set: messages only show here</option>'+(c.text||[]).map(x=>`<option value="${esc(x.id)}">#${esc(x.name)}</option>`).join('');if(c.error)$('msg').textContent='Discord: '+c.error;rcChLoaded=true}
+  $('rcCh').value=d.channel||'';
+  $('rcList').innerHTML=d.recruits.map(r=>`<div class="md-card" style="gap:6px;border-left:3px solid ${r.takenBy?'#5B524B':r.game==='retail'?'#D96A5F':'#A3BC6E'}"><div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px"><strong style="color:#F1ECE6">${esc(r.discord)}${r.character?` <span style="color:#AEA49A;font-weight:400">· ${esc(r.character)}</span>`:''}</strong><span style="font-size:13px;color:#8F857C">${r.raid?({yes:'Wants to raid',no:'Not raiding, just the guild',maybe:'Not sure about raiding'}[r.raid]||'')+' · ':''}${esc(when(r.at))}</span></div><p style="color:#CFC7BE;white-space:pre-wrap">${esc(r.message)}</p><span style="font-size:14px;color:${r.postError?'#D96A5F':r.takenBy?'#CDB07C':'#8F857C'}">${r.postError?`Didn’t post to Discord (${esc(r.postError)}) <button type="button" class="link-btn" data-rcre="${esc(r.id)}">Post it now</button>`:r.takenBy?'Taken by '+esc(r.takenBy)+` <button type="button" class="link-btn" data-rcdrop="${esc(r.id)}">Let it go</button>`:`Nobody has this one yet <button type="button" class="link-btn" data-rctake="${esc(r.id)}">I’ll take this one</button>`}</span></div>`).join('')||'<p style="color:#8F857C">No messages yet.</p>'
+ }catch(x){$('msg').textContent=x.message}}
+$('rcCh').addEventListener('change',async()=>{await loadRc({channel:$('rcCh').value});$('msg').textContent=$('rcCh').value?'Join messages will post there.':'Join messages will only show here.'});
+$('rcList').addEventListener('click',e=>{const b=e.target.closest('[data-rcre]');if(b)loadRc({resend:b.dataset.rcre});
+ const tk=e.target.closest('[data-rctake]');if(tk)loadRc({take:tk.dataset.rctake});const dr=e.target.closest('[data-rcdrop]');if(dr)loadRc({drop:dr.dataset.rcdrop})});
+
+// Addon sync: what the companion app did, from a browser tab (Chrome or Edge can be given one folder).
+const cpIdb=(mode,fn)=>new Promise((res,rej)=>{const o=indexedDB.open('md-companion',1);o.onupgradeneeded=()=>o.result.createObjectStore('h');o.onerror=()=>rej(o.error);o.onsuccess=()=>{const tx=o.result.transaction('h',mode),st=tx.objectStore('h'),r=fn(st);tx.oncomplete=()=>res(r&&r.result);tx.onerror=()=>rej(tx.error)}});
+const cpLS=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage.getItem('md-cp-'+k)||'null');localStorage.setItem('md-cp-'+k,JSON.stringify(v))}catch(_){}};
+function cpSay(msg,bad){const d=document.createElement('div');d.innerHTML=`<span style="color:#6F665F">${esc(new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}))}</span> <span style="color:${bad?'#D96A5F':'#CFC7BE'}">${esc(msg)}</span>`;$('cpLog').prepend(d);while($('cpLog').children.length>4)$('cpLog').lastChild.remove()}
+const cpSub=async(h,n,create)=>{try{return await h.getDirectoryHandle(n,{create:!!create})}catch(_){return null}};
+async function cpGameDir(h){if(await cpSub(h,'WTF')||await cpSub(h,'Interface'))return h;return await cpSub(h,'_forever_')}
+function cpDraw(state,extra){
+ const box=$('cpBox');
+ if(state==='nope')box.innerHTML='<span style="font-size:14px;color:#AEA49A">One-click sync works in Chrome or Edge.</span>';
+ else if(state==='pick')box.innerHTML='<button type="button" class="rs-btn rs-btn-p" id="cpPick">SET UP SYNC</button>';
+ else if(state==='bad')box.innerHTML=`<span style="font-size:14px;color:#D96A5F">${esc(extra)}</span><button type="button" class="rs-btn" id="cpPick">PICK THE FOLDER AGAIN</button>`;
+ else if(state==='ready')box.innerHTML=`<button type="button" class="rs-btn rs-btn-p" id="cpNow">${CP.busy?'SYNCING…':'SYNC WITH THE GAME'}</button>${CP.last?`<span style="font-size:13px;color:#8F857C">last ${esc(when(CP.last))}</span>`:''}<button type="button" class="link-btn" id="cpPick" style="font-size:14px">Change folder</button>`;
+ $('cpHelp').innerHTML=state==='pick'?'Set up once: pick your <strong style="color:#CFC7BE">World of Warcraft</strong> folder and let the browser edit files there. After that: '+'<strong style="color:#CFC7BE">Before raid:</strong> sync, then log in (or <code>/reload</code> if you’re already in) so the addon picks up the latest approved sheet. <strong style="color:#CFC7BE">After raid:</strong> <code>/reload</code> or log out first so the game saves the night, then sync to send loot and attendance here as drafts.':'<strong style="color:#CFC7BE">Before raid:</strong> sync, then log in (or <code>/reload</code> if you’re already in) so the addon picks up the latest approved sheet. <strong style="color:#CFC7BE">After raid:</strong> <code>/reload</code> or log out first so the game saves the night, then sync to send loot and attendance here as drafts.';
+}
+async function cpSync(){
+ if(CP.busy)return;
+ // The browser asks again after it restarts (this click counts as the yes).
+ if(await CP.root.queryPermission({mode:'readwrite'})!=='granted'&&await CP.root.requestPermission({mode:'readwrite'})!=='granted'){cpSay('The browser didn’t get permission for the folder.',1);return}
+ CP.game=await cpGameDir(CP.root);
+ if(!CP.game||!(await cpSub(CP.game,'Interface'))){cpDraw('bad','That isn’t the WoW folder (no _forever_ inside).');return}
+ CP.busy=true;cpDraw('ready');
+ try{await cpSheet();await cpResults();CP.last=new Date().toISOString();cpLS('last',CP.last)}
+ catch(x){cpSay('Problem: '+String(x.message||x).replace(/\.$/,'')+'. Try again in a moment.',1)}
+ finally{CP.busy=false;cpDraw('ready')}
+}
+async function cpWrite(dir,name,text){const f=await dir.getFileHandle(name,{create:true}),w=await f.createWritable();await w.write(text);await w.close()}
+async function cpSheet(){
+ const r=await oapi('dkp-addon-sheet');
+ if(!String(r.text||'').startsWith('MDKP1:'))throw new Error('the site sent something that isn’t a sheet');
+ const add=await cpSub(CP.game,'Interface').then(i=>cpSub(i,'AddOns'));if(!add)throw new Error('no Interface\\AddOns folder');
+ const dir=await cpSub(add,'MysticDragonsBids_Inbox',true);
+ let have=false;try{await dir.getFileHandle('Inbox.lua');have=true}catch(_){}
+ if(have&&cpLS('sheet')===r.text){cpSay('The game already has the latest sheet.');return}
+ const lq=s=>'"'+s.replace(/\\/g,'\\\\').replace(/"/g,'\\"').replace(/\n/g,'\\n').replace(/\r/g,'')+'"';
+ await cpWrite(dir,'MysticDragonsBids_Inbox.toc','## Interface: 16001\n## Title: Mystic Dragons Bids (sheet)\n## Notes: Written by the Mystic Dragons officer page. Don\'t edit.\n\nInbox.lua\n');
+ await cpWrite(dir,'Inbox.lua','-- Written by the Mystic Dragons officer page '+new Date().toISOString()+'. Don\'t edit.\nMDBidsInbox = '+lq(r.text)+'\n');
+ cpLS('sheet',r.text);
+ cpSay(`New sheet ready for the addon: ${r.people} ${r.people===1?'person':'people'}, ${r.approvedAt?'approved '+when(r.approvedAt):'nothing approved yet'}. It loads at your next login or /reload.`);
+}
+async function cpResults(){
+ const acc=await cpSub(CP.game,'WTF').then(w=>w&&cpSub(w,'Account'));if(!acc)return;
+ const up=cpLS('uploaded')||{},warned=cpLS('warned')||{};let sent=0,found=0;
+ for await(const [name,h] of acc.entries()){
+  if(h.kind!=='directory')continue;
+  const sv=await cpSub(h,'SavedVariables');if(!sv)continue;
+  let file;try{file=await (await sv.getFileHandle('MysticDragonsBids.lua')).getFile()}catch(_){continue}
+  found++;
+  const key=name+'/'+file.lastModified;if(cpLS('seen-'+name)===key)continue;
+  const m=/\["export"\]\s*=\s*"((?:[^"\\]|\\.)*)"/.exec(await file.text());
+  if(!m){cpLS('seen-'+name,key);continue}
+  const text=m[1].replace(/\\(["\\])/g,'$1');
+  const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-1',new TextEncoder().encode(text)))).map(b=>b.toString(16).padStart(2,'0')).join('');
+  if(up[name]===hash){cpLS('seen-'+name,key);continue}
+  let r;try{r=await oapi('dkp-addon-import',{text})}
+  catch(x){if(x instanceof TypeError)throw x; // offline: try again next round
+   if(warned[name]!==hash){cpSay('The site couldn’t read the latest results: '+String(x.message).replace(/\.$/,'')+'. Use /mdkp export and paste it on the DKP tab instead.',1);warned[name]=hash;cpLS('warned',warned)}
+   cpLS('seen-'+name,key);continue}
+  sent++;if(!r.added&&!r.nights)cpSay('Those results are already on the site.');else cpSay('Sent '+[r.added?`${r.added} loot award${r.added===1?'':'s'}`:'',r.nights?`${r.nights} night${r.nights===1?'':'s'} of attendance`:''].filter(Boolean).join(' and ')+` to the site as drafts${r.skipped?` (${r.skipped} already there)`:''}.`);
+  if(!(r.problems||[]).length){up[name]=hash;cpLS('uploaded',up);cpLS('seen-'+name,key)}
+  else if(warned[name]!==hash){r.problems.forEach(p=>cpSay('Couldn’t add one yet: '+p,1));warned[name]=hash;cpLS('warned',warned)}
+ }
+ if(!sent)cpSay(found?'No new loot or attendance to send. Results show up after you log out or /reload.':'No addon results found in this folder yet.');
+}
+async function cpInit(){
+ if(!('showDirectoryPicker' in window)){cpDraw('nope');return}
+ try{CP.root=await cpIdb('readonly',st=>st.get('wow'))}catch(_){}
+ CP.last=cpLS('last');cpDraw(CP.root?'ready':'pick');
+}
+$('cpBox').addEventListener('click',async e=>{
+ const id=e.target.closest('button')?.id;if(!id)return;
+ try{
+  if(id==='cpPick'){const h=await window.showDirectoryPicker({id:'wow',mode:'readwrite'});const g=await cpGameDir(h);
+   if(!g||!(await cpSub(g,'Interface'))){cpDraw('bad','That isn’t the WoW folder (no _forever_ inside).');return}
+   CP.root=h;await cpIdb('readwrite',st=>st.put(h,'wow'));cpDraw('ready');cpSay('Game folder set.')}
+  if(id==='cpNow')cpSync();
+ }catch(x){if(x.name!=='AbortError')cpSay(x.message,1)}});
 }
 </script>
 
@@ -887,7 +992,7 @@ if(sess&&sess.token)load();else showLogin();
 <div style="max-width: 1160px; margin: 0 auto; padding: 28px 24px 32px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 32px">
 <div style="display: flex; align-items: flex-start; gap: 12px; flex: 1 1 520px; min-width: 0">
 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#CDB07C" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; margin-top: 2px"><path d="M12 20h9"></path><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"></path></svg>
-<p style="font-size: 15px; color: #AEA49A"><strong style="color: #CFC7BE">This site is a work in progress, and so is everything in it.</strong> Most of what’s here is by no means set in stone. If you have questions, <a href="https://discord.gg/mfScPwH9rY" target="_blank" rel="noopener">ask us in Discord</a>.</p>
+<p style="font-size: 15px; color: #AEA49A"><strong style="color: #CFC7BE">This site is a work in progress, and so is everything in it.</strong> Most of what’s here is by no means set in stone. If you have questions, <a href="/join#message">send us a message</a>.</p>
 </div>
 <span style="font-family: 'Cinzel', Georgia, serif; font-size: 14px; letter-spacing: 0.12em; color: #8F857C">MYSTIC DRAGONS&nbsp;</span>
 </div>
