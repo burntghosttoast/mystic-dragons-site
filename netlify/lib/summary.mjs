@@ -99,19 +99,21 @@ export async function buildSummary(s, ev, room = 990) {
     if (i % 2 === 1) fields.push(blank); // two roles per row
   });
   if (noRole.length) fields.push({ name: `No role picked · ${noRole.length}`, value: fit(noRole.sort(sortR).map(line)), inline: false });
-  if (unsure.length) fields.push({ name: `Not sure yet · ${unsure.length}`, value: fit([unsure.sort(sortR).map(r => md(r.c.name)).join(', ')]), inline: false });
   // Each kind of event looks different: its own colour stripe and a label above the title.
   const kind = ev.type !== 'raid' ? { label: '🎉 GUILD EVENT · NO DKP', color: 0x8B7FD6 } : ev.optional ? { label: '🌿 OPTIONAL RAID · DKP', color: 0xA3BC6E } : { label: '⚔️ RAID NIGHT', color: 0xD96A5F };
   const banner = await bannerFor(s, ev).catch(() => '');
-  const head = `${timeLabel(ev.start)}–${timeLabel(ev.end)} ET${ev.note ? '\n\n' + String(ev.note).slice(0, 600) : ''}`;
-  const counts = `**${yes.length}** ${label(ev, 'Yes').toLowerCase()} · **${maybe.length}** ${label(ev, 'Probably').toLowerCase()} · **${unsure.length}** not sure\n${chars.length - rows.length} of ${chars.length} members haven’t signed up${ev.type === 'raid' ? ` · ${at60} are level 60` : ''}`;
+  // Time goes in the title ("9–11 PM" when both ends share AM/PM), so the card starts with the note and the counts.
+  const [ts, te] = [timeLabel(ev.start), timeLabel(ev.end)];
+  const span = ts.slice(-2) === te.slice(-2) ? `${ts.slice(0, -3)}–${te}` : `${ts}–${te}`;
+  const head = ev.note ? String(ev.note).slice(0, 600) : '';
+  const counts = `**${yes.length}** ${label(ev, 'Yes').toLowerCase()} · **${maybe.length}** ${label(ev, 'Probably').toLowerCase()}`;
   const embed = {
     author: { name: kind.label },
-    title: `${dayLabel(ev)} · ${ev.title}` + (when ? ` · ${when}` : ''),
+    title: `${dayLabel(ev)}, ${span} ET · ${ev.title}` + (when ? ` · ${when}` : ''),
     url: `https://mysticdragons.org/events?event=${encodeURIComponent(ev.id)}`,
     color: kind.color,
     ...(banner ? { image: { url: banner } } : {}),
-    description: `${head}\n\n${counts}`,
+    description: head ? `${head}\n${counts}` : counts,
     _head: head, _counts: counts,
     fields,
     footer: { text: `Bold = ${label(ev, 'Yes').toLowerCase()}, italic = ${label(ev, 'Probably').toLowerCase()}. (+N) is how many more could fill that role. Sign up or change your answer at mysticdragons.org/events` }
