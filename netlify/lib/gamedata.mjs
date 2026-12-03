@@ -147,28 +147,40 @@ export async function buildCatalog(token) {
   return { at: Date.now(), profs };
 }
 
+
+// Every dungeon and raid in Blizzard's journal: Forever's own data first (through the expansion list, or
+// the plain instance list if that's all it has), then Classic's, then the Classic part of the main journal.
+async function journalInstances(token) {
+  for (const ns of [STATIC, 'static-classic1x-us', 'static-us']) {
+    const out = [];
+    const tiers = (await bget(token, '/data/wow/journal-expansion/index', ns)).body?.tiers || [];
+    const pick = ns === 'static-us' ? tiers.filter(t => /classic/i.test(t.name || '')) : tiers;
+    for (const t of pick) {
+      const e = (await bget(token, `/data/wow/journal-expansion/${t.id}`, ns)).body;
+      for (const x of e?.dungeons || []) out.push({ id: x.id, name: x.name, kind: 'dungeon' });
+      for (const x of e?.raids || []) out.push({ id: x.id, name: x.name, kind: 'raid' });
+    }
+    if (!out.length && ns !== 'static-us') {
+      for (const x of (await bget(token, '/data/wow/journal-instance/index', ns)).body?.instances || []) out.push({ id: x.id, name: x.name, kind: '' });
+    }
+    const seen = new Set(), list = out.filter(x => x.id && !seen.has(x.id) && seen.add(x.id));
+    if (list.length) return { ns, list };
+  }
+  return { ns: '', list: [] };
+}
+
 // Where items drop: built a little at a time from Blizzard's dungeon journal (bosses and their loot).
 // Forever's own journal if it has one; otherwise the Classic section of the main journal (item ids are shared).
-export const SOURCES_V = 1;
+export const SOURCES_V = 2;
 export async function sourcesStep(s, token, left) {
   let st = await s.get('meta/item-sources', { type: 'json' });
   if (!st || st.v !== SOURCES_V) st = { v: SOURCES_V, ns: '', todo: null, items: {}, at: 0, done: false };
   if (st.done && Date.now() - st.at < 30 * 86400000) return st;
   if (st.done) { st.todo = null; st.done = false; }
   if (!st.todo) {
-    for (const ns of [STATIC, 'static-classic1x-us', 'static-us']) {
-      const ex = (await bget(token, '/data/wow/journal-expansion/index', ns)).body;
-      const tiers = ex?.tiers || [];
-      if (!tiers.length) continue;
-      const pick = ns === 'static-us' ? tiers.filter(t => /classic/i.test(t.name || '')) : tiers;
-      const ids = [];
-      for (const t of pick) {
-        const e = (await bget(token, `/data/wow/journal-expansion/${t.id}`, ns)).body;
-        for (const x of [...(e?.dungeons || []), ...(e?.raids || [])]) if (x.id) ids.push(x.id);
-      }
-      if (ids.length) { st.ns = ns; st.todo = [...new Set(ids)]; break; }
-    }
-    if (!st.todo) { st.todo = []; st.done = true; st.at = Date.now(); await s.setJSON('meta/item-sources', st); return st; }
+    const j = await journalInstances(token);
+    st.ns = j.ns; st.todo = j.list.map(x => x.id);
+    if (!st.todo.length) { st.done = true; st.at = Date.now(); await s.setJSON('meta/item-sources', st); return st; }
   }
   while (st.todo.length && left() > 4000) {
     const id = st.todo[0];
@@ -191,28 +203,19 @@ export async function sourcesStep(s, token, left) {
 // Built once in the hourly job, then refreshed monthly.
 export async function instancesStep(s, token, left) {
   let st = await s.get('meta/instances', { type: 'json' });
-  if (st?.done && Date.now() - st.at < 30 * 86400000) return st;
-  if (!st || st.done) st = { ns: '', todo: null, list: [], at: 0, done: false };
+  if (st?.v === 2 && st.done && Date.now() - st.at < 30 * 86400000) return st;
+  if (!st || st.v !== 2 || st.done) st = { v: 2, ns: '', todo: null, list: [], at: 0, done: false };
   if (!st.todo) {
-    for (const ns of [STATIC, 'static-classic1x-us', 'static-us']) {
-      const tiers = (await bget(token, '/data/wow/journal-expansion/index', ns)).body?.tiers || [];
-      if (!tiers.length) continue;
-      const pick = ns === 'static-us' ? tiers.filter(t => /classic/i.test(t.name || '')) : tiers;
-      const out = [];
-      for (const t of pick) {
-        const e = (await bget(token, `/data/wow/journal-expansion/${t.id}`, ns)).body;
-        for (const x of e?.dungeons || []) out.push({ id: x.id, name: x.name, kind: 'dungeon' });
-        for (const x of e?.raids || []) out.push({ id: x.id, name: x.name, kind: 'raid' });
-      }
-      if (out.length) { st.ns = ns; st.todo = out; break; }
-    }
-    if (!st.todo) { st.todo = []; st.done = true; st.at = Date.now(); await s.setJSON('meta/instances', st); return st; }
+    const j = await journalInstances(token);
+    st.ns = j.ns; st.todo = j.list;
+    if (!st.todo.length) { st.done = true; st.at = Date.now(); await s.setJSON('meta/instances', st); return st; }
   }
   while (st.todo.length && left() > 3000) {
     const x = st.todo.shift();
-    const m = (await bget(token, `/data/wow/media/journal-instance/${x.id}`, st.ns)).body;
-    const img = (m?.assets || []).find(a => a.key === 'tile')?.value || (m?.assets || [])[0]?.value || '';
-    if (!st.list.some(y => y.id === x.id)) st.list.push({ ...x, img: /^https:\/\//.test(img) ? img : '' });
+    const [m, inst] = await Promise.all([bget(token, `/data/wow/media/journal-instance/${x.id}`, st.ns), x.kind ? null : bget(token, `/data/wow/journal-instance/${x.id}`, st.ns)]);
+    const img = (m.body?.assets || []).find(a => a.key === 'tile')?.value || (m.body?.assets || [])[0]?.value || '';
+    const kind = x.kind || (/raid/i.test(inst?.body?.category?.type || '') ? 'raid' : 'dungeon');
+    if (!st.list.some(y => y.id === x.id)) st.list.push({ ...x, kind, img: /^https:\/\//.test(img) ? img : '' });
   }
   if (!st.todo.length) { st.done = true; st.at = Date.now(); }
   await s.setJSON('meta/instances', st);
