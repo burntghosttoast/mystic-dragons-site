@@ -60,11 +60,11 @@ const boardButtons = ev => [{ type: 1, components: [
 ] }];
 
 // Post an event's signup message in a channel; it keeps itself up to date from then on.
-// The signup message. Optionally pings a role, with the event's note as the message.
+// The signup message. Optionally pings a role.
 export async function postBoard(s, ev, channel, opts = {}) {
   const role = opts.role && /^\d+$/.test(opts.role) ? opts.role : '';
   const body = { embeds: [await buildSummary(s, ev)], components: boardButtons(ev), allowed_mentions: { parse: [], roles: role ? [role] : [] } };
-  if (role) body.content = `<@&${role}>${ev.note ? ' ' + String(ev.note).slice(0, 1800) : ''}`;
+  if (role) body.content = `<@&${role}> ${ev.title} · ${EV.whenLabel(ev)}`;
   const r = await dapi(`/channels/${channel}/messages`, 'POST', body);
   if (!r.ok) return { error: `I couldn’t post there (Discord said ${r.status}). Make sure I can view and send messages in that channel.` };
   const m = await r.json();
@@ -241,12 +241,17 @@ const pwModal = (key, name) => json({ type: 9, data: { custom_id: 'su:pw:' + key
   { type: 1, components: [{ type: 4, custom_id: 'pw', label: 'Character password', style: 1, max_length: 100, required: true }] }
 ] } });
 // /event: a short form. Times are US Eastern.
+// Discord forms can hold a dropdown now (wrapped in a "label"), so the type is picked, not typed.
+const L = (label, component, description) => ({ type: 18, label, ...(description ? { description } : {}), component });
 const eventModal = () => json({ type: 9, data: { custom_id: 'ev:new', title: 'New guild event', components: [
-  { type: 1, components: [{ type: 4, custom_id: 'title', label: 'Title', style: 1, max_length: 100, required: true, placeholder: 'MC raid night / Guild meeting / Awards night' }] },
-  { type: 1, components: [{ type: 4, custom_id: 'date', label: 'Date', style: 1, max_length: 20, required: true, placeholder: '12/16' }] },
-  { type: 1, components: [{ type: 4, custom_id: 'start', label: 'Start and end (Eastern)', style: 1, max_length: 30, required: false, placeholder: '9pm-11pm' }] },
-  { type: 1, components: [{ type: 4, custom_id: 'type', label: 'Type: raid, optional or other', style: 1, max_length: 10, required: true, value: 'raid' }] },
-  { type: 1, components: [{ type: 4, custom_id: 'note', label: 'Note (optional)', style: 2, max_length: 600, required: false }] }
+  L('Title', { type: 4, custom_id: 'title', style: 1, max_length: 100, required: true, placeholder: 'MC raid night / Guild meeting / Awards night' }, 'Naming a dungeon or raid (MC, BRD, UBRS…) adds its art'),
+  L('Date', { type: 4, custom_id: 'date', style: 1, max_length: 20, required: true, placeholder: '12/16' }),
+  L('Start and end (Eastern)', { type: 4, custom_id: 'start', style: 1, max_length: 30, required: false, placeholder: '9pm-11pm' }),
+  L('Type', { type: 3, custom_id: 'type', required: true, min_values: 1, max_values: 1, options: [
+    { label: 'Raid night', value: 'raid', description: 'Counts for DKP', default: true },
+    { label: 'Optional raid', value: 'optional', description: 'Earns DKP, skipping it is fine' },
+    { label: 'Other event', value: 'other', description: 'No DKP; attendance is still noted' }] }),
+  L('Note (optional)', { type: 4, custom_id: 'note', style: 2, max_length: 600, required: false }, 'Shows on the signup post and the Events page')
 ] } });
 function parseDate(v) {
   v = String(v || '').trim();
@@ -273,7 +278,7 @@ const addHours = (t, n) => { const [h, m] = t.split(':').map(Number); return `${
 
 // Before posting a signup message: an optional role to ping, then the Post button.
 const postPanel = ev => [`Posting the signup message for **${ev.title}** · ${EV.whenLabel(ev)} here.${ev.board ? ' (It already has one somewhere; the new post becomes the one that keeps updating.)' : ''}`,
-  [{ type: 1, components: [{ type: 6, custom_id: 'ping:' + ev.id, placeholder: 'Ping a role with it? (optional, uses the event note as the message)', min_values: 0, max_values: 1 }] },
+  [{ type: 1, components: [{ type: 6, custom_id: 'ping:' + ev.id, placeholder: 'Ping a role with it? (optional)', min_values: 0, max_values: 1 }] },
    { type: 1, components: [{ type: 2, style: 3, custom_id: 'post:' + ev.id, label: 'Post it here' }] }]];
 const select = (id, placeholder, options) => ({ type: 1, components: [{ type: 3, custom_id: id, placeholder, min_values: 1, max_values: 1, options: options.slice(0, 25) }] });
 const btn = (id, label, style = 2) => ({ type: 2, style, custom_id: id, label });
@@ -566,7 +571,9 @@ export async function handleDiscord(req, s, ctx, d) {
   }
   if (id === 'ev:new') {
     if (!canManage()) return reply('Only officers can make events.');
-    const val = k => d.clean((i.data.components || []).flatMap(r => r.components || []).find(x => x.custom_id === k)?.value, 200);
+    // Form answers: text boxes give value, the dropdown gives values (and older-style rows still work).
+    const parts = (i.data.components || []).flatMap(r => r.components || (r.component ? [r.component] : []));
+    const val = k => { const x = parts.find(p => p.custom_id === k); return d.clean(x?.value ?? (x?.values || [])[0] ?? '', 200); };
     const [t1, t2] = val('start').split(/\s*(?:-|–|to)\s*/i);
     const date = parseDate(val('date')), start = parseTime(t1) || '21:00', end = parseTime(t2) || addHours(start, 2);
     const optional = /opt/i.test(val('type'));
@@ -578,7 +585,7 @@ export async function handleDiscord(req, s, ctx, d) {
     await EV.saveEvent(s, ev);
     await d.log(s, 'event', ev.title, 'discord:' + uid, { date, type, via: 'Discord' });
     return reply(`Made **${ev.title}** · ${EV.whenLabel(ev)}${type !== 'raid' ? ' · not a raid night (no DKP)' : optional ? ' · optional raid (earns DKP, skipping is fine; change its points on the site)' : ' · raid night (counts for DKP)'}.\nPost its signup message here?`,
-      [{ type: 1, components: [{ type: 6, custom_id: 'ping:' + ev.id, placeholder: 'Ping a role with it? (optional, uses your note as the message)', min_values: 0, max_values: 1 }] },
+      [{ type: 1, components: [{ type: 6, custom_id: 'ping:' + ev.id, placeholder: 'Ping a role with it? (optional)', min_values: 0, max_values: 1 }] },
        { type: 1, components: [btn('post:' + ev.id, 'Post the signup message here', 3), btn('dev:' + ev.id, 'Also add to Discord Events')] }]);
   }
   if (id === 'su:switch') return nameModal();
