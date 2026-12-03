@@ -422,7 +422,8 @@ async function officerRoute(s, route, body, reqUrl = '') {
       })),
       log: logs,
       groups: (await DKP.settings(s)).groups,
-      instances: (await instanceList(s)).map(x => ({ id: x.id, name: x.name, kind: x.kind }))
+      instances: (await instanceList(s)).map(x => ({ id: x.id, name: x.name, kind: x.kind })),
+      instancesFrom: await (async () => { const st = await s.get('meta/instances', { type: 'json' }); return st ? { ns: st.ns, done: !!st.done, left: (st.todo || []).length, total: (st.list || []).length } : null; })()
     });
   }
   const c = body.key ? await s.get(`char/${clean(body.key, 40)}`, { type: 'json' }) : null;

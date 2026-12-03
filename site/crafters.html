@@ -210,7 +210,7 @@ async function expand(btn){
  let info='';
  const pt=d.pattern;
  if(pt){
-  info+=`<div><p class="rc-sec">HOW TO GET IT</p><p>Learned from <a href="https://www.wowhead.com/classic/item=${pt.id}" target="_blank" rel="noopener">${esc(pt.name)}</a>${pt.skill?` (needs ${esc(n)} ${pt.skill})`:''}.${pt.rep?` Requires <b style="color:#CDB07C;font-weight:600">${esc(repText(pt.rep))}</b>, so it’s sold by that faction’s vendor.`:''}</p><p style="font-size:14px;color:#8F857C">The Wowhead link shows where it drops or who sells it.</p></div>`;
+  info+=`<div><p class="rc-sec">HOW TO GET IT</p><p>Learned from <a href="https://www.wowhead.com/forever/item=${pt.id}" target="_blank" rel="noopener">${esc(pt.name)}</a>${pt.skill?` (needs ${esc(n)} ${pt.skill})`:''}.${pt.rep?` Requires <b style="color:#CDB07C;font-weight:600">${esc(repText(pt.rep))}</b>, so it’s sold by that faction’s vendor.`:''}</p><p style="font-size:14px;color:#8F857C">The Wowhead link shows where it drops or who sells it.</p></div>`;
  } else info+=`<div><p class="rc-sec">HOW TO GET IT</p><p>There’s no recipe item for this one, so it’s most likely taught by a ${esc(n)} trainer.</p></div>`;
  if(pt&&pt.rep){
   const list=standings(n,pt.rep);
