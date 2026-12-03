@@ -891,6 +891,19 @@ async function officerRoute(s, route, body, reqUrl = '') {
     const list = (await Promise.all(keys.map(k => s.get(k, { type: 'json' })))).filter(Boolean);
     return json({ channel: (await s.get('meta/recruit-channel', { type: 'json' }))?.id || '', recruits: list });
   }
+  if (route === 'officer/art-check') {
+    // What Blizzard's web data actually has for dungeons and raids, per data set (to see whether Forever's are there).
+    const token = await blizzToken(s);
+    if (!token) return json({ error: 'Blizzard game data isn’t available right now.' }, 503);
+    const out = [];
+    for (const ns of ['static-forever-us', 'static-classic1x-us', 'static-us']) {
+      const [ex, ix] = await Promise.all([bget(token, '/data/wow/journal-expansion/index', ns), bget(token, '/data/wow/journal-instance/index', ns)]);
+      const names = (ix.body?.instances || []).map(x => x.name);
+      out.push({ ns, expansions: ex.status, expansionNames: (ex.body?.tiers || []).map(x => x.name), instances: ix.status, count: names.length,
+        forever: names.filter(n => /thanes|lordaeron|excavation|dalaran|drowned|krol|alcaz|blackmaw|shaper|barrow|hyjal/i.test(n)) });
+    }
+    return json({ out });
+  }
   if (route === 'officer/banners') {
     // Officers' own banner images per place. body: { save: {id?, name, kind, aliases, image?: dataURL}, remove: id }
     let list = await customPlaces(s);
