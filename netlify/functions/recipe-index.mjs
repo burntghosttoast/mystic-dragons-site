@@ -85,8 +85,8 @@ export default async () => {
   }
   // Where items drop (for character pages), with whatever time is left.
   let src = null;
+  if (left() > 5000) await instancesStep(s, token, left).catch(() => null); // dungeon and raid art for event banners (quick, so first)
   if (left() > 6000) src = await sourcesStep(s, token, left).catch(() => null);
-  if (left() > 5000) await instancesStep(s, token, left).catch(() => null); // dungeon and raid art for event banners
   return new Response(`recipes +${added}, ${todo.length - added} to go; reps ${repTodo.length} stale; sources ${src ? (src.done ? 'done' : src.todo.length + ' to go') : 'skipped'}`);
 };
 

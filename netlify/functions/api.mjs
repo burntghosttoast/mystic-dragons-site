@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { canEnchant, gearSummary, fromBlizzard } from '../lib/gear.mjs';
-import { instanceList } from '../lib/banners.mjs';
+import { instanceList, customPlaces } from '../lib/banners.mjs';
 // Guild roster API for Mystic Dragons (WoW Forever).
 // - Syncs the guild roster from Blizzard's Forever API (no realms; profile-forever-us).
 // - Characters are claimed per browser (random device id); no logins.
@@ -12,7 +12,7 @@ import * as EV from '../lib/events.mjs';
 import { backup as dkpBackup } from '../lib/dkpbackup.mjs';
 import * as DKP from '../lib/dkp.mjs';
 import { makeLock, checkLock, tooMany, failed } from '../lib/lock.mjs';
-import { blizzToken, bget, iconFor, itemLevelFor, recipeDetail, RECIPE_V } from '../lib/gamedata.mjs';
+import { blizzToken, bget, iconFor, itemLevelFor, recipeDetail, instancesStep, sourcesStep, RECIPE_V } from '../lib/gamedata.mjs';
 
 const CLASSES = {
   Warrior: ['Tank', 'Melee DPS'], Paladin: ['Tank', 'Healer', 'Melee DPS'], Hunter: ['Ranged DPS', 'Melee DPS'],
@@ -854,7 +854,7 @@ async function officerRoute(s, route, body, reqUrl = '') {
     const old = body.id ? await EV.getEvent(s, clean(body.id, 80)) : null;
     const ev = { ...(old || { id: EV.newId(title, date), created: new Date().toISOString(), by: who }), title, date, start, end,
       type: body.type === 'other' ? 'other' : 'raid', optional: body.type === 'optional', note: clean(body.note, 600),
-      banner: /^(auto|none|\d{1,8})$/.test(String(body.banner || '')) ? String(body.banner) : 'auto' };
+      banner: /^(auto|none|\d{1,8}|c\d{1,4})$/.test(String(body.banner || '')) ? String(body.banner) : 'auto' };
     if (ev.optional) ev.pts = { start: Math.min(50, Math.max(0, parseInt(body.ptsStart, 10) || 0)), end: Math.min(50, Math.max(0, parseInt(body.ptsEnd, 10) || 0)) };
     else delete ev.pts;
     delete ev.builtIn;
@@ -890,6 +890,58 @@ async function officerRoute(s, route, body, reqUrl = '') {
     const keys = blobs.map(b => b.key).sort().reverse().slice(0, 20);
     const list = (await Promise.all(keys.map(k => s.get(k, { type: 'json' })))).filter(Boolean);
     return json({ channel: (await s.get('meta/recruit-channel', { type: 'json' }))?.id || '', recruits: list });
+  }
+  if (route === 'officer/art-check') {
+    // What Blizzard's web data actually has for dungeons and raids, per data set (to see whether Forever's are there).
+    const token = await blizzToken(s);
+    if (!token) return json({ error: 'Blizzard game data isn’t available right now.' }, 503);
+    const out = [];
+    for (const ns of ['static-forever-us', 'static-classic1x-us', 'static-us']) {
+      const [ex, ix] = await Promise.all([bget(token, '/data/wow/journal-expansion/index', ns), bget(token, '/data/wow/journal-instance/index', ns)]);
+      const names = (ix.body?.instances || []).map(x => x.name);
+      out.push({ ns, expansions: ex.status, expansionNames: (ex.body?.tiers || []).map(x => x.name), instances: ix.status, count: names.length,
+        forever: names.filter(n => /thanes|lordaeron|excavation|dalaran|drowned|krol|alcaz|blackmaw|shaper|barrow|hyjal/i.test(n)) });
+    }
+    return json({ out });
+  }
+  if (route === 'officer/banners') {
+    // Officers' own banner images per place. body: { save: {id?, name, kind, aliases, image?: dataURL}, remove: id }
+    let list = await customPlaces(s);
+    if (body.save) {
+      const b = body.save, name = clean(b.name, 60);
+      if (!name) return json({ error: 'Give the place a name.' }, 400);
+      let x = list.find(y => y.id === b.id);
+      if (!x) { x = { id: 'c' + (Math.max(0, ...list.map(y => Number(String(y.id).slice(1)) || 0)) + 1), v: 0 }; list.push(x); }
+      Object.assign(x, { name, kind: b.kind === 'raid' ? 'raid' : 'dungeon', aliases: clean(b.aliases, 120) });
+      if (b.image) {
+        const m = String(b.image).match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/);
+        if (!m) return json({ error: 'That image didn’t come through. Try a JPG or PNG.' }, 400);
+        const buf = Buffer.from(m[2], 'base64');
+        if (buf.length > 1.5 * 1024 * 1024) return json({ error: 'That image is too big even after shrinking. Try a smaller one.' }, 400);
+        await s.set(`bannerimg/${x.id}`, buf, { metadata: { type: m[1] } });
+        x.v = Date.now();
+      }
+    }
+    if (body.clearImage) {
+      const x = list.find(y => y.id === body.clearImage);
+      if (x) { await s.delete(`bannerimg/${x.id}`); x.v = 0; }
+    }
+    if (body.remove) {
+      await s.delete(`bannerimg/${clean(body.remove, 20)}`);
+      list = list.filter(y => y.id !== body.remove);
+    }
+    if (body.save || body.remove || body.clearImage) { await s.setJSON('meta/custom-banners', list); await log(s, 'banners', who, 'officer', {}); }
+    return json({ list: list.map(x => ({ ...x, img: x.v ? `/api/banner?id=${encodeURIComponent(x.id)}&v=${x.v}` : '' })) });
+  }
+  if (route === 'officer/art-refresh') {
+    // Build the dungeon and raid art list now instead of waiting for the hourly job (about 20 seconds per click).
+    const token = await blizzToken(s);
+    if (!token) return json({ error: 'Blizzard game data isn’t available right now.' }, 503);
+    const start = Date.now(), left = () => 20000 - (Date.now() - start);
+    const st = await instancesStep(s, token, left);
+    if (st.done && left() > 6000) await sourcesStep(s, token, left).catch(() => null);
+    return json({ ns: st.ns, done: !!st.done, left: (st.todo || []).length, total: (st.list || []).length,
+      instances: (await instanceList(s)).map(x => ({ id: x.id, name: x.name, kind: x.kind })) });
   }
   if (route === 'officer/board-refresh') {
     const ev = await EV.getEvent(s, clean(body.id, 80));
@@ -988,6 +1040,14 @@ export default async (req, context) => {
         synced_at: sync && sync.ok ? sync.at : null,
         aliases: (await s.get('meta/aliases', { type: 'json' })) || {}
       });
+    }
+
+    if (req.method === 'GET' && route === 'banner') {
+      // An officer-uploaded banner image, used in Discord signup posts.
+      const id = clean(url.searchParams.get('id'), 20);
+      const got = id ? await s.getWithMetadata(`bannerimg/${id}`, { type: 'arrayBuffer' }) : null;
+      if (!got?.data) return new Response('Not found', { status: 404 });
+      return new Response(got.data, { headers: { 'Content-Type': got.metadata?.type || 'image/jpeg', 'Cache-Control': 'public, max-age=86400' } });
     }
 
     if (req.method === 'GET' && route === 'item-source') {
