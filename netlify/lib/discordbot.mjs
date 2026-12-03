@@ -457,8 +457,8 @@ export async function handleDiscord(req, s, ctx, d) {
     // The full in-game tooltip from the stored recipe details.
     const det = id ? await s.get(`recipe/${id}`, { type: 'json' }) : null;
     const it = det?.item;
-    const wowhead = it?.id ? `https://www.wowhead.com/classic/item=${it.id}`
-      : e?.src ? `https://www.wowhead.com/classic/item=${e.src.id}` : `https://www.wowhead.com/classic/search?q=${encodeURIComponent(title)}`;
+    const wowhead = it?.id ? `https://www.wowhead.com/forever/item=${it.id}`
+      : e?.src ? `https://www.wowhead.com/forever/item=${e.src.id}` : `https://www.wowhead.com/forever/search?q=${encodeURIComponent(title)}`;
     const site = `https://mysticdragons.org/crafters?q=${encodeURIComponent(title)}`;
     const tip = [];
     if (it) {
@@ -480,7 +480,7 @@ export async function handleDiscord(req, s, ctx, d) {
       embed.fields.push({ name: `Can make it · ${who.length}`, value: val });
     } else {
       embed.fields.push({ name: 'Can make it', value: 'Nobody in the guild knows this one yet.' });
-      if (e?.src) embed.fields.push({ name: 'How to get it', value: `Learned from [${e.src.name}](https://www.wowhead.com/classic/item=${e.src.id})${e.rep ? `, which needs **${e.rep.faction} – ${STAND[e.rep.level] || ''}**` : ''}.` });
+      if (e?.src) embed.fields.push({ name: 'How to get it', value: `Learned from [${e.src.name}](https://www.wowhead.com/forever/item=${e.src.id})${e.rep ? `, which needs **${e.rep.faction} – ${STAND[e.rep.level] || ''}**` : ''}.` });
       else if (e) embed.fields.push({ name: 'How to get it', value: 'Most likely taught by a trainer.' });
     }
     embed.fields.push({ name: 'Links', value: `[Wowhead](${wowhead}) · [Guild crafters page](${site})` });
