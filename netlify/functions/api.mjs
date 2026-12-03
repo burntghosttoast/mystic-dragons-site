@@ -12,7 +12,7 @@ import * as EV from '../lib/events.mjs';
 import { backup as dkpBackup } from '../lib/dkpbackup.mjs';
 import * as DKP from '../lib/dkp.mjs';
 import { makeLock, checkLock, tooMany, failed } from '../lib/lock.mjs';
-import { blizzToken, bget, iconFor, itemLevelFor, recipeDetail, RECIPE_V } from '../lib/gamedata.mjs';
+import { blizzToken, bget, iconFor, itemLevelFor, recipeDetail, instancesStep, sourcesStep, RECIPE_V } from '../lib/gamedata.mjs';
 
 const CLASSES = {
   Warrior: ['Tank', 'Melee DPS'], Paladin: ['Tank', 'Healer', 'Melee DPS'], Hunter: ['Ranged DPS', 'Melee DPS'],
@@ -890,6 +890,16 @@ async function officerRoute(s, route, body, reqUrl = '') {
     const keys = blobs.map(b => b.key).sort().reverse().slice(0, 20);
     const list = (await Promise.all(keys.map(k => s.get(k, { type: 'json' })))).filter(Boolean);
     return json({ channel: (await s.get('meta/recruit-channel', { type: 'json' }))?.id || '', recruits: list });
+  }
+  if (route === 'officer/art-refresh') {
+    // Build the dungeon and raid art list now instead of waiting for the hourly job (about 20 seconds per click).
+    const token = await blizzToken(s);
+    if (!token) return json({ error: 'Blizzard game data isn’t available right now.' }, 503);
+    const start = Date.now(), left = () => 20000 - (Date.now() - start);
+    const st = await instancesStep(s, token, left);
+    if (st.done && left() > 6000) await sourcesStep(s, token, left).catch(() => null);
+    return json({ ns: st.ns, done: !!st.done, left: (st.todo || []).length, total: (st.list || []).length,
+      instances: (await instanceList(s)).map(x => ({ id: x.id, name: x.name, kind: x.kind })) });
   }
   if (route === 'officer/board-refresh') {
     const ev = await EV.getEvent(s, clean(body.id, 80));
