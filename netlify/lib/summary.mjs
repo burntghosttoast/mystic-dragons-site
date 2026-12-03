@@ -104,13 +104,16 @@ export async function buildSummary(s, ev, room = 990) {
   // Each kind of event looks different: its own colour stripe and a label above the title.
   const kind = ev.type !== 'raid' ? { label: '🎉 GUILD EVENT · NO DKP', color: 0x8B7FD6 } : ev.optional ? { label: '🌿 OPTIONAL RAID · DKP', color: 0xA3BC6E } : { label: '⚔️ RAID NIGHT', color: 0xD96A5F };
   const banner = await bannerFor(s, ev).catch(() => '');
+  const head = `${timeLabel(ev.start)}–${timeLabel(ev.end)} ET${ev.note ? '\n\n' + String(ev.note).slice(0, 600) : ''}`;
+  const counts = `**${yes.length}** ${label(ev, 'Yes').toLowerCase()} · **${maybe.length}** ${label(ev, 'Probably').toLowerCase()} · **${unsure.length}** not sure\n${chars.length - rows.length} of ${chars.length} members haven’t signed up${ev.type === 'raid' ? ` · ${at60} are level 60` : ''}`;
   const embed = {
     author: { name: kind.label },
     title: `${dayLabel(ev)} · ${ev.title}` + (when ? ` · ${when}` : ''),
     url: `https://mysticdragons.org/events?event=${encodeURIComponent(ev.id)}`,
     color: kind.color,
     ...(banner ? { image: { url: banner } } : {}),
-    description: `${timeLabel(ev.start)}–${timeLabel(ev.end)} ET${ev.note ? '\n\n' + String(ev.note).slice(0, 600) + '\n' : ''}\n**${yes.length}** ${label(ev, 'Yes').toLowerCase()} · **${maybe.length}** ${label(ev, 'Probably').toLowerCase()} · **${unsure.length}** not sure\n${chars.length - rows.length} of ${chars.length} members haven’t signed up${ev.type === 'raid' ? ` · ${at60} are level 60` : ''}`,
+    description: `${head}\n\n${counts}`,
+    _head: head, _counts: counts,
     fields,
     footer: { text: `Bold = ${label(ev, 'Yes').toLowerCase()}, italic = ${label(ev, 'Probably').toLowerCase()}. Icons after “also” are other specs they’ll play; (+N) is how many more could fill that role. Sign up or change your answer at mysticdragons.org/events` }
   };
@@ -118,6 +121,18 @@ export async function buildSummary(s, ev, room = 990) {
   const size = e => (e.title || '').length + (e.description || '').length + (e.footer?.text || '').length + e.fields.reduce((n, f) => n + f.name.length + f.value.length, 0);
   if (size(embed) > 5800 && room > 300) return buildSummary(s, ev, room - 200);
   return embed;
+}
+
+// The signup post as Discord embeds. With a banner, it's two cards that read as one: the header with the art
+// right under it, then the signup lists, so the art stays near the top however long the lists get.
+export async function buildPost(s, ev) {
+  const e = await buildSummary(s, ev);
+  const { _head, _counts, ...one } = e;
+  if (!e.image) return [one];
+  return [
+    { author: e.author, title: e.title, url: e.url, color: e.color, description: _head, image: e.image },
+    { color: e.color, description: _counts, fields: e.fields, footer: e.footer }
+  ];
 }
 
 // Our server's emoji codes (built in, plus any officers pasted on the officer page).
