@@ -11,7 +11,7 @@ import * as EV from '../lib/events.mjs';
 import { backup as dkpBackup } from '../lib/dkpbackup.mjs';
 import * as DKP from '../lib/dkp.mjs';
 import { makeLock, checkLock, tooMany, failed } from '../lib/lock.mjs';
-import { blizzToken, bget, iconFor, recipeDetail, RECIPE_V } from '../lib/gamedata.mjs';
+import { blizzToken, bget, iconFor, itemLevelFor, recipeDetail, RECIPE_V } from '../lib/gamedata.mjs';
 
 const CLASSES = {
   Warrior: ['Tank', 'Melee DPS'], Paladin: ['Tank', 'Healer', 'Melee DPS'], Hunter: ['Ranged DPS', 'Melee DPS'],
@@ -43,7 +43,7 @@ const PROFILE_EVERY_MS = 6 * 60 * 60 * 1000;
 const PROF_EVERY_MS = 6 * 60 * 60 * 1000; // professions and known recipes
 const PROF_V = 2; // bump to re-collect professions after format changes
 const INFO_TTL_MS = 30 * 60 * 1000;
-const INFO_V = 5; // bump to refresh cached game data after format changes
+const INFO_V = 6; // bump to refresh cached game data after format changes
 
 const store = () => getStore({ name: 'guild', consistency: 'strong' });
 const slug = n => String(n || '').trim().toLowerCase().normalize('NFKC').replace(/\s+/g, ' ');
@@ -201,7 +201,11 @@ async function syncGuild(s, force) {
           upd.faction = clean(prof.faction?.name, 16);
           if ((prof.level || 0) >= 50) { // item level and enchants for the roster
             const eq = await bget(token, `/profile/wow/character/${encodeURIComponent(c.bslug)}/equipment`);
-            if ((eq.body?.equipped_items || []).length) { const g = gearSummary(eq.body.equipped_items.map(fromBlizzard)); upd.gear = { ...g, ilvl: g.ilvl ?? prof.equipped_item_level ?? null, at: Date.now() }; }
+            if ((eq.body?.equipped_items || []).length) {
+              const items = eq.body.equipped_items.map(fromBlizzard);
+              await Promise.all(items.map(async it => { if (!it.level && it.id) it.level = await itemLevelFor(s, token, it.id).catch(() => null); }));
+              const g = gearSummary(items); upd.gear = { ...g, ilvl: g.ilvl ?? prof.equipped_item_level ?? null, at: Date.now() };
+            }
           }
         }
         await s.setJSON(`char/${c.key}`, upd);
@@ -230,17 +234,19 @@ async function syncGuild(s, force) {
 // Forever's own namespace first, then Classic and Retail (item ids are shared).
 async function addIcons(s, token, info) {
   const ids = [...new Set((info.equipment || []).map(it => it.id).filter(Boolean))];
-  const icons = await Promise.all(ids.map(async id => [id, await iconFor(s, token, id)]));
-  const map = Object.fromEntries(icons);
-  (info.equipment || []).forEach(it => { it.icon = map[it.id] || ''; });
-  info.icons_v = 2;
+  const got = await Promise.all(ids.map(async id => [id, await iconFor(s, token, id), await itemLevelFor(s, token, id).catch(() => null)]));
+  const icon = Object.fromEntries(got.map(g => [g[0], g[1]])), lvl = Object.fromEntries(got.map(g => [g[0], g[2]]));
+  (info.equipment || []).forEach(it => { it.icon = icon[it.id] || ''; if (!it.level && lvl[it.id]) it.level = lvl[it.id]; });
+  info.gear = gearSummary(info.equipment);
+  if (info.gear.ilvl == null && info.profile?.item_level) info.gear.ilvl = info.profile.item_level;
+  info.icons_v = 3;
 }
 
 // Everything Blizzard has on one character, cached for half an hour.
 async function characterInfo(s, c) {
   const cached = await s.get(`info/${c.key}`, { type: 'json' });
   if (cached && cached.v === INFO_V && Date.now() - cached.at < INFO_TTL_MS) {
-    if (cached.available && cached.icons_v !== 2) {
+    if (cached.available && cached.icons_v !== 3) {
       const token = await blizzToken(s);
       if (token) { await addIcons(s, token, cached); await s.setJSON(`info/${c.key}`, cached); }
     }
@@ -300,8 +306,6 @@ async function characterInfo(s, c) {
       stats: [...(cat.statistics || []), ...(cat.sub_categories || []).flatMap(sc => sc.statistics || [])].map(st => ({ name: st.name, value: st.quantity }))
     })).filter(cat => cat.stats.length)
   };
-  info.gear = gearSummary(info.equipment);
-  if (info.gear.ilvl == null && info.profile?.item_level) info.gear.ilvl = info.profile.item_level;
 
   await addIcons(s, token, info);
   await s.setJSON(`info/${c.key}`, info);

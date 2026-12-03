@@ -44,6 +44,20 @@ export async function iconFor(s, token, id) {
   return /^https:\/\//.test(url || '') ? url : '';
 }
 
+// An item's item level from game data (the character API leaves it out for Forever). Kept forever once found.
+export async function itemLevelFor(s, token, id) {
+  const k = `ilvl/${id}`, got = await s.get(k);
+  if (got && !got.startsWith('none:')) return Number(got) || null;
+  if (got && Date.now() - Number(got.slice(5)) < 86400000) return null;
+  let lvl = null;
+  for (const ns of [STATIC, 'static-classic1x-us', 'static-us']) {
+    const r = await bget(token, `/data/wow/item/${id}`, ns);
+    if (r.body?.level) { lvl = r.body.level; break; }
+  }
+  await s.set(k, lvl ? String(lvl) : 'none:' + Date.now());
+  return lvl;
+}
+
 const nm = o => (typeof o?.name === 'object' ? o.name?.en_US : o?.name) ?? '';
 const ds = x => x?.display_string || x?.display?.display_string || '';
 

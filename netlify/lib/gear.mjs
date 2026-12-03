@@ -29,10 +29,17 @@ export function gearSummary(items) {
   return { ilvl: avgItemLevel(items), ench: has, enchOf: can };
 }
 
-// Blizzard's equipped_items → the fields above.
+// Blizzard's equipped_items → what the site keeps (enough for an in-game style tooltip).
+const ds = x => x?.display_string || x?.display?.display_string || '';
 export const fromBlizzard = it => ({
   slotType: it.slot?.type || '', slot: it.slot?.name || '', inv: it.inventory_type?.type || '',
   quality: it.quality?.type || '', level: it.level?.value ?? null, name: it.name || '', id: it.item?.id ?? null,
-  stats: (it.stats || []).map(st => st.display?.display_string).filter(Boolean),
-  enchant: (it.enchantments || []).filter(e => !/^Socket|gem/i.test(e.enchantment_slot?.type || '')).map(e => e.display_string).filter(Boolean)
+  stats: (it.stats || []).map(ds).filter(Boolean),
+  enchant: (it.enchantments || []).filter(e => !/^Socket|gem/i.test(e.enchantment_slot?.type || '')).map(e => e.display_string).filter(Boolean),
+  binding: it.binding?.name || '', slotName: it.inventory_type?.name || '', type: it.item_subclass?.name || '',
+  armor: ds(it.armor), damage: ds(it.weapon?.damage), speed: ds(it.weapon?.attack_speed), dps: ds(it.weapon?.dps),
+  durability: ds(it.durability), req: ds(it.requirements?.level), classes: ds(it.requirements?.playable_classes),
+  spells: (it.spells || []).map(sp => sp.description).filter(Boolean),
+  set: it.set ? { name: ds(it.set), items: (it.set.items || []).map(x => ({ name: x.item?.name || '', on: !!x.is_equipped })), bonus: (it.set.effects || []).map(e => ({ text: e.display_string || '', on: !!e.is_active })) } : null,
+  description: it.description || ''
 });
