@@ -1012,7 +1012,7 @@ export default async (req, context) => {
       await s.setJSON(`contact-rate/${ip}`, [...recent, Date.now()]);
       const at = new Date().toISOString();
       const r = { id: at.replace(/\D/g, '').slice(0, 14) + Math.random().toString(36).slice(2, 6), at, game: b.game === 'retail' ? 'retail' : 'forever',
-        discord, character: clean(b.character, 40), raid: ['yes', 'no', 'maybe'].includes(b.raid) ? b.raid : '', message, takenBy: '' };
+        discord, character: clean(b.character, 40), cls: ['Warrior','Paladin','Hunter','Rogue','Priest','Shaman','Mage','Warlock','Druid'].includes(b.cls) ? b.cls : '', raid: ['yes', 'no', 'maybe'].includes(b.raid) ? b.raid : '', message, takenBy: '' };
       const posted = await postRecruit(s, r).catch(e => ({ error: String(e.message || e) }));
       if (posted.error) r.postError = posted.error;
       await s.setJSON(`recruit/${r.id}`, r);

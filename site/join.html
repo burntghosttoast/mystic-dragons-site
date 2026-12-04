@@ -87,6 +87,7 @@ p{margin:0}
 <div style="display: flex; flex-wrap: wrap; gap: 14px">
 <label class="jl"><span>YOUR DISCORD USERNAME</span><input class="jin" id="jfDiscord" maxlength="40" autocomplete="off" required></label>
 <label class="jl"><span>CHARACTER <span style="letter-spacing:.05em;color:#6F665F">(OPTIONAL)</span></span><input class="jin" id="jfChar" maxlength="40" autocomplete="off"></label>
+<label class="jl"><span>CLASS <span style="letter-spacing:.05em;color:#6F665F">(OPTIONAL)</span></span><select class="jin" id="jfClass"><option value="">Pick one</option><option>Warrior</option><option>Paladin</option><option>Hunter</option><option>Rogue</option><option>Priest</option><option>Shaman</option><option>Mage</option><option>Warlock</option><option>Druid</option></select></label>
 </div>
 <div class="jl" style="flex: none"><span>LOOKING TO RAID?</span><div class="jr" role="radiogroup"><label><input type="radio" name="raid" value="yes">Yes</label><label><input type="radio" name="raid" value="no">No</label><label><input type="radio" name="raid" value="maybe">Not sure yet</label></div></div>
 <label class="jl" style="flex: none"><span>MESSAGE</span><textarea class="jin" id="jfMsg" rows="5" maxlength="1500" placeholder="A bit about you and why you’d like to join. Coming with a friend in the guild? Tell us who." style="resize: vertical"></textarea></label>
@@ -131,7 +132,7 @@ p{margin:0}
   if(!raid){out.textContent='Let us know if you’re looking to raid.';return}
   if($('jfMsg').value.trim().length<10){out.textContent='Tell us a bit more in your message.';$('jfMsg').focus();return}
   btn.disabled=true;out.textContent='Sending…';
-  try{var r=await fetch('/api/contact',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({discord:$('jfDiscord').value,character:$('jfChar').value,raid:raid,message:$('jfMsg').value,website:$('jfWeb').value})});
+  try{var r=await fetch('/api/contact',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({discord:$('jfDiscord').value,character:$('jfChar').value,cls:$('jfClass').value,raid:raid,message:$('jfMsg').value,website:$('jfWeb').value})});
    var d=await r.json().catch(function(){return{}});if(!r.ok)throw new Error(d.error||'Something went wrong. Try again in a bit.');
    $('jf').innerHTML='<p style="color:#F1ECE6;font-size:18px">Sent, thanks!</p><p style="color:#CFC7BE">One of us will reach out on Discord. Keep an eye out for a friend request or message, and check that your Discord accepts messages from people you don’t share a server with.</p>'}
   catch(x){out.textContent=x.message;btn.disabled=false}});
