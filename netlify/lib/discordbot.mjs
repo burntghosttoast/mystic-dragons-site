@@ -181,6 +181,8 @@ const rcEmbed = r => ({
   fields: [
     { name: 'Discord', value: '`' + String(r.discord).replace(/`/g, '') + '`', inline: true },
     ...(r.character || r.cls ? [{ name: 'Character', value: [r.character, r.cls ? `(${r.cls})` : ''].filter(Boolean).join(' ').slice(0, 100), inline: true }] : []),
+    ...(r.main ? [{ name: 'Main spec', value: `${r.main}${r.mainRole ? ` (${r.mainRole})` : ''}`.slice(0, 100), inline: true }] : []),
+    ...((r.also || []).length ? [{ name: 'Willing to play', value: r.also.join(', ').slice(0, 200), inline: true }] : []),
     ...(r.raid ? [{ name: 'Looking to raid', value: RC_RAID[r.raid] || r.raid, inline: true }] : [])
   ],
   footer: { text: r.takenBy ? `Taken by ${r.takenBy}. Reach out to them on Discord.` : 'Nobody has this yet. Take it, then reach out to them on Discord.' },
