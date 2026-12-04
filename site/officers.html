@@ -1075,7 +1075,8 @@ function drawPl(){
  const chars=(data.characters||[]).filter(c=>c.key);
  const byKey=Object.fromEntries(chars.map(c=>[c.key,c]));
  const ok=c=>{const a=PL.answers[c.key];
-  if(c.level<min)return false;if(!alts&&c.alt_of)return false;if(role&&c.main_role!==role&&!(c.also_play||[]).includes(role))return false;if(cls&&c.cls!==cls)return false;if(q&&!c.name.toLowerCase().includes(q))return false;
+  if(c.level<min&&!a)return false;if(!alts&&c.alt_of&&!a)return false; // whoever answered for this event always shows, alt or not
+  if(role&&c.main_role!==role&&!(c.also_play||[]).includes(role))return false;if(cls&&c.cls!==cls)return false;if(q&&!c.name.toLowerCase().includes(q))return false;
   if(ans==='yes')return a==='Yes';if(ans==='yesmaybe')return a==='Yes'||a==='Probably';if(ans==='any')return!!a;if(ans==='none')return!a;return true};
  const rank={Yes:0,Probably:1,'Not sure yet':2};
  const pool=chars.filter(c=>!PL.plan[c.key]&&ok(c)).sort((a,b)=>(rank[PL.answers[a.key]]??3)-(rank[PL.answers[b.key]]??3)||G.ORDER.indexOf(a.main_role)-G.ORDER.indexOf(b.main_role)||a.name.localeCompare(b.name));
