@@ -111,6 +111,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 <p style="font-size: 16px; color: #AEA49A">Let us know if you’re in so we can plan.</p></div>
 <div id="evBar" style="display: flex; flex-wrap: wrap; gap: 10px"></div>
 <div id="evBanner" style="display: none; position: relative; border-radius: 8px; overflow: hidden; border: 1px solid #362D2A; aspect-ratio: 3 / 1; max-height: 260px; background: #151213"><img id="evBannerImg" alt="" style="width: 100%; height: 100%; object-fit: cover; display: block"><div style="position: absolute; inset: auto 0 0 0; padding: 28px 18px 12px; background: linear-gradient(transparent, rgba(18,16,17,.92))"><span id="evBannerLab" style="font-family: 'Barlow Condensed', sans-serif; font-weight: 600; font-size: 13px; letter-spacing: .2em"></span><div id="evBannerTitle" style="font-family: 'Cinzel', Georgia, serif; font-weight: 700; font-size: clamp(20px, 3vw, 28px); color: #F1ECE6"></div></div></div>
+<div id="evRoster" style="display: none; background: #1B1716; border: 1px solid #4A3F2C; border-top: 3px solid #CDB07C; border-radius: 8px; padding: 18px 20px; flex-direction: column; gap: 12px"></div>
 </div>
 </section>
 
@@ -206,6 +207,12 @@ function drawEvent(){
  $('rTitle').textContent=`Who’s in: ${e.title}`;
  // The same art as the event's Discord post, when it has some.
  const k=e.type!=='raid'?['GUILD EVENT · NO DKP','#B3AAF0']:e.optional?['OPTIONAL RAID · DKP','#A3BC6E']:['RAID NIGHT','#D96A5F'];
+ const R=e.roster;
+ if(R&&R.groups&&R.groups.length){
+  const me=new Set((G.mine?G.mine():[]).map(c=>c.key));
+  $('evRoster').innerHTML=`<div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;align-items:baseline"><span style="font-family:'Barlow Condensed',sans-serif;font-weight:600;font-size:14px;letter-spacing:.2em;color:#CDB07C">📋 FINAL ROSTER</span><span style="font-size:13px;color:#8F857C">Posted ${G.esc(new Date(R.at).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))}</span></div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px">${R.groups.map(g=>`<div style="display:flex;flex-direction:column;gap:6px"><strong style="font-family:Cinzel,Georgia,serif;color:#F1ECE6">${G.esc(g.name)}</strong>${g.slots.map(x=>`<div>${x.slot?`<div style="font-size:12px;letter-spacing:.16em;color:#8F857C;font-family:'Barlow Condensed',sans-serif;font-weight:600">${G.esc(x.slot.toUpperCase())}</div>`:''}${x.people.map(p=>`<div style="color:${G.COLOR[p.cls]||'#F1ECE6'};${me.has(p.key)?'font-weight:700':''}">${G.esc(p.name)}${p.spec?` <span style="color:#8F857C;font-size:13px">${G.esc(p.spec)}</span>`:''}${me.has(p.key)?' <span style="color:#CDB07C;font-size:12px">(you)</span>':''}</div>`).join('')}</div>`).join('')}</div>`).join('')}</div><p style="font-size:14px;color:#8F857C">Can’t make it after all? Let an officer know as soon as you can.</p>`;
+  $('evRoster').style.display='flex';
+ }else $('evRoster').style.display='none';
  if(e.banner){$('evBannerImg').src=e.banner;$('evBannerLab').textContent=k[0];$('evBannerLab').style.color=k[1];$('evBannerTitle').textContent=`${e.when.split(',').slice(0,2).join(',')} · ${e.title}`;$('evBanner').style.display='block'}else $('evBanner').style.display='none';
 }
 $('evBar').addEventListener('click',async e=>{const b=e.target.closest('[data-ev]');if(!b)return;evId=b.dataset.ev;

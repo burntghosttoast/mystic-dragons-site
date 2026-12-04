@@ -462,6 +462,10 @@ async function officerRoute(s, route, body, reqUrl = '') {
       { name: 'Bench', slots: [{ slot: '', people: Object.entries(plan).filter(([k, v]) => chars[k] && v === 'Bench').map(([k]) => chars[k]).sort(byName) }] }];
     const r = await postRoster(s, ev, groups, body.fresh ? (ev.roster?.channel || ev.board?.channel) : '');
     if (r.error) return json({ error: r.error }, 400);
+    // What's posted is what the Events page shows; work-in-progress edits stay private until posted again.
+    const fresh = (await EV.getEvent(s, ev.id)) || ev;
+    fresh.rosterSnap = { at: new Date().toISOString(), groups: groups.map(g => ({ name: g.name, slots: g.slots.map(x => ({ slot: x.slot, people: x.people.map(c => ({ key: c.key, name: c.name, cls: c.cls, spec: c.main_spec || '' })) })).filter(x => x.people.length) })).filter(g => g.slots.length) };
+    await EV.saveEvent(s, fresh);
     await log(s, 'roster-post', ev.title, 'officer', { by: who, event: ev.id });
     return json({ ok: true, updated: !!r.updated });
   }
@@ -1075,7 +1079,7 @@ export default async (req, context) => {
           ...publicChar(c), locked: !!c.lock || lockedMain.has(c.alt_of), lock_via: !c.lock && lockedMain.has(c.alt_of) ? c.alt_of : undefined,
           signup: signPublic(sign[i])
         })),
-        event: ev ? { ...evPublic(ev), banner: await bannerFor(s, ev).catch(() => '') } : null,
+        event: ev ? { ...evPublic(ev), banner: await bannerFor(s, ev).catch(() => ''), roster: ev.rosterSnap || null } : null,
         events: (await EV.upcoming(s)).map(evPublic),
         synced_at: sync && sync.ok ? sync.at : null,
         aliases: (await s.get('meta/aliases', { type: 'json' })) || {}
