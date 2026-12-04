@@ -7,7 +7,7 @@ import { instanceList, customPlaces, bannerFor } from '../lib/banners.mjs';
 // - Raid signups and a change log live in Netlify Blobs (store "guild").
 import { getStore } from '@netlify/blobs';
 import { DEFAULT_CODES } from '../lib/summary.mjs';
-import { handleDiscord, refreshBoard, postReminder, registerCommands, voiceChannels, syncDiscordEvent, postBoard, deleteDiscordEvent, textChannels, postRecruit, updateRecruitPost } from '../lib/discordbot.mjs';
+import { handleDiscord, refreshBoard, postReminder, registerCommands, voiceChannels, syncDiscordEvent, postBoard, deleteDiscordEvent, textChannels, postRecruit, updateRecruitPost, postRoster } from '../lib/discordbot.mjs';
 import * as EV from '../lib/events.mjs';
 import { backup as dkpBackup } from '../lib/dkpbackup.mjs';
 import * as DKP from '../lib/dkp.mjs';
@@ -425,6 +425,45 @@ async function officerRoute(s, route, body, reqUrl = '') {
       instances: (await instanceList(s)).map(x => ({ id: x.id, name: x.name, kind: x.kind })),
       instancesFrom: await (async () => { const st = await s.get('meta/instances', { type: 'json' }); return st ? { ns: st.ns, done: !!st.done, left: (st.todo || []).length, total: (st.list || []).length } : null; })()
     });
+  }
+  if (route === 'officer/plan') {
+    // Raid planner: who answered what for an event, and which group each character is planned for.
+    // Saving also sets the Group on signups, so the Events tab shows the same plan.
+    const ev = body.event ? await EV.getEvent(s, clean(body.event, 80)) : null;
+    if (!ev) return json({ answers: {}, plan: {} });
+    const key = `plan/${ev.id}`;
+    let plan = (await s.get(key, { type: 'json' })) || { groups: {} };
+    const { blobs } = await s.list({ prefix: `signup/${ev.id}/` });
+    const signs = Object.fromEntries((await Promise.all(blobs.map(async b => [b.key.split('/').pop(), await s.get(b.key, { type: 'json' })]))).filter(x => x[1]));
+    if (body.set && typeof body.set === 'object') {
+      for (const [k, g] of Object.entries(body.set).slice(0, 80)) {
+        const ck = clean(k, 40), grp = clean(g, 50), gname = grp.split('|')[0]; // "Fang|Tank": group and slot
+        if (grp) plan.groups[ck] = grp; else delete plan.groups[ck];
+        if (signs[ck]) { signs[ck] = { ...signs[ck], group: gname || undefined }; await s.setJSON(`signup/${ev.id}/${ck}`, signs[ck]); }
+      }
+      plan = { ...plan, by: who, at: new Date().toISOString() };
+      await s.setJSON(key, plan);
+    }
+    // Signups planned on the Events tab count too.
+    for (const [k, sg] of Object.entries(signs)) if (sg.group && !plan.groups[k]) plan.groups[k] = sg.group; // no slot yet: the planner uses their main role
+    return json({ answers: Object.fromEntries(Object.entries(signs).map(([k, sg]) => [k, EV.answerOf(sg)])), plan: plan.groups, by: plan.by || '', at: plan.at || '', roster: ev.roster || null });
+  }
+  if (route === 'officer/plan-post') {
+    // Post (or update) the final roster for an event in Discord, from the saved plan.
+    const ev = await EV.getEvent(s, clean(body.event, 80));
+    if (!ev) return json({ error: 'That event isn’t there anymore.' }, 404);
+    const plan = (await s.get(`plan/${ev.id}`, { type: 'json' }))?.groups || {};
+    const chars = Object.fromEntries((await allChars(s)).map(c => [c.key, c]));
+    const names = String((await DKP.settings(s)).groups || 'Fang, Claw').split(',').map(x => x.trim()).filter(Boolean);
+    const slotOf = c => c.main_role === 'Tank' || c.main_role === 'Healer' ? c.main_role : 'DPS';
+    const byName = (a, b) => a.name.localeCompare(b.name);
+    const groups = [...names.map(g => ({ name: g, slots: ['Tank', 'Healer', 'DPS'].map(sl => ({ slot: sl === 'Tank' ? 'Tanks' : sl === 'Healer' ? 'Healers' : 'DPS',
+      people: Object.entries(plan).filter(([k, v]) => chars[k] && v.split('|')[0] === g && (v.split('|')[1] || slotOf(chars[k])) === sl).map(([k]) => chars[k]).sort(byName) })) })),
+      { name: 'Bench', slots: [{ slot: '', people: Object.entries(plan).filter(([k, v]) => chars[k] && v === 'Bench').map(([k]) => chars[k]).sort(byName) }] }];
+    const r = await postRoster(s, ev, groups, body.fresh ? (ev.roster?.channel || ev.board?.channel) : '');
+    if (r.error) return json({ error: r.error }, 400);
+    await log(s, 'roster-post', ev.title, 'officer', { by: who, event: ev.id });
+    return json({ ok: true, updated: !!r.updated });
   }
   const c = body.key ? await s.get(`char/${clean(body.key, 40)}`, { type: 'json' }) : null;
   if (route === 'officer/signup-group') {

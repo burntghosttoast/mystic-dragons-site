@@ -178,6 +178,27 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 <input type="file" id="bnFile" accept="image/png,image/jpeg,image/webp" hidden>
 </div>
 
+<!-- RAID PLANNER -->
+<div data-tab="planner" hidden style="display: flex; flex-direction: column; gap: 14px">
+<div class="md-card" style="gap: 12px">
+<div style="display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: flex-end">
+<label style="display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: #AEA49A">Event<select class="md-in" id="plEv" style="min-width: 240px"></select></label>
+<label style="display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: #AEA49A">Signed up<select class="md-in" id="plAns"><option value="yesmaybe">Yes or probably</option><option value="yes">Yes only</option><option value="any">Any answer</option><option value="none">Haven’t answered</option><option value="all">Everyone</option></select></label>
+<label style="display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: #AEA49A">Level <span id="plMinOut" style="color: #F1ECE6"></span><input type="range" id="plMin" min="1" max="60" step="1" value="55" style="width: 180px"></label>
+<label style="display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: #AEA49A">Role<select class="md-in" id="plRole"><option value="">All roles</option><option>Tank</option><option>Healer</option><option>Melee DPS</option><option>Ranged DPS</option></select></label>
+<label style="display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: #AEA49A">Class<select class="md-in" id="plCls"><option value="">All classes</option></select></label>
+<label style="display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: #AEA49A">Search<input class="md-in" id="plQ" placeholder="Name" style="width: 150px"></label>
+<label style="display: flex; gap: 8px; align-items: center; font-size: 14px; color: #CFC7BE; min-height: 40px"><input type="checkbox" id="plAlts"> Show alts</label>
+</div>
+<p id="plNote" style="font-size: 14px; color: #8F857C">Each person shows their main role (filled) and roles they’re willing to play. Click a group letter to put them in that group’s slot for their main role, or drag them straight onto a Tank, Healer or DPS slot. In a group, the T / H / D buttons move them to another role they play. Plans save on their own and show as the Group on the Events tab. It’s only a plan: attendance comes from who’s really in the raid.</p>
+</div>
+<div style="display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); gap: 16px; align-items: start" id="plWrap">
+<div class="md-card" style="gap: 8px"><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><span class="md-lab">AVAILABLE</span><span id="plCount" style="font-size:13px;color:#8F857C"></span></div><div id="plPool" data-drop="" style="display: flex; flex-direction: column; gap: 4px; min-height: 80px"></div></div>
+<div style="display: flex; flex-direction: column; gap: 12px"><div id="plGroups" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px"></div><div style="display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center"><button type="button" class="rs-btn rs-btn-p" id="plPost">POST FINAL ROSTER IN DISCORD</button><button type="button" class="rs-btn" id="plCopy">COPY AS TEXT</button><button type="button" class="link-btn" id="plClear">Clear this plan</button><span id="plPosted" style="font-size:13px;color:#8F857C"></span></div></div>
+</div>
+</div>
+<style>@media(max-width:900px){#plWrap{grid-template-columns:minmax(0,1fr)!important}}.pl-row{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:5px;background:#1E1917;cursor:grab;font-size:14px}.pl-row.drag{opacity:.4}.over{outline:2px dashed #CDB07C}.pl-b{min-width:28px;min-height:28px;border:1px solid #362D2A;border-radius:4px;background:#121011;color:#CFC7BE;font:600 13px 'Barlow Condensed',sans-serif;cursor:pointer}.pl-b:hover{border-color:#CDB07C;color:#F1ECE6}</style>
+
 <!-- JOIN MESSAGES -->
 <div data-tab="recruits" hidden style="display: flex; flex-direction: column; gap: 14px">
 <p style="color: #CFC7BE">Messages from the Join us page. The bot posts each one in the channel below with an <strong style="color:#F1ECE6">I’ll take this one</strong> button, so everyone can see who’s reaching out to who. Taking one here or in Discord shows in both places. Reply to them on Discord using the username they gave.</p>
@@ -395,12 +416,12 @@ $('login').addEventListener('submit',async e=>{
 $('logout').addEventListener('click',()=>{saveSess(null);showLogin()});
 $('refresh').addEventListener('click',()=>load());
 
-const TABS=[['signups','Events'],['dkp','DKP'],['characters','Characters'],['recruits','Join messages'],['banners','Banners'],['log','Change log'],['board','Bulletin board']];
+const TABS=[['signups','Events'],['planner','Raid planner'],['dkp','DKP'],['characters','Characters'],['recruits','Join messages'],['banners','Banners'],['log','Change log'],['board','Bulletin board']];
 function drawTabs(){
  $('tabs').innerHTML=TABS.map(([k,l])=>`<button type="button" data-t="${k}" role="tab" aria-selected="${tab===k}" style='${G.chipStyle(tab===k)}'>${l.toUpperCase()}</button>`).join('');
  document.querySelectorAll('[data-tab]').forEach(el=>{el.hidden=el.dataset.tab!==tab});
 }
-$('tabs').addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(!b)return;tab=b.dataset.t;drawTabs();if(tab==='board')loadBoard();if(tab==='dkp')loadDkp();if(tab==='recruits')loadRc();if(tab==='banners')loadBn()});
+$('tabs').addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(!b)return;tab=b.dataset.t;drawTabs();if(tab==='board')loadBoard();if(tab==='dkp')loadDkp();if(tab==='recruits')loadRc();if(tab==='banners')loadBn();if(tab==='planner')loadPl()});
 
 function confirmBtn(btn,label,fn){
  if(!btn.dataset.sure){btn.dataset.sure='1';const old=btn.textContent;btn.textContent=label;setTimeout(()=>{delete btn.dataset.sure;btn.textContent=old},4000);return}
@@ -898,7 +919,7 @@ $('botSetup').addEventListener('click',async()=>{
 });
 $('postNow').addEventListener('click',()=>confirmBtn($('postNow'),'POST IT?',async()=>{try{await oapi('post-summary',{event:evNow()?.id});$('msg').textContent='Posted a signup reminder to Discord.'}catch(e){$('msg').textContent=e.message}}));
 async function load(){
- try{data=await oapi('data',{event:evCur});evCur=data.event?.id||evCur;$('app').hidden=false;$('whoLine').textContent='Logged in as '+(sess.who||'Officer')+'.';drawTabs();drawSignups();drawChars();drawLog();if(tab==='board')loadBoard();if(tab==='dkp')loadDkp();if(tab==='recruits')loadRc();if(tab==='banners')loadBn();if(!CP.inited){CP.inited=true;cpInit()}}
+ try{data=await oapi('data',{event:evCur});evCur=data.event?.id||evCur;$('app').hidden=false;$('whoLine').textContent='Logged in as '+(sess.who||'Officer')+'.';drawTabs();drawSignups();drawChars();drawLog();if(tab==='board')loadBoard();if(tab==='dkp')loadDkp();if(tab==='recruits')loadRc();if(tab==='banners')loadBn();if(tab==='planner')loadPl();if(!CP.inited){CP.inited=true;cpInit()}}
  catch(e){if(!$('login').hidden)return;$('msg').textContent=e.message}
 }
 if(sess&&sess.token)load();else showLogin();
@@ -1020,6 +1041,79 @@ $('bnFile').addEventListener('change',async()=>{const f=$('bnFile').files[0],car
  catch(x){$('msg').textContent=x.message}});
 
 $('bnCheck').addEventListener('click',async()=>{$('bnCheckOut').textContent='Asking Blizzard…';try{const d=await oapi('art-check');$('bnCheckOut').textContent=d.out.map(o=>`${o.ns}: expansion list ${o.expansions}${o.expansionNames.length?' ('+o.expansionNames.join(', ')+')':''} · dungeon/raid list ${o.instances}, ${o.count} places · Forever's new ones found: ${o.forever.length?o.forever.join(', '):'none'}`).join('\n')}catch(x){$('bnCheckOut').textContent=x.message}});
+
+// Raid planner: groups with Tank / Healer / DPS slots. Plan values are "Group|Slot" ("Bench" has no slot).
+const PL={ev:'',answers:{},plan:{},pend:{},timer:null,drag:''};
+const plGroups=()=>String((data&&data.groups)||'Fang, Claw').split(',').map(x=>x.trim()).filter(Boolean).concat(['Bench']);
+const SLOTS=[['Tank',2,2],['Healer',2,3],['DPS',5,6]]; // [slot, fewest, most]: only a guide, any number fits
+const slotOf=r=>r==='Tank'||r==='Healer'?r:r?'DPS':'DPS';
+const ANS_COL={Yes:'#A3BC6E',Probably:'#CDB07C','Not sure yet':'#8F857C'};
+const plWhere=k=>{const v=PL.plan[k]||'';const [g,sl]=v.split('|');return {g,sl}};
+const canSlots=c=>{const r=[c.main_role,...(c.also_play||[])].filter(Boolean).map(slotOf);return [...new Set(r)]};
+async function loadPl(){
+ if($('plCls').options.length<2)$('plCls').innerHTML='<option value="">All classes</option>'+G.CLASSES.map(c=>`<option>${c[0]}</option>`).join('');
+ const today=new Date().toLocaleDateString('en-CA',{timeZone:'America/New_York'});
+ const evs=(data.events||[]).filter(e=>e.date>=today).sort((a,b)=>a.date.localeCompare(b.date));
+ if(!PL.ev||!evs.some(e=>e.id===PL.ev))PL.ev=(evs.find(e=>e.type==='raid')||evs[0]||{}).id||'';
+ $('plEv').innerHTML=evs.map(e=>`<option value="${esc(e.id)}">${esc(e.title)} · ${esc(e.when||e.date)}</option>`).join('')||'<option value="">No upcoming events</option>';
+ $('plEv').value=PL.ev;
+ try{const r=await oapi('plan',{event:PL.ev});PL.answers=r.answers||{};PL.plan=r.plan||{};PL.roster=r.roster}catch(x){$('msg').textContent=x.message}
+ drawPl();plPostLabel();
+}
+const roleTag=(r,main)=>`<span style="font-size:11px;padding:0 5px;border-radius:3px;${main?'background:#3A302B;color:#F1ECE6;font-weight:600':'border:1px solid #362D2A;color:#AEA49A'}">${esc(r.replace(' DPS',''))}</span>`;
+function plRow(c,place){
+ const col=G.COLOR[c.cls]||'#F1ECE6',a=PL.answers[c.key];
+ const roles=roleTag(c.main_role||'?',true)+(c.also_play||[]).map(r=>roleTag(r,false)).join('');
+ let btns;
+ if(!place)btns=plGroups().map(g=>`<button type="button" class="pl-b" data-pl-set="${esc(c.key)}" data-g="${esc(g)}" title="Put in ${esc(g)}${g==='Bench'?'':' as '+esc(slotOf(c.main_role))}">${esc(g[0])}</button>`).join('');
+ else btns=(place.g!=='Bench'?canSlots(c).filter(sl=>sl!==place.sl).map(sl=>`<button type="button" class="pl-b" data-pl-set="${esc(c.key)}" data-g="${esc(place.g)}" data-sl="${sl}" title="Move to ${sl}">${sl[0]}</button>`).join(''):'')+`<button type="button" class="pl-b" data-pl-set="${esc(c.key)}" data-g="" title="Take out">✕</button>`;
+ return `<div class="pl-row" draggable="true" data-pl="${esc(c.key)}"><span style="width:4px;align-self:stretch;border-radius:2px;background:${col}"></span><span style="flex:1;min-width:0"><strong style="color:${col}">${esc(c.name)}</strong>${c.level<60?` <span style="color:#8F857C">${esc(c.level)}</span>`:''}${c.gear&&c.gear.ilvl?` <span style="font-size:12px;color:#8F857C">ilvl ${esc(c.gear.ilvl)}</span>`:''}<br><span style="display:inline-flex;flex-wrap:wrap;gap:3px;margin-top:2px">${roles}</span>${a?` <span style="font-size:12px;color:${ANS_COL[a]||'#8F857C'}">${esc(a)}</span>`:''}</span><span style="display:flex;gap:4px">${btns}</span></div>`;
+}
+function drawPl(){
+ const min=+$('plMin').value;$('plMinOut').textContent=min+'+';
+ const ans=$('plAns').value,role=$('plRole').value,cls=$('plCls').value,q=$('plQ').value.trim().toLowerCase(),alts=$('plAlts').checked;
+ const chars=(data.characters||[]).filter(c=>c.key);
+ const byKey=Object.fromEntries(chars.map(c=>[c.key,c]));
+ const ok=c=>{const a=PL.answers[c.key];
+  if(c.level<min)return false;if(!alts&&c.alt_of&&!a)return false; // whoever answered for this event shows even if marked as an alt
+  if(role&&c.main_role!==role&&!(c.also_play||[]).includes(role))return false;if(cls&&c.cls!==cls)return false;if(q&&!c.name.toLowerCase().includes(q))return false;
+  if(ans==='yes')return a==='Yes';if(ans==='yesmaybe')return a==='Yes'||a==='Probably';if(ans==='any')return!!a;if(ans==='none')return!a;return true};
+ const rank={Yes:0,Probably:1,'Not sure yet':2};
+ const pool=chars.filter(c=>!PL.plan[c.key]&&ok(c)).sort((a,b)=>(rank[PL.answers[a.key]]??3)-(rank[PL.answers[b.key]]??3)||G.ORDER.indexOf(a.main_role)-G.ORDER.indexOf(b.main_role)||a.name.localeCompare(b.name));
+ $('plPool').innerHTML=pool.map(c=>plRow(c,null)).join('')||'<p style="color:#8F857C;font-size:14px">Nobody matches these filters.</p>';
+ $('plCount').textContent=`${pool.length} shown`;
+ const members=(g,sl)=>Object.keys(PL.plan).filter(k=>byKey[k]&&plWhere(k).g===g&&(sl===undefined||(plWhere(k).sl||slotOf(byKey[k].main_role))===sl)).map(k=>byKey[k]).sort((a,b)=>a.name.localeCompare(b.name));
+ $('plGroups').innerHTML=plGroups().map(g=>{
+  const all=members(g),bench=g==='Bench';
+  const il=all.map(c=>c.gear&&c.gear.ilvl).filter(Boolean),avg=il.length?Math.round(il.reduce((x,y)=>x+y,0)/il.length):null;
+  const classes=G.CLASSES.map(c=>c[0]).filter(n=>all.some(c=>c.cls===n));
+  const body=bench?`<div data-drop="Bench" style="display:flex;flex-direction:column;gap:4px;min-height:40px">${all.map(c=>plRow(c,{g,sl:''})).join('')||'<span style="font-size:13px;color:#6F665F">Drop people here</span>'}</div>`
+   :SLOTS.map(([sl,lo,hi])=>{const m=members(g,sl);return `<div data-drop="${esc(g)}|${sl}" style="display:flex;flex-direction:column;gap:4px;padding:6px;border:1px solid #2A2321;border-radius:6px"><div style="display:flex;justify-content:space-between;font-size:13px"><span class="md-lab">${sl.toUpperCase()}</span><span style="color:${m.length>hi?'#CDB07C':m.length>=lo?'#A3BC6E':'#8F857C'}">${m.length} <span style="color:#6F665F">(${lo===hi?lo:lo+'–'+hi})</span></span></div>${m.map(c=>plRow(c,{g,sl})).join('')||'<span style="font-size:12px;color:#6F665F">Drop a '+sl.toLowerCase()+' here</span>'}</div>`}).join('');
+  return `<div class="md-card pl-grp" ${bench?'data-drop="Bench"':''} style="gap:8px;${bench?'border-style:dashed':''}"><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><strong style="font-family:Cinzel,Georgia,serif;color:#F1ECE6">${esc(g)}</strong><span style="font-size:13px;color:${!bench&&all.length>10?'#D96A5F':'#8F857C'}">${all.length}${bench?'':'/10'}${avg?' · avg ilvl '+avg:''}</span></div>${classes.length?`<div style="display:flex;flex-wrap:wrap;gap:4px">${classes.map(n=>`<span style="font-size:12px;padding:1px 6px;border-radius:3px;border:1px solid ${G.COLOR[n]};color:${G.COLOR[n]}">${n} ${all.filter(c=>c.cls===n).length}</span>`).join('')}</div>`:''}${body}</div>`}).join('');
+}
+function plSet(k,g,sl){const c=(data.characters||[]).find(x=>x.key===k);const v=!g?'':g==='Bench'?'Bench':`${g}|${sl||slotOf(c&&c.main_role)}`;if(v)PL.plan[k]=v;else delete PL.plan[k];PL.pend[k]=v;drawPl();clearTimeout(PL.timer);PL.timer=setTimeout(plSave,700)}
+async function plSave(){const set=PL.pend;PL.pend={};if(!Object.keys(set).length||!PL.ev)return;try{await oapi('plan',{event:PL.ev,set});$('msg').textContent='Plan saved.'}catch(x){$('msg').textContent=x.message;Object.assign(PL.pend,set)}}
+['plAns','plMin','plRole','plCls','plQ','plAlts'].forEach(id=>$(id).addEventListener('input',drawPl));
+$('plEv').addEventListener('change',async()=>{await plSave();PL.ev=$('plEv').value;loadPl()});
+$('plWrap').addEventListener('click',e=>{const b=e.target.closest('[data-pl-set]');if(b)plSet(b.dataset.plSet,b.dataset.g,b.dataset.sl)});
+$('plWrap').addEventListener('dragstart',e=>{const r=e.target.closest('[data-pl]');if(!r)return;PL.drag=r.dataset.pl;r.classList.add('drag');e.dataTransfer.effectAllowed='move'});
+$('plWrap').addEventListener('dragend',e=>{const r=e.target.closest('[data-pl]');if(r)r.classList.remove('drag');document.querySelectorAll('.over').forEach(x=>x.classList.remove('over'))});
+$('plWrap').addEventListener('dragover',e=>{const z=e.target.closest('[data-drop]');if(!z||!PL.drag)return;e.preventDefault();document.querySelectorAll('.over').forEach(x=>x!==z&&x.classList.remove('over'));z.classList.add('over')});
+$('plWrap').addEventListener('drop',e=>{const z=e.target.closest('[data-drop]');if(!z||!PL.drag)return;e.preventDefault();const [g,sl]=z.dataset.drop.split('|');plSet(PL.drag,g,sl);PL.drag=''});
+$('plCopy').addEventListener('click',async()=>{const byKey=Object.fromEntries((data.characters||[]).map(c=>[c.key,c]));const ev=(data.events||[]).find(e=>e.id===PL.ev);
+ const lines=[ev?`**${ev.title}** · ${ev.when||ev.date}`:''];
+ plGroups().forEach(g=>{const ks=Object.keys(PL.plan).filter(k=>byKey[k]&&plWhere(k).g===g);if(!ks.length)return;lines.push(`**${g}** (${ks.length})`);
+  if(g==='Bench'){lines.push(ks.map(k=>byKey[k].name).join(', '));return}
+  SLOTS.forEach(([sl])=>{const m=ks.filter(k=>(plWhere(k).sl||slotOf(byKey[k].main_role))===sl).map(k=>byKey[k]);if(m.length)lines.push(`${sl}: `+m.map(c=>`${c.name}${c.main_spec?' ('+c.main_spec+')':''}`).join(', '))})});
+ const txt=lines.filter(Boolean).join('\n');
+ try{await navigator.clipboard.writeText(txt);$('msg').textContent='Copied. Paste it in Discord.'}catch(_){$('msg').textContent=txt}});
+$('plClear').addEventListener('click',e=>{const b=e.target;if(!b.dataset.sure){b.dataset.sure='1';b.textContent='Click again to clear every group';setTimeout(()=>{delete b.dataset.sure;b.textContent='Clear this plan'},4000);return}
+ Object.keys(PL.plan).forEach(k=>{PL.pend[k]=''});PL.plan={};drawPl();plSave();delete b.dataset.sure;b.textContent='Clear this plan'});
+
+function plPostLabel(){const r=PL.roster;$('plPost').textContent=r?'UPDATE THE POSTED ROSTER':'POST FINAL ROSTER IN DISCORD';$('plPosted').innerHTML=r?`Posted ${esc(new Date(r.at).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))}. Updating edits that post. <button type="button" class="link-btn" id="plRepost" style="font-size:13px">Post a new one instead</button>`:'Posts in the same channel as the event’s signup post.'}
+async function plPost(fresh){await plSave();const b=$('plPost');b.disabled=true;try{const r=await oapi('plan-post',{event:PL.ev,fresh});$('msg').textContent=r.updated?'Roster updated in Discord.':'Roster posted in Discord.';const p=await oapi('plan',{event:PL.ev});PL.roster=p.roster;plPostLabel()}catch(x){$('msg').textContent=x.message}finally{b.disabled=false}}
+$('plPost').addEventListener('click',()=>plPost(false));
+$('plPosted').addEventListener('click',e=>{if(e.target.id==='plRepost')plPost(true)});
 
 }
 </script>
