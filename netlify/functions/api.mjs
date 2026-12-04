@@ -426,6 +426,28 @@ async function officerRoute(s, route, body, reqUrl = '') {
       instancesFrom: await (async () => { const st = await s.get('meta/instances', { type: 'json' }); return st ? { ns: st.ns, done: !!st.done, left: (st.todo || []).length, total: (st.list || []).length } : null; })()
     });
   }
+  if (route === 'officer/plan') {
+    // Raid planner: who answered what for an event, and which group each character is planned for.
+    // Saving also sets the Group on signups, so the Events tab shows the same plan.
+    const ev = body.event ? await EV.getEvent(s, clean(body.event, 80)) : null;
+    if (!ev) return json({ answers: {}, plan: {} });
+    const key = `plan/${ev.id}`;
+    let plan = (await s.get(key, { type: 'json' })) || { groups: {} };
+    const { blobs } = await s.list({ prefix: `signup/${ev.id}/` });
+    const signs = Object.fromEntries((await Promise.all(blobs.map(async b => [b.key.split('/').pop(), await s.get(b.key, { type: 'json' })]))).filter(x => x[1]));
+    if (body.set && typeof body.set === 'object') {
+      for (const [k, g] of Object.entries(body.set).slice(0, 80)) {
+        const ck = clean(k, 40), grp = clean(g, 50), gname = grp.split('|')[0]; // "Fang|Tank": group and slot
+        if (grp) plan.groups[ck] = grp; else delete plan.groups[ck];
+        if (signs[ck]) { signs[ck] = { ...signs[ck], group: gname || undefined }; await s.setJSON(`signup/${ev.id}/${ck}`, signs[ck]); }
+      }
+      plan = { ...plan, by: who, at: new Date().toISOString() };
+      await s.setJSON(key, plan);
+    }
+    // Signups planned on the Events tab count too.
+    for (const [k, sg] of Object.entries(signs)) if (sg.group && !plan.groups[k]) plan.groups[k] = sg.group; // no slot yet: the planner uses their main role
+    return json({ answers: Object.fromEntries(Object.entries(signs).map(([k, sg]) => [k, EV.answerOf(sg)])), plan: plan.groups, by: plan.by || '', at: plan.at || '' });
+  }
   const c = body.key ? await s.get(`char/${clean(body.key, 40)}`, { type: 'json' }) : null;
   if (route === 'officer/signup-group') {
     // Optional: which group someone's planned for. A planning aid only; attendance comes from who was really in the raid.
