@@ -194,7 +194,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 </div>
 <div style="display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); gap: 16px; align-items: start" id="plWrap">
 <div class="md-card" style="gap: 8px"><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><span class="md-lab">AVAILABLE</span><span id="plCount" style="font-size:13px;color:#8F857C"></span></div><div id="plPool" data-drop="" style="display: flex; flex-direction: column; gap: 4px; min-height: 80px"></div></div>
-<div style="display: flex; flex-direction: column; gap: 12px"><div id="plGroups" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px"></div><div><button type="button" class="rs-btn" id="plCopy">COPY GROUPS FOR DISCORD</button> <button type="button" class="link-btn" id="plClear">Clear this plan</button></div></div>
+<div style="display: flex; flex-direction: column; gap: 12px"><div id="plGroups" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px"></div><div style="display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center"><button type="button" class="rs-btn rs-btn-p" id="plPost">POST FINAL ROSTER IN DISCORD</button><button type="button" class="rs-btn" id="plCopy">COPY AS TEXT</button><button type="button" class="link-btn" id="plClear">Clear this plan</button><span id="plPosted" style="font-size:13px;color:#8F857C"></span></div></div>
 </div>
 </div>
 <style>@media(max-width:900px){#plWrap{grid-template-columns:minmax(0,1fr)!important}}.pl-row{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:5px;background:#1E1917;cursor:grab;font-size:14px}.pl-row.drag{opacity:.4}.over{outline:2px dashed #CDB07C}.pl-b{min-width:28px;min-height:28px;border:1px solid #362D2A;border-radius:4px;background:#121011;color:#CFC7BE;font:600 13px 'Barlow Condensed',sans-serif;cursor:pointer}.pl-b:hover{border-color:#CDB07C;color:#F1ECE6}</style>
@@ -1045,7 +1045,7 @@ $('bnCheck').addEventListener('click',async()=>{$('bnCheckOut').textContent='Ask
 // Raid planner: groups with Tank / Healer / DPS slots. Plan values are "Group|Slot" ("Bench" has no slot).
 const PL={ev:'',answers:{},plan:{},pend:{},timer:null,drag:''};
 const plGroups=()=>String((data&&data.groups)||'Fang, Claw').split(',').map(x=>x.trim()).filter(Boolean).concat(['Bench']);
-const SLOTS=[['Tank',2],['Healer',3],['DPS',5]];
+const SLOTS=[['Tank',2,2],['Healer',2,3],['DPS',5,6]]; // [slot, fewest, most]: only a guide, any number fits
 const slotOf=r=>r==='Tank'||r==='Healer'?r:r?'DPS':'DPS';
 const ANS_COL={Yes:'#A3BC6E',Probably:'#CDB07C','Not sure yet':'#8F857C'};
 const plWhere=k=>{const v=PL.plan[k]||'';const [g,sl]=v.split('|');return {g,sl}};
@@ -1057,8 +1057,8 @@ async function loadPl(){
  if(!PL.ev||!evs.some(e=>e.id===PL.ev))PL.ev=(evs.find(e=>e.type==='raid')||evs[0]||{}).id||'';
  $('plEv').innerHTML=evs.map(e=>`<option value="${esc(e.id)}">${esc(e.title)} · ${esc(e.when||e.date)}</option>`).join('')||'<option value="">No upcoming events</option>';
  $('plEv').value=PL.ev;
- try{const r=await oapi('plan',{event:PL.ev});PL.answers=r.answers||{};PL.plan=r.plan||{}}catch(x){$('msg').textContent=x.message}
- drawPl();
+ try{const r=await oapi('plan',{event:PL.ev});PL.answers=r.answers||{};PL.plan=r.plan||{};PL.roster=r.roster}catch(x){$('msg').textContent=x.message}
+ drawPl();plPostLabel();
 }
 const roleTag=(r,main)=>`<span style="font-size:11px;padding:0 5px;border-radius:3px;${main?'background:#3A302B;color:#F1ECE6;font-weight:600':'border:1px solid #362D2A;color:#AEA49A'}">${esc(r.replace(' DPS',''))}</span>`;
 function plRow(c,place){
@@ -1087,7 +1087,7 @@ function drawPl(){
   const il=all.map(c=>c.gear&&c.gear.ilvl).filter(Boolean),avg=il.length?Math.round(il.reduce((x,y)=>x+y,0)/il.length):null;
   const classes=G.CLASSES.map(c=>c[0]).filter(n=>all.some(c=>c.cls===n));
   const body=bench?`<div data-drop="Bench" style="display:flex;flex-direction:column;gap:4px;min-height:40px">${all.map(c=>plRow(c,{g,sl:''})).join('')||'<span style="font-size:13px;color:#6F665F">Drop people here</span>'}</div>`
-   :SLOTS.map(([sl,want])=>{const m=members(g,sl);return `<div data-drop="${esc(g)}|${sl}" style="display:flex;flex-direction:column;gap:4px;padding:6px;border:1px solid #2A2321;border-radius:6px"><div style="display:flex;justify-content:space-between;font-size:13px"><span class="md-lab">${sl.toUpperCase()}</span><span style="color:${m.length>want?'#CDB07C':m.length===want?'#A3BC6E':'#8F857C'}">${m.length}/${want}</span></div>${m.map(c=>plRow(c,{g,sl})).join('')||'<span style="font-size:12px;color:#6F665F">Drop a '+sl.toLowerCase()+' here</span>'}</div>`}).join('');
+   :SLOTS.map(([sl,lo,hi])=>{const m=members(g,sl);return `<div data-drop="${esc(g)}|${sl}" style="display:flex;flex-direction:column;gap:4px;padding:6px;border:1px solid #2A2321;border-radius:6px"><div style="display:flex;justify-content:space-between;font-size:13px"><span class="md-lab">${sl.toUpperCase()}</span><span style="color:${m.length>hi?'#CDB07C':m.length>=lo?'#A3BC6E':'#8F857C'}">${m.length} <span style="color:#6F665F">(${lo===hi?lo:lo+'–'+hi})</span></span></div>${m.map(c=>plRow(c,{g,sl})).join('')||'<span style="font-size:12px;color:#6F665F">Drop a '+sl.toLowerCase()+' here</span>'}</div>`}).join('');
   return `<div class="md-card pl-grp" ${bench?'data-drop="Bench"':''} style="gap:8px;${bench?'border-style:dashed':''}"><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><strong style="font-family:Cinzel,Georgia,serif;color:#F1ECE6">${esc(g)}</strong><span style="font-size:13px;color:${!bench&&all.length>10?'#D96A5F':'#8F857C'}">${all.length}${bench?'':'/10'}${avg?' · avg ilvl '+avg:''}</span></div>${classes.length?`<div style="display:flex;flex-wrap:wrap;gap:4px">${classes.map(n=>`<span style="font-size:12px;padding:1px 6px;border-radius:3px;border:1px solid ${G.COLOR[n]};color:${G.COLOR[n]}">${n} ${all.filter(c=>c.cls===n).length}</span>`).join('')}</div>`:''}${body}</div>`}).join('');
 }
 function plSet(k,g,sl){const c=(data.characters||[]).find(x=>x.key===k);const v=!g?'':g==='Bench'?'Bench':`${g}|${sl||slotOf(c&&c.main_role)}`;if(v)PL.plan[k]=v;else delete PL.plan[k];PL.pend[k]=v;drawPl();clearTimeout(PL.timer);PL.timer=setTimeout(plSave,700)}
@@ -1108,6 +1108,11 @@ $('plCopy').addEventListener('click',async()=>{const byKey=Object.fromEntries((d
  try{await navigator.clipboard.writeText(txt);$('msg').textContent='Copied. Paste it in Discord.'}catch(_){$('msg').textContent=txt}});
 $('plClear').addEventListener('click',e=>{const b=e.target;if(!b.dataset.sure){b.dataset.sure='1';b.textContent='Click again to clear every group';setTimeout(()=>{delete b.dataset.sure;b.textContent='Clear this plan'},4000);return}
  Object.keys(PL.plan).forEach(k=>{PL.pend[k]=''});PL.plan={};drawPl();plSave();delete b.dataset.sure;b.textContent='Clear this plan'});
+
+function plPostLabel(){const r=PL.roster;$('plPost').textContent=r?'UPDATE THE POSTED ROSTER':'POST FINAL ROSTER IN DISCORD';$('plPosted').innerHTML=r?`Posted ${esc(new Date(r.at).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))}. Updating edits that post. <button type="button" class="link-btn" id="plRepost" style="font-size:13px">Post a new one instead</button>`:'Posts in the same channel as the event’s signup post.'}
+async function plPost(fresh){await plSave();const b=$('plPost');b.disabled=true;try{const r=await oapi('plan-post',{event:PL.ev,fresh});$('msg').textContent=r.updated?'Roster updated in Discord.':'Roster posted in Discord.';const p=await oapi('plan',{event:PL.ev});PL.roster=p.roster;plPostLabel()}catch(x){$('msg').textContent=x.message}finally{b.disabled=false}}
+$('plPost').addEventListener('click',()=>plPost(false));
+$('plPosted').addEventListener('click',e=>{if(e.target.id==='plRepost')plPost(true)});
 
 }
 </script>

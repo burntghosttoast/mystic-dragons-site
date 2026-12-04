@@ -170,6 +170,36 @@ export async function deleteDiscordEvent(s, ev) {
   if (ev.board) await dapi(`/channels/${ev.board.channel}/messages/${ev.board.message}`, 'DELETE').catch(() => {});
 }
 
+// The final roster for an event, posted (or updated) where its signup post lives.
+// groups: [{ name, slots: [{ slot, people: [char] }] }] with the bench as a group with one slot.
+export async function postRoster(s, ev, groups, channel) {
+  if (!process.env.DISCORD_BOT_TOKEN) return { error: 'The Discord bot isn’t set up.' };
+  const codes = await emojiCodes(s);
+  const line = c => `${specIcon(codes, c) ? specIcon(codes, c) + ' ' : ''}${c.name}`;
+  const fields = [];
+  for (const g of groups) {
+    const total = g.slots.reduce((n, x) => n + x.people.length, 0);
+    if (!total) continue;
+    const value = g.slots.filter(x => x.people.length).map(x => (x.slot ? `**${x.slot}**\n` : '') + x.people.map(line).join('\n')).join('\n\n');
+    fields.push({ name: `${g.name} · ${total}`, value: value.slice(0, 1024), inline: g.name !== 'Bench' });
+  }
+  if (!fields.length) return { error: 'Nobody is placed in a group yet.' };
+  const embed = { author: { name: '📋 FINAL ROSTER' }, title: `${EV.dayLabel(ev)} · ${ev.title}`.slice(0, 256), url: `https://mysticdragons.org/events?event=${encodeURIComponent(ev.id)}`,
+    color: 0xCDB07C, description: 'Here’s who’s in. Can’t make it after all? Let an officer know as soon as you can.', fields, footer: { text: 'Groups can still shift a little on the night.' }, timestamp: new Date().toISOString() };
+  // Update the roster already posted for this event if there is one; otherwise post a new one.
+  if (ev.roster?.message && !channel) {
+    const r = await dapi(`/channels/${ev.roster.channel}/messages/${ev.roster.message}`, 'PATCH', { embeds: [embed], allowed_mentions: { parse: [] } });
+    if (r.ok) return { ok: true, updated: true };
+  }
+  const where = channel || ev.board?.channel || (await s.get('meta/discord-board', { type: 'json' }))?.channel;
+  if (!where) return { error: 'Post the event’s signup message first, so I know which channel to use.' };
+  const r = await dapi(`/channels/${where}/messages`, 'POST', { embeds: [embed], allowed_mentions: { parse: [] } });
+  if (!r.ok) return { error: `I couldn’t post (Discord said ${r.status}).` };
+  ev.roster = { channel: where, message: (await r.json()).id, at: new Date().toISOString() };
+  await EV.saveEvent(s, ev);
+  return { ok: true };
+}
+
 // Messages from people who want to join, sent from the site's Join us page.
 // The bot posts each one in the officers' recruit channel with a button so one of them can take it.
 const RC_GAME = { forever: 'WoW Forever', retail: 'Retail' };
