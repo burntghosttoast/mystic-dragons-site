@@ -183,6 +183,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 <div class="md-card" style="gap: 12px">
 <div style="display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: flex-end">
 <label style="display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: #AEA49A">Event<select class="md-in" id="plEv" style="min-width: 240px"></select></label>
+<label style="display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: #AEA49A">Raid size<select class="md-in" id="plSize"><option value="10">10-player (two groups)</option><option value="20">20-player</option><option value="40">40-player</option></select></label>
 <label style="display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: #AEA49A">Signed up<select class="md-in" id="plAns"><option value="yesmaybe">Yes or probably</option><option value="yes">Yes only</option><option value="any">Any answer</option><option value="none">Haven’t answered</option><option value="all">Everyone</option></select></label>
 <label style="display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: #AEA49A">Level <span id="plMinOut" style="color: #F1ECE6"></span><input type="range" id="plMin" min="1" max="60" step="1" value="55" style="width: 180px"></label>
 <label style="display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: #AEA49A">Role<select class="md-in" id="plRole"><option value="">All roles</option><option>Tank</option><option>Healer</option><option>Melee DPS</option><option>Ranged DPS</option></select></label>
@@ -1043,9 +1044,11 @@ $('bnFile').addEventListener('change',async()=>{const f=$('bnFile').files[0],car
 $('bnCheck').addEventListener('click',async()=>{$('bnCheckOut').textContent='Asking Blizzard…';try{const d=await oapi('art-check');$('bnCheckOut').textContent=d.out.map(o=>`${o.ns}: expansion list ${o.expansions}${o.expansionNames.length?' ('+o.expansionNames.join(', ')+')':''} · dungeon/raid list ${o.instances}, ${o.count} places · Forever's new ones found: ${o.forever.length?o.forever.join(', '):'none'}`).join('\n')}catch(x){$('bnCheckOut').textContent=x.message}});
 
 // Raid planner: groups with Tank / Healer / DPS slots. Plan values are "Group|Slot" ("Bench" has no slot).
-const PL={ev:'',answers:{},plan:{},pend:{},timer:null,drag:''};
-const plGroups=()=>String((data&&data.groups)||'Fang, Claw').split(',').map(x=>x.trim()).filter(Boolean).concat(['Bench']);
-const SLOTS=[['Tank',2,2],['Healer',2,3],['DPS',5,6]]; // [slot, fewest, most]: only a guide, any number fits
+const PL={ev:'',answers:{},plan:{},pend:{},timer:null,drag:'',size:10};
+const plGroups=()=>(PL.size>10?['Raid']:String((data&&data.groups)||'Fang, Claw').split(',').map(x=>x.trim()).filter(Boolean)).concat(['Bench']);
+// [slot, fewest, most] per raid size: only a guide, any number fits
+const SIZES={10:[['Tank',2,2],['Healer',2,3],['DPS',5,6]],20:[['Tank',2,3],['Healer',4,5],['DPS',12,14]],40:[['Tank',4,6],['Healer',8,12],['DPS',22,28]]};
+let SLOTS=SIZES[10];
 const slotOf=r=>r==='Tank'||r==='Healer'?r:r?'DPS':'DPS';
 const ANS_COL={Yes:'#A3BC6E',Probably:'#CDB07C','Not sure yet':'#8F857C'};
 const plWhere=k=>{const v=PL.plan[k]||'';const [g,sl]=v.split('|');return {g,sl}};
@@ -1057,7 +1060,10 @@ async function loadPl(){
  if(!PL.ev||!evs.some(e=>e.id===PL.ev))PL.ev=(evs.find(e=>e.type==='raid')||evs[0]||{}).id||'';
  $('plEv').innerHTML=evs.map(e=>`<option value="${esc(e.id)}">${esc(e.title)} · ${esc(e.when||e.date)}</option>`).join('')||'<option value="">No upcoming events</option>';
  $('plEv').value=PL.ev;
- try{const r=await oapi('plan',{event:PL.ev});PL.answers=r.answers||{};PL.plan=r.plan||{};PL.roster=r.roster}catch(x){$('msg').textContent=x.message}
+ try{const r=await oapi('plan',{event:PL.ev});PL.answers=r.answers||{};PL.plan=r.plan||{};PL.roster=r.roster;
+  const ev=evs.find(e=>e.id===PL.ev)||{},tt=((ev.title||'')+' '+(ev.note||'')).toLowerCase();
+  PL.size=r.size||(/onyxia|\bony\b|molten|\bmc\b|bwl|blackwing|aq ?40|naxx|\b40[- ]?(man|player)/.test(tt)?40:/hyjal|\bmh\b|zul ?gurub|\bzg\b|aq ?20|\b20[- ]?(man|player)/.test(tt)?20:10)}catch(x){$('msg').textContent=x.message}
+ SLOTS=SIZES[PL.size];$('plSize').value=String(PL.size);
  drawPl();plPostLabel();
 }
 const roleTag=(r,main)=>`<span style="font-size:11px;padding:0 5px;border-radius:3px;${main?'background:#3A302B;color:#F1ECE6;font-weight:600':'border:1px solid #362D2A;color:#AEA49A'}">${esc(r.replace(' DPS',''))}</span>`;
@@ -1079,7 +1085,7 @@ function drawPl(){
   if(role&&c.main_role!==role&&!(c.also_play||[]).includes(role))return false;if(cls&&c.cls!==cls)return false;if(q&&!c.name.toLowerCase().includes(q))return false;
   if(ans==='yes')return a==='Yes';if(ans==='yesmaybe')return a==='Yes'||a==='Probably';if(ans==='any')return!!a;if(ans==='none')return!a;return true};
  const rank={Yes:0,Probably:1,'Not sure yet':2};
- const pool=chars.filter(c=>!PL.plan[c.key]&&ok(c)).sort((a,b)=>(rank[PL.answers[a.key]]??3)-(rank[PL.answers[b.key]]??3)||G.ORDER.indexOf(a.main_role)-G.ORDER.indexOf(b.main_role)||a.name.localeCompare(b.name));
+ const live=new Set(plGroups()),pool=chars.filter(c=>(!PL.plan[c.key]||!live.has(plWhere(c.key).g))&&ok(c)).sort((a,b)=>(rank[PL.answers[a.key]]??3)-(rank[PL.answers[b.key]]??3)||G.ORDER.indexOf(a.main_role)-G.ORDER.indexOf(b.main_role)||a.name.localeCompare(b.name));
  $('plPool').innerHTML=pool.map(c=>plRow(c,null)).join('')||'<p style="color:#8F857C;font-size:14px">Nobody matches these filters.</p>';
  $('plCount').textContent=`${pool.length} shown`;
  const members=(g,sl)=>Object.keys(PL.plan).filter(k=>byKey[k]&&plWhere(k).g===g&&(sl===undefined||(plWhere(k).sl||slotOf(byKey[k].main_role))===sl)).map(k=>byKey[k]).sort((a,b)=>a.name.localeCompare(b.name));
@@ -1089,7 +1095,7 @@ function drawPl(){
   const classes=G.CLASSES.map(c=>c[0]).filter(n=>all.some(c=>c.cls===n));
   const body=bench?`<div data-drop="Bench" style="display:flex;flex-direction:column;gap:4px;min-height:40px">${all.map(c=>plRow(c,{g,sl:''})).join('')||'<span style="font-size:13px;color:#6F665F">Drop people here</span>'}</div>`
    :SLOTS.map(([sl,lo,hi])=>{const m=members(g,sl);return `<div data-drop="${esc(g)}|${sl}" style="display:flex;flex-direction:column;gap:4px;padding:6px;border:1px solid #2A2321;border-radius:6px"><div style="display:flex;justify-content:space-between;font-size:13px"><span class="md-lab">${sl.toUpperCase()}</span><span style="color:${m.length>hi?'#CDB07C':m.length>=lo?'#A3BC6E':'#8F857C'}">${m.length} <span style="color:#6F665F">(${lo===hi?lo:lo+'–'+hi})</span></span></div>${m.map(c=>plRow(c,{g,sl})).join('')||'<span style="font-size:12px;color:#6F665F">Drop a '+sl.toLowerCase()+' here</span>'}</div>`}).join('');
-  return `<div class="md-card pl-grp" ${bench?'data-drop="Bench"':''} style="gap:8px;${bench?'border-style:dashed':''}"><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><strong style="font-family:Cinzel,Georgia,serif;color:#F1ECE6">${esc(g)}</strong><span style="font-size:13px;color:${!bench&&all.length>10?'#D96A5F':'#8F857C'}">${all.length}${bench?'':'/10'}${avg?' · avg ilvl '+avg:''}</span></div>${classes.length?`<div style="display:flex;flex-wrap:wrap;gap:4px">${classes.map(n=>`<span style="font-size:12px;padding:1px 6px;border-radius:3px;border:1px solid ${G.COLOR[n]};color:${G.COLOR[n]}">${n} ${all.filter(c=>c.cls===n).length}</span>`).join('')}</div>`:''}${body}</div>`}).join('');
+  return `<div class="md-card pl-grp" ${bench?'data-drop="Bench"':''} style="gap:8px;${bench?'border-style:dashed':''}"><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><strong style="font-family:Cinzel,Georgia,serif;color:#F1ECE6">${esc(g)}</strong><span style="font-size:13px;color:${!bench&&all.length>PL.size?'#D96A5F':'#8F857C'}">${all.length}${bench?'':'/'+PL.size}${avg?' · avg ilvl '+avg:''}</span></div>${classes.length?`<div style="display:flex;flex-wrap:wrap;gap:4px">${classes.map(n=>`<span style="font-size:12px;padding:1px 6px;border-radius:3px;border:1px solid ${G.COLOR[n]};color:${G.COLOR[n]}">${n} ${all.filter(c=>c.cls===n).length}</span>`).join('')}</div>`:''}${body}</div>`}).join('');
 }
 function plSet(k,g,sl){const c=(data.characters||[]).find(x=>x.key===k);const v=!g?'':g==='Bench'?'Bench':`${g}|${sl||slotOf(c&&c.main_role)}`;if(v)PL.plan[k]=v;else delete PL.plan[k];PL.pend[k]=v;drawPl();clearTimeout(PL.timer);PL.timer=setTimeout(plSave,700)}
 async function plSave(){const set=PL.pend;PL.pend={};if(!Object.keys(set).length||!PL.ev)return;try{await oapi('plan',{event:PL.ev,set});$('msg').textContent='Plan saved.'}catch(x){$('msg').textContent=x.message;Object.assign(PL.pend,set)}}
@@ -1114,6 +1120,8 @@ function plPostLabel(){const r=PL.roster;$('plPost').textContent=r?'UPDATE THE P
 async function plPost(fresh){await plSave();const b=$('plPost');b.disabled=true;try{const r=await oapi('plan-post',{event:PL.ev,fresh});$('msg').textContent=r.updated?'Roster updated in Discord.':'Roster posted in Discord.';const p=await oapi('plan',{event:PL.ev});PL.roster=p.roster;plPostLabel()}catch(x){$('msg').textContent=x.message}finally{b.disabled=false}}
 $('plPost').addEventListener('click',()=>plPost(false));
 $('plPosted').addEventListener('click',e=>{if(e.target.id==='plRepost')plPost(true)});
+
+$('plSize').addEventListener('change',async()=>{PL.size=+$('plSize').value;SLOTS=SIZES[PL.size];drawPl();try{await oapi('plan',{event:PL.ev,size:PL.size});$('msg').textContent=`Planning a ${PL.size}-player raid.`}catch(x){$('msg').textContent=x.message}});
 
 }
 </script>

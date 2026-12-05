@@ -435,6 +435,7 @@ async function officerRoute(s, route, body, reqUrl = '') {
     let plan = (await s.get(key, { type: 'json' })) || { groups: {} };
     const { blobs } = await s.list({ prefix: `signup/${ev.id}/` });
     const signs = Object.fromEntries((await Promise.all(blobs.map(async b => [b.key.split('/').pop(), await s.get(b.key, { type: 'json' })]))).filter(x => x[1]));
+    if ([10, 20, 40].includes(Number(body.size))) { plan = { ...plan, size: Number(body.size), by: who, at: new Date().toISOString() }; await s.setJSON(key, plan); }
     if (body.set && typeof body.set === 'object') {
       for (const [k, g] of Object.entries(body.set).slice(0, 80)) {
         const ck = clean(k, 40), grp = clean(g, 50), gname = grp.split('|')[0]; // "Fang|Tank": group and slot
@@ -446,15 +447,15 @@ async function officerRoute(s, route, body, reqUrl = '') {
     }
     // Signups planned on the Events tab count too.
     for (const [k, sg] of Object.entries(signs)) if (sg.group && !plan.groups[k]) plan.groups[k] = sg.group; // no slot yet: the planner uses their main role
-    return json({ answers: Object.fromEntries(Object.entries(signs).map(([k, sg]) => [k, EV.answerOf(sg)])), plan: plan.groups, by: plan.by || '', at: plan.at || '', roster: ev.roster || null });
+    return json({ answers: Object.fromEntries(Object.entries(signs).map(([k, sg]) => [k, EV.answerOf(sg)])), plan: plan.groups, size: plan.size || 0, by: plan.by || '', at: plan.at || '', roster: ev.roster || null });
   }
   if (route === 'officer/plan-post') {
     // Post (or update) the final roster for an event in Discord, from the saved plan.
     const ev = await EV.getEvent(s, clean(body.event, 80));
     if (!ev) return json({ error: 'That event isn’t there anymore.' }, 404);
-    const plan = (await s.get(`plan/${ev.id}`, { type: 'json' }))?.groups || {};
+    const planDoc = (await s.get(`plan/${ev.id}`, { type: 'json' })) || {}, plan = planDoc.groups || {};
     const chars = Object.fromEntries((await allChars(s)).map(c => [c.key, c]));
-    const names = String((await DKP.settings(s)).groups || 'Fang, Claw').split(',').map(x => x.trim()).filter(Boolean);
+    const names = (planDoc.size || 10) > 10 ? ['Raid'] : String((await DKP.settings(s)).groups || 'Fang, Claw').split(',').map(x => x.trim()).filter(Boolean); // 20 and 40 are one raid
     const slotOf = c => c.main_role === 'Tank' || c.main_role === 'Healer' ? c.main_role : 'DPS';
     const byName = (a, b) => a.name.localeCompare(b.name);
     const groups = [...names.map(g => ({ name: g, slots: ['Tank', 'Healer', 'DPS'].map(sl => ({ slot: sl === 'Tank' ? 'Tanks' : sl === 'Healer' ? 'Healers' : 'DPS',
