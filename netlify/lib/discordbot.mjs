@@ -53,7 +53,7 @@ export async function registerCommands() {
   return { ok: true, invite: `https://discord.com/oauth2/authorize?client_id=${app}&scope=bot%20applications.commands&permissions=${INVITE_PERMISSIONS}` };
 }
 
-const boardButtons = ev => [{ type: 1, components: [
+const boardButtons = ev => ev.archived ? [{ type: 1, components: [{ type: 2, style: 2, custom_id: 'su:closed', label: 'Signups closed', disabled: true }] }] : [{ type: 1, components: [
   { type: 2, style: 3, custom_id: 'su:start:' + ev.id, label: 'Sign up / change my answer' },
   { type: 2, style: 5, url: 'https://mysticdragons.org/events?event=' + encodeURIComponent(ev.id), label: 'Sign up on the website' },
   ...(ev.discord?.id ? [{ type: 2, style: 5, url: `https://discord.com/events/${ev.discord.guild}/${ev.discord.id}`, label: 'Discord event' }] : [])
@@ -567,6 +567,8 @@ export async function handleDiscord(req, s, ctx, d) {
     return json({ type: 7, data: { embeds: [rcEmbed(r)], components: rcButtons(r), allowed_mentions: { parse: [] } } });
   }
   if (id === 'su:start' || id.startsWith('su:start:')) {
+    const pickedEv = await EV.getEvent(s, id.slice(9) || 'dec9');
+    if (pickedEv?.archived) return reply(`Signups for ${pickedEv.title} are closed.`);
     await setEv(id.slice(9) || 'dec9'); // older Dec 9 messages have the plain su:start button
     const c = await linked(); return c ? showFor(c) : nameModal();
   }
