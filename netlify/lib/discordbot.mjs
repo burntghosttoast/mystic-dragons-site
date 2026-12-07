@@ -124,7 +124,7 @@ function easternIso(date, time) {
 async function signupLine(s, ev) {
   const d = (await buildSummary(s, ev)).description || '';
   const m = d.match(/\*\*(\d+)\*\* [^·]+ · \*\*(\d+)\*\* /);
-  return m ? `${m[1]} signed up, ${m[2]} ${EV.label(ev, 'Probably').toLowerCase()}.` : '';
+  return m ? `${m[1]} ${EV.label(ev, 'Yes').toLowerCase()}, ${m[2]} ${EV.label(ev, 'Not sure yet').toLowerCase()}.` : '';
 }
 const eventText = (ev, line) => [ev.note, ev.type !== 'raid' ? 'Not a raid night (no DKP).' : ev.optional ? 'Optional raid night: earns DKP, and skipping it is fine.' : '',
   `Sign up or change your answer: https://mysticdragons.org/events?event=${encodeURIComponent(ev.id)} (or /signup here).`, line].filter(Boolean).join('\n\n').slice(0, 1000);
@@ -372,7 +372,7 @@ export async function handleDiscord(req, s, ctx, d) {
       select('su:spec', 'Your main spec', specs.map(([n, r]) => ({ label: `Main spec: ${n}`, description: r, value: n, default: c.main_spec === n }))),
       select('su:ans', `${q}?`, EV.ANSWERS.map(v => ({ label: `${q}: ${EV.label(ev, v)}`.slice(0, 100), value: v, default: a.answer === v })))
     ];
-    if (ev.extras && (a.answer === 'Yes' || a.answer === 'Probably')) rows.push(select('su:attune', 'What about your attunement for the 40-man?', d.ATTUNE.map(v => ({ label: `40-man attunement: ${v}`, value: v, default: a.attune === v }))));
+    if (ev.extras && a.answer === 'Yes') rows.push(select('su:attune', 'What about your attunement for the 40-man?', d.ATTUNE.map(v => ({ label: `40-man attunement: ${v}`, value: v, default: a.attune === v }))));
     if (ev.extras && a.answer === 'No') {
       rows.push(select('su:later', 'Raiding with us after that?', d.LATER.map(v => ({ label: `Raiding with us after that: ${v}`, value: v, default: a.later === v }))));
       if (a.later && a.later !== 'Not planning to raid' && c.level < 60) rows.push(select('su:eta', 'Roughly when do you expect to hit 60?', d.ETA.map(v => ({ label: `Hitting 60: ${v}`, value: v, default: a.eta === v }))));
@@ -386,9 +386,9 @@ export async function handleDiscord(req, s, ctx, d) {
       : 'Answer below. It saves as soon as everything’s answered.';
     return [`**${ev.title}** · ${EV.whenLabel(ev)}${ev.type === 'raid' ? '' : ' · not a raid night'}\n**Signing up as ${c.name}** · Level ${c.level} ${c.cls}${c.main_spec ? ` · ${c.main_spec}` : ''}${(c.also_specs || []).length ? ` (also ${c.also_specs.join(', ')})` : ''}\n${note ? note + '\n' : ''}${status}`, rows];
   };
-  const missing = (c, a, ev) => !a.answer ? 'answer whether you’re coming' : ev.extras && (a.answer === 'Yes' || a.answer === 'Probably') && !a.attune ? 'answer the attunement question to save'
+  const missing = (c, a, ev) => !a.answer ? 'answer whether you’re coming' : ev.extras && a.answer === 'Yes' && !a.attune ? 'answer the attunement question to save'
     : ev.extras && a.answer === 'No' && !a.later ? 'answer whether you’re raiding with us after that to save' : !c.main_spec ? 'pick your main spec to save' : 'nearly done';
-  const complete = (c, a, ev) => !!c.main_spec && !!a.answer && (!ev.extras || ((a.answer === 'Yes' || a.answer === 'Probably') ? !!a.attune : a.answer === 'No' ? !!a.later : true));
+  const complete = (c, a, ev) => !!c.main_spec && !!a.answer && (!ev.extras || (a.answer === 'Yes' ? !!a.attune : a.answer === 'No' ? !!a.later : true));
 
   // Merge a change into the answers; save the signup once everything needed is there.
   const change = async (c, patch) => {
@@ -396,7 +396,7 @@ export async function handleDiscord(req, s, ctx, d) {
     const [sign, draft] = await Promise.all([s.get(`signup/${ev.id}/${c.key}`, { type: 'json' }), s.get(`ddraft/${uid}`, { type: 'json' })]);
     const a = { ...readA(sign, draft, c, ev), ...patch };
     if (!ev.extras) { a.attune = ''; a.later = ''; a.eta = ''; }
-    else if (a.answer === 'Yes' || a.answer === 'Probably') { a.later = ''; a.eta = ''; } else if (a.answer === 'No') a.attune = ''; else { a.attune = ''; a.later = ''; a.eta = ''; }
+    else if (a.answer === 'Yes') { a.later = ''; a.eta = ''; } else if (a.answer === 'No') a.attune = ''; else { a.attune = ''; a.later = ''; a.eta = ''; }
     if (a.later === 'Not planning to raid' || c.level >= 60) a.eta = '';
     if (complete(c, a, ev)) {
       const doc = { answer: a.answer, attune: a.attune || '', later: a.later || '', eta: a.eta || '', discord: handle || sign?.discord || '', notes: d.clean(a.notes, 1000), at: new Date().toISOString(), via: 'discord' };

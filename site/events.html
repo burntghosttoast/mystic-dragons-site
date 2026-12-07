@@ -10,7 +10,7 @@
 <style>
 .ev-grid{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:28px;align-items:start}
 .ev-side{display:flex;flex-direction:column;gap:14px;position:sticky;top:16px}
-.ev-side .rs-tally{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.ev-side .rs-tally{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .ev-side .rs-tally .md-card{padding:10px 14px;gap:2px}.ev-side .rs-tally strong{font-size:28px!important}.ev-side .md-card{padding:14px 16px}
 .ev-side .rs-two{grid-template-columns:minmax(0,1fr)!important;gap:12px}
 .ev-chip{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:10px 16px;border-radius:6px;border:1px solid #362D2A;background:#181415;color:#F1ECE6;cursor:pointer;min-width:170px}
@@ -37,7 +37,7 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid #A3BC
 .md-lab{font-family:'Barlow Condensed',sans-serif;font-weight:600;font-size:13px;letter-spacing:.2em;color:#8F857C}
 .md-chips{display:flex;flex-wrap:wrap;gap:8px}
 [hidden]{display:none !important}
-.rs-tally{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.rs-tally{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 .rs-two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
 .rs-key{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
 .rs-dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:7px}
@@ -46,7 +46,7 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid #A3BC
 .rs-table th,.rs-table td{text-align:left;padding:11px 14px;border-bottom:1px solid #362D2A;vertical-align:top}
 .rs-table th{font-family:'Barlow Condensed',sans-serif;font-weight:600;font-size:13px;letter-spacing:.2em;text-transform:uppercase;color:#8F857C}
 .rs-table .n{text-align:right;font-variant-numeric:tabular-nums}
-@media (max-width:700px){.rs-tally{grid-template-columns:repeat(2,minmax(0,1fr))}.rs-two{grid-template-columns:minmax(0,1fr)}
+@media (max-width:700px){.rs-tally{grid-template-columns:repeat(3,minmax(0,1fr))}.rs-two{grid-template-columns:minmax(0,1fr)}
 .rs-table thead{display:none}.rs-table tr{display:grid;padding:10px 0;border-bottom:1px solid #362D2A}.rs-table td{border:0;padding:3px 14px 3px 8.5em;text-align:left !important}.rs-table td::before{content:attr(data-l);float:left;width:7.5em;margin-left:-7.5em;color:#8F857C;font-size:13px}}
 .rs-btn{min-height:46px;padding:0 20px;border:1px solid #362D2A;border-radius:4px;background:transparent;color:#CFC7BE;font-family:'Barlow Condensed',sans-serif;font-weight:600;font-size:16px;letter-spacing:.12em;cursor:pointer}
 .rs-btn-p{background:#A3BC6E;border-color:#A3BC6E;color:#121011}
@@ -195,7 +195,7 @@ let as='', sign={dec9:'',attune:'',later:'',eta:''};
 const cur=()=>G.byKey(as);
 // Which event: ?event= in the address, else the next one coming up.
 let evId=new URLSearchParams(location.search).get('event')||'';
-const EVL={raid:{Yes:'Yes',Probably:'Probably','Not sure yet':'Not sure yet',No:'No'},other:{Yes:'Going',Probably:'Maybe','Not sure yet':'Not sure yet',No:'Can’t make it'}};
+const EVL={raid:{Yes:'Yes','Not sure yet':'Not sure',No:'No'},other:{Yes:'Going','Not sure yet':'Not sure',No:'Can’t make it'}};
 const ev=()=>G.event()||{id:'',title:'',type:'raid',when:'',extras:false};
 const lab=v=>(EVL[ev().type]||EVL.raid)[v]||v;
 function drawEvent(){
@@ -247,14 +247,14 @@ $('signedEdit').addEventListener('click',()=>{editing=true;$('signedLab').textCo
 function drawSign(){
  drawFold();
  const chips=(id,key,list,l=v=>v)=>{$(id).innerHTML=list.map(v=>`<button type="button" data-k="${key}" data-val="${v}" aria-pressed="${sign[key]===v}" style='${G.chipStyle(sign[key]===v)}'>${esc(l(v)).toUpperCase()}</button>`).join('')};
- chips('dec9','dec9',['Yes','Probably','Not sure yet','No'],lab);chips('attune','attune',ATT);
+ chips('dec9','dec9',['Yes','Not sure yet','No'],lab);chips('attune','attune',ATT);
  chips('later','later',['Yes','Probably','Not sure yet','Not planning to raid']);chips('eta','eta',['Sometime in December','After the holidays','No idea yet']);
  const c=cur(),x=ev().extras; // the first raid's extra questions
- $('attuneBox').hidden=!x||!['Yes','Probably'].includes(sign.dec9);
+ $('attuneBox').hidden=!x||sign.dec9!=='Yes';
  $('laterBox').hidden=!x||sign.dec9!=='No';
  $('etaBox').hidden=!x||!(sign.dec9==='No'&&sign.later&&sign.later!=='Not planning to raid'&&!(c&&c.level>=60));
 }
-$('signForm').addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(!b)return;sign[b.dataset.k]=b.dataset.val;if(b.dataset.k==='dec9'){if(b.dataset.val!=='No'){sign.later='';sign.eta=''}if(!['Yes','Probably'].includes(b.dataset.val))sign.attune=''}$('sMsg').textContent='';drawSign()});
+$('signForm').addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(!b)return;sign[b.dataset.k]=b.dataset.val;if(b.dataset.k==='dec9'){if(b.dataset.val!=='No'){sign.later='';sign.eta=''}if(b.dataset.val!=='Yes')sign.attune=''}$('sMsg').textContent='';drawSign()});
 let hasSign=false;
 async function loadSign(){
  sign={dec9:'',attune:'',later:'',eta:''};$('sNotes').value='';$('sMsg').textContent='';hasSign=false;editing=false;$('wBtn').hidden=true;
@@ -264,7 +264,7 @@ async function loadSign(){
 $('signForm').addEventListener('submit',async e=>{
  e.preventDefault();const c=cur();
  const x=ev().extras;
- const err=!c.main_spec?'Pick your spec on My characters first.':!sign.dec9?`Let us know about ${ev().title}.`:(x&&['Yes','Probably'].includes(sign.dec9)&&!sign.attune)?'Let us know about your 40-man attunement.':(x&&sign.dec9==='No'&&!sign.later)?'Let us know if you plan to raid with us at 60.':(!G.me().discord&&!$('sDiscord').value.trim())?'Add your Discord name.':'';
+ const err=!c.main_spec?'Pick your spec on My characters first.':!sign.dec9?`Let us know about ${ev().title}.`:(x&&sign.dec9==='Yes'&&!sign.attune)?'Let us know about your 40-man attunement.':(x&&sign.dec9==='No'&&!sign.later)?'Let us know if you plan to raid with us at 60.':(!G.me().discord&&!$('sDiscord').value.trim())?'Add your Discord name.':'';
  $('sMsg').style.color='#D96A5F';$('sMsg').textContent=err;if(err)return;
  $('sGo').disabled=true;$('sGo').textContent='SAVING…';
  try{
@@ -286,10 +286,10 @@ $('wBtn').addEventListener('click',async()=>{
 const bar=(label,parts,max,note)=>`<div><div style="display:flex;justify-content:space-between;gap:10px;font-size:15px;margin-bottom:5px"><b style="font-weight:600">${esc(label)}</b><span style="color:#AEA49A;white-space:nowrap">${esc(note)}</span></div><div style="height:10px;background:#241E1C;border-radius:999px;overflow:hidden;display:flex">${parts.map(([v,c])=>`<i style="display:block;height:100%;width:${max?v/max*100:0}%;background:${c}"></i>`).join('')}</div></div>`;
 function drawRoster(){
  const all=G.roster(), by=a=>all.filter(r=>r.signup&&r.signup.dec9===a);
- const yes=by('Yes'),maybe=by('Probably'),unsure=by('Not sure yet'),none=all.filter(r=>!r.signup);
- const going=yes.concat(maybe), at60=all.filter(r=>r.level>=60).length;
+ const yes=by('Yes'),unsure=by('Not sure yet'),none=all.filter(r=>!r.signup);
+ const going=yes, at60=all.filter(r=>r.level>=60).length;
  $('syncedAt').textContent=G.syncLine();
- $('tally').innerHTML=[[lab('Yes'),yes.length,''],[lab('Probably'),maybe.length,''],['Not sure yet',unsure.length,''],['Full roster',all.length,ev().type==='raid'?`${at60} at level 60`:'']]
+ $('tally').innerHTML=[[lab('Yes'),yes.length,''],[lab('Not sure yet'),unsure.length,''],['Full roster',all.length,ev().type==='raid'?`${at60} at level 60`:'']]
   .map(([l,n,sub])=>`<div class="md-card"><span class="md-lab">${esc(l.toUpperCase())}</span><strong style="font:700 clamp(30px,4vw,42px)/1.05 Cinzel,serif;color:#F7F2EC">${n}</strong>${sub?`<span style="font-size:14px;color:#AEA49A">${esc(sub)}</span>`:''}</div>`).join('');
  const mainN=k=>going.filter(r=>r.main_role===k).length, will=k=>going.filter(r=>(r.also_play||[]).includes(k)).length;
  const maxR=Math.max(1,...G.ORDER.map(k=>mainN(k)+will(k)));
@@ -299,7 +299,7 @@ function drawRoster(){
  $('classBars').innerHTML=cc.length?cc.map(([k,v])=>bar(k,[[v,G.COLOR[k]]],maxC,String(v))).join(''):'<p style="color:#8F857C;font-size:15px">Nobody yet.</p>';
  const mineK=new Set(G.me().keys);
  const table=(title,list)=>!list.length?'':`<div><h2 style="font-size:clamp(24px,3vw,27px);margin-bottom:12px">${esc(title)} <span style="font-family:Barlow,sans-serif;font-weight:500;font-size:16px;color:#AEA49A">${list.length}</span></h2><div class="rs-wrap"><table class="rs-table"><thead><tr><th>Character</th><th>Class</th><th class="n">Level</th><th>Main role</th><th>Will also play</th></tr></thead><tbody>${list.slice().sort((a,b)=>G.ORDER.indexOf(a.main_role)-G.ORDER.indexOf(b.main_role)||b.level-a.level).map(r=>`<tr${mineK.has(r.key)?' style="background:#241E1C"':''}><td data-l="Character">${r.signup&&r.signup.discord?`<span class="tip" tabindex="0" data-tip="Discord: ${esc(r.signup.discord)}"><strong>${esc(r.name)}</strong></span>`:`<strong>${esc(r.name)}</strong>`}${mineK.has(r.key)?' <span style="font-size:13px;color:#A3BC6E">(you)</span>':''}</td><td data-l="Class">${G.dot(r.cls)}${esc(r.cls)}</td><td data-l="Level" class="n">${esc(r.level)}</td><td data-l="Main role">${esc(G.specLine(r)||'—')}</td><td data-l="Will also play">${esc(((r.also_specs||[]).length?r.also_specs:(r.also_play||[])).join(', ')||'—')}</td></tr>`).join('')}</tbody></table></div></div>`;
- $('lists').innerHTML=table(lab('Yes'),yes)+table(lab('Probably'),maybe)+table('Not sure yet',unsure)+(none.length?`<p style="font-size:15px;color:#AEA49A">${none.length} more guild member${none.length===1?' hasn’t':'s haven’t'} signed up yet.</p>`:'');
+ $('lists').innerHTML=table(lab('Yes'),yes)+table(lab('Not sure yet'),unsure)+(none.length?`<p style="font-size:15px;color:#AEA49A">${none.length} more guild member${none.length===1?' hasn’t':'s haven’t'} signed up yet.</p>`:'');
  const att=a=>going.filter(r=>r.signup.attune===a), unk=going.filter(r=>!ATT.includes(r.signup.attune));
  const maxA=Math.max(1,...ATT.map(a=>att(a).length),unk.length);
  const arow=(label,list)=>`<div style="display:flex;flex-direction:column;gap:6px">${bar(label,[[list.length,MAIN]],maxA,String(list.length))}${list.length?`<div style="display:flex;flex-wrap:wrap;gap:6px">${list.map(r=>`<span style="display:inline-flex;align-items:center;font-size:14px;color:#CFC7BE;background:#241E1C;border-radius:999px;padding:3px 10px">${G.dot(r.cls)}${esc(r.name)}</span>`).join('')}</div>`:''}</div>`;

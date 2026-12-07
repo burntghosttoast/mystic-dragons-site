@@ -131,9 +131,9 @@ tr[data-go]:hover{background:#211B19}
 const G=Guild,$=G.$,esc=G.esc,low=G.low;
 const RANK=r=>r===0?'Guild Master':r===1?'Officer':r==null?'':'Member';
 let cls='', sortBy='level', dir=-1, raidersOnly=false;
-// Raiders: signed up Yes or Probably for Dec 9, or answered No for Dec 9 but plan to raid with us after that.
-const RAIDER=c=>!!c.signup&&(['Yes','Probably'].includes(c.signup.dec9)||(c.signup.dec9==='No'&&['Yes','Probably'].includes(c.signup.later)));
-const D9=['Yes','Probably','Not sure yet','No'];
+// Raiders: signed up Yes or Not sure for Dec 9, or answered No for Dec 9 but plan to raid with us after that.
+const RAIDER=c=>!!c.signup&&(['Yes','Not sure yet'].includes(c.signup.dec9)||(c.signup.dec9==='No'&&['Yes','Probably'].includes(c.signup.later)));
+const D9=['Yes','Not sure yet','No'];
 function draw(){
  const all=G.roster().filter(c=>c.in_guild!==false||G.me().keys.includes(c.key));
  const q=low($('q').value), mine=new Set(G.me().keys);

@@ -32,7 +32,7 @@ const SPECS = {
   Druid: [['Balance', 'Ranged DPS'], ['Feral (Cat)', 'Melee DPS'], ['Feral (Bear)', 'Tank'], ['Restoration', 'Healer']]
 };
 const CLASS_IDS = { 1: 'Warrior', 2: 'Paladin', 3: 'Hunter', 4: 'Rogue', 5: 'Priest', 7: 'Shaman', 8: 'Mage', 9: 'Warlock', 11: 'Druid' };
-const DEC9 = ['Yes', 'Probably', 'Not sure yet', 'No'];
+const DEC9 = ['Yes', 'Not sure yet', 'No'];
 const LATER = ['Yes', 'Probably', 'Not sure yet', 'Not planning to raid'];
 const ETA = ['Sometime in December', 'After the holidays', 'No idea yet'];
 const ATTUNE = ['I’ve done it', 'I’ll try to do it', 'I’ll need help', 'What attunement?', 'Probably won’t have time'];
@@ -421,7 +421,7 @@ async function officerRoute(s, route, body, reqUrl = '') {
         const post = e.board ? await s.get(`meta/board-status/${e.id}`, { type: 'json' }) : null;
         const { blobs } = await s.list({ prefix: `signup/${e.id}/` });
         const ans = (await Promise.all(blobs.map(b => s.get(b.key, { type: 'json' })))).map(EV.answerOf);
-        return { ...evPublic(e), post: post ? { at: post.at, ok: post.ok, status: post.status, error: post.error || '' } : null, counts: { yes: ans.filter(a => a === 'Yes').length, maybe: ans.filter(a => a === 'Probably').length, total: ans.length } };
+        return { ...evPublic(e), post: post ? { at: post.at, ok: post.ok, status: post.status, error: post.error || '' } : null, counts: { yes: ans.filter(a => a === 'Yes').length, maybe: ans.filter(a => a === 'Not sure yet').length, total: ans.length } };
       })),
       log: logs,
       groups: (await DKP.settings(s)).groups,
@@ -1335,7 +1335,7 @@ export default async (req, context) => {
       const x = !!ev.extras; // the first raid's extra questions
       const doc = {
         answer,
-        attune: x && (answer === 'Yes' || answer === 'Probably') ? pick(body.attune, ATTUNE) : '',
+        attune: x && answer === 'Yes' ? pick(body.attune, ATTUNE) : '',
         later: x && answer === 'No' ? pick(body.later, LATER) : '',
         eta: x && answer === 'No' ? pick(body.eta, ETA) : '',
         discord: '', notes: clean(body.notes, 1000), at: new Date().toISOString()
