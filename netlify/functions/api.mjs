@@ -310,9 +310,12 @@ async function characterInfo(s, c) {
 
   await addIcons(s, token, info);
   await s.setJSON(`info/${c.key}`, info);
-  if (info.equipment.length) { // keep the roster's item level as fresh as the character page
-    const cur = await s.get(`char/${c.key}`, { type: 'json' });
-    if (cur) await s.setJSON(`char/${c.key}`, { ...cur, gear: { ...info.gear, at: Date.now() } });
+  // Keep the roster's item level and level as fresh as the character page.
+  const cur = await s.get(`char/${c.key}`, { type: 'json' });
+  const lvl = Math.min(60, parseInt(info.profile?.level, 10) || 0);
+  if (cur && (info.equipment.length || lvl > (cur.level || 0))) {
+    await s.setJSON(`char/${c.key}`, { ...cur, ...(info.equipment.length ? { gear: { ...info.gear, at: Date.now() } } : {}),
+      ...(lvl > (cur.level || 0) ? { level: lvl, profile_level: lvl } : {}) });
   }
   return info;
 }
