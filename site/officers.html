@@ -798,7 +798,7 @@ function drawEvents(){
  const cur=evNow()?.id;
  const card=e=>{const on=e.id===cur,c=e.counts,L=EVL[e.type]||EVL.raid;
   return `<div data-evs="${esc(e.id)}" role="button" tabindex="0" style="cursor:pointer;display:flex;flex-direction:column;gap:6px;padding:14px 16px;border-radius:6px;background:${on?'#211C17':'#181415'};border:1px solid ${on?'#CDB07C':'#362D2A'}${e.date<t||e.archived?';opacity:.65':''}">
-   <span style="font-family:'Barlow Condensed',sans-serif;font-weight:600;font-size:13px;letter-spacing:.16em;color:${e.type!=='raid'?'#8FA8D9':e.optional?'#CDB07C':'#A3BC6E'}">${e.type!=='raid'?'NOT A RAID · NO DKP':e.optional?`OPTIONAL RAID · ${e.pts?e.pts.start+e.pts.end:0} DKP`:'RAID NIGHT · DKP'}${e.archived?' <span style="color:#AEA49A">· ARCHIVED</span>':''}</span>
+   <span style="font-family:'Barlow Condensed',sans-serif;font-weight:600;font-size:13px;letter-spacing:.16em;color:${e.type!=='raid'?'#8FA8D9':e.optional?'#CDB07C':'#A3BC6E'}">${e.type!=='raid'?'NOT A RAID · NO DKP':e.optional?`OPTIONAL RAID · ${e.pts?e.pts.start+e.pts.end:0} DKP`:'RAID NIGHT · DKP'}${e.archived?' <span style="color:#D9A35F">· ARCHIVED EARLY</span>':e.date<t?' <span style="color:#AEA49A">· HAPPENED</span>':''}</span>
    <span style="font-size:18px;color:#F1ECE6;font-weight:600">${esc(e.title)}</span>
    <span style="font-size:14px;color:#AEA49A">${esc(e.when)}</span>
    ${c?`<span style="font-size:14px;color:#CFC7BE">${c.yes} ${esc(L.Yes.toLowerCase())} · ${c.maybe} ${esc(L.Probably.toLowerCase())}</span>`:''}
@@ -807,7 +807,7 @@ function drawEvents(){
    <div style="display:flex;gap:8px;margin-top:4px"><button type="button" class="rs-btn" data-eved="${esc(e.id)}" style="min-height:32px;padding:4px 12px;font-size:14px">EDIT</button>${e.board&&e.date>=t&&!e.archived?`<button type="button" class="rs-btn" data-evref="${esc(e.id)}" style="min-height:32px;padding:4px 12px;font-size:14px">UPDATE DISCORD POST</button>`:''}${on?'<span style="align-self:center;font-size:13px;color:#CDB07C">Showing signups below</span>':''}</div></div>`};
  $('evCards').innerHTML=up.map(card).join('')+(showPast?past.map(card).join(''):'')+
   `<button type="button" id="evNew" style="min-height:140px;border:1px dashed #4A3F2C;border-radius:6px;background:none;color:#CDB07C;font-family:'Barlow Condensed',sans-serif;font-weight:600;letter-spacing:.14em;font-size:16px;cursor:pointer">+ NEW EVENT</button>`;
- $('evPast').hidden=!past.length;$('evPast').textContent=showPast?'Hide past and archived events':`Show past and archived events (${past.length})`;
+ $('evPast').hidden=!past.length;$('evPast').textContent=showPast?'Hide the archive':`Show the archive (${past.length})`;
  $('ansHead').textContent=evNow()?.type==='other'?'Coming?':'Raiding?';
  $('sTitle').textContent=evNow()?`Signups: ${evNow().title}`:'';
 }
@@ -831,7 +831,7 @@ function openEvent(mode){
  $('evTitle').value=e.title;$('evType').value=e.optional?'optional':e.type;$('evPtsS').value=e.pts?e.pts.start:(dk?.settings?.attendStart??5);$('evPtsE').value=e.pts?e.pts.end:(dk?.settings?.attendEnd??5);$('evPts').hidden=!e.optional;$('evDate').value=e.date;$('evStart').value=e.start;$('evEnd').value=e.end;$('evNote').value=e.note||'';{const L=(data&&data.instances)||[],o=k=>L.filter(x=>x.kind===k).sort((a,b)=>a.name.localeCompare(b.name)).map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('');$('evBanner').innerHTML='<option value="auto">Automatic: the dungeon or raid named in the title or note</option><option value="none">No banner</option>'+(L.length?`<optgroup label="Raids">${o('raid')}</optgroup><optgroup label="Dungeons">${o('dungeon')}</optgroup>`:'')}$('evBanner').value=e.banner||'auto';if(!$('evBanner').value)$('evBanner').value='auto';artLine(data&&data.instancesFrom);
  $('evDiscord').checked=!!e.discord;$('evWhere').value=e.channel||'';$('evPostCh').value='';
  $('evPostCh').options[0].textContent=e.board?'leave the existing post':'don’t post it';
- $('evDel').hidden=mode==='new';$('evArch').hidden=mode==='new';if(mode!=='new')$('evArch').textContent=e.archived?'RESTORE':'ARCHIVE';
+ $('evDel').hidden=mode==='new';$('evArch').hidden=mode==='new'||(e.date<todayET()&&!e.archived);if(mode!=='new')$('evArch').textContent=e.archived?'RESTORE':'ARCHIVE';
  $('evOut').innerHTML=mode==='new'?'':[e.discord?`<a href="${esc(e.discord)}" target="_blank" rel="noopener" style="color:#A3BC6E">Open in Discord Events</a>`:'',e.board?'Its signup post is in Discord. Pick a channel to post another.':''].filter(Boolean).join(' · ');
  $('evDlg').showModal();loadChannels();if(mode==='new')$('evTitle').focus();
 }
@@ -857,7 +857,7 @@ $('evSave').addEventListener('click',async()=>{
 $('evArch').addEventListener('click',async()=>{
  const e=evNow(),on=!e.archived;
  if(on&&!confirm(`Archive “${e.title}”? It disappears from the site and Discord, and its signup post switches to “Signups closed”. Signups, the raid plan and DKP stay, and you can restore it any time.`))return;
- try{await oapi('event-archive',{id:e.id,archived:on});$('evDlg').close();await load();$('msg').textContent=on?'Event archived. Find it under “Show past and archived events”.':'Event restored.'}catch(x){$('evOut').textContent=x.message}});
+ try{await oapi('event-archive',{id:e.id,archived:on});$('evDlg').close();await load();$('msg').textContent=on?'Event archived. Find it under “Show the archive”.':'Event restored.'}catch(x){$('evOut').textContent=x.message}});
 $('evDel').addEventListener('click',async()=>{
  const t=prompt(`Delete “${evNow().title}”, its signups, its Discord event and signup post? Type DELETE to confirm.`);
  if(t!=='DELETE')return;
