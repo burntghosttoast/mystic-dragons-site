@@ -126,7 +126,7 @@ async function signupLine(s, ev) {
   const m = d.match(/\*\*(\d+)\*\* [^·]+ · \*\*(\d+)\*\* /);
   return m ? `${m[1]} ${EV.label(ev, 'Yes').toLowerCase()}, ${m[2]} ${EV.label(ev, 'Not sure yet').toLowerCase()}.` : '';
 }
-const eventText = (ev, line) => [ev.note, ev.type !== 'raid' ? 'Not a raid night (no DKP).' : ev.optional ? 'Optional raid night: earns DKP, and skipping it is fine.' : '',
+const eventText = (ev, line) => [ev.note, ev.type !== 'raid' ? 'Not a raid night (no DKP).' : ev.optional ? 'Optional raid night: skipping it is fine.' : '',
   `Sign up or change your answer: https://mysticdragons.org/events?event=${encodeURIComponent(ev.id)} (or /signup here).`, line].filter(Boolean).join('\n\n').slice(0, 1000);
 
 export async function voiceChannels(s) {
@@ -284,7 +284,7 @@ const eventModal = () => json({ type: 9, data: { custom_id: 'ev:new', title: 'Ne
   L('Start and end (Eastern)', { type: 4, custom_id: 'start', style: 1, max_length: 30, required: false, placeholder: '9pm-11pm' }),
   L('Type', { type: 3, custom_id: 'type', required: true, min_values: 1, max_values: 1, options: [
     { label: 'Raid night', value: 'raid', description: 'Counts for DKP', default: true },
-    { label: 'Optional raid', value: 'optional', description: 'Earns DKP, skipping it is fine' },
+    { label: 'Optional raid', value: 'optional', description: 'No DKP, skipping it is fine' },
     { label: 'Other event', value: 'other', description: 'No DKP; attendance is still noted' }] }),
   L('Note (optional)', { type: 4, custom_id: 'note', style: 2, max_length: 600, required: false }, 'Shows on the signup post and the Events page')
 ] } });
@@ -637,11 +637,10 @@ export async function handleDiscord(req, s, ctx, d) {
     const type = optional || /raid/i.test(val('type')) ? 'raid' : 'other';
     if (!val('title')) return reply('Give it a title.');
     if (!date) return reply(`I couldn’t read the date “${val('date')}”. Try 12/16 or 2026-12-16.`);
-    const cfg = optional ? await DKP.settings(s) : null;
-    const ev = { id: EV.newId(val('title'), date), title: val('title').slice(0, 100), type, ...(optional ? { optional: true, pts: { start: cfg.attendStart, end: cfg.attendEnd } } : {}), date, start, end, note: val('note').slice(0, 600), created: new Date().toISOString(), by: handle + ' (Discord)' };
+    const ev = { id: EV.newId(val('title'), date), title: val('title').slice(0, 100), type, ...(optional ? { optional: true, pts: { start: 0, end: 0 } } : {}), date, start, end, note: val('note').slice(0, 600), created: new Date().toISOString(), by: handle + ' (Discord)' };
     await EV.saveEvent(s, ev);
     await d.log(s, 'event', ev.title, 'discord:' + uid, { date, type, via: 'Discord' });
-    const [content, rows] = postPanel(ev, {}, `Made **${ev.title}** · ${EV.whenLabel(ev)}${type !== 'raid' ? ' · not a raid night (no DKP)' : optional ? ' · optional raid (earns DKP, skipping is fine; change its points on the site)' : ' · raid night (counts for DKP)'}.\nPost its signup message here? Pick a role to ping and add a message first if you like.`);
+    const [content, rows] = postPanel(ev, {}, `Made **${ev.title}** · ${EV.whenLabel(ev)}${type !== 'raid' ? ' · not a raid night (no DKP)' : optional ? ' · optional raid (no DKP, skipping is fine; officers can add points on the site)' : ' · raid night (counts for DKP)'}.\nPost its signup message here? Pick a role to ping and add a message first if you like.`);
     rows[1].components.push(btn('dev:' + ev.id, 'Also add to Discord Events'));
     return reply(content, rows);
   }

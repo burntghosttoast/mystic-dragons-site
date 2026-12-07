@@ -85,7 +85,7 @@ export async function addTx(s, t) {
 // kind: 'raid' (a regular raid night; missing a week of these can cost DKP) or 'optional' (an extra night:
 // earns pts.start / pts.end, which can be lower or 0, and never counts against anyone).
 // 'other' is a non-raid event: attendance is kept for the record, at 0 points.
-const nightPts = (night, cfg) => night?.kind === 'other' ? { start: 0, end: 0 } : night?.kind === 'optional' && night.pts ? night.pts : { start: cfg.attendStart, end: cfg.attendEnd };
+const nightPts = (night, cfg) => night?.kind === 'other' ? { start: 0, end: 0 } : night?.kind === 'optional' ? (night.pts || { start: 0, end: 0 }) : { start: cfg.attendStart, end: cfg.attendEnd };
 export async function recordNight(s, { date, group, kind = 'raid', pts = null, start = [], end = [], bench = [], by, at: when }, charsByKey) {
   const cfg = await settings(s), st = await state(s);
   const drafts = await allTx(s, 'draft');
@@ -94,7 +94,7 @@ export async function recordNight(s, { date, group, kind = 'raid', pts = null, s
   const { blobs: existing } = await s.list({ prefix: `dkp/nights/${date}-` });
   for (const b of existing) { const n = await s.get(b.key, { type: 'json' }); if (n && (n.group || '') === (group || '')) return { duplicate: n }; }
   const night = { id: `${date}-${rid()}`, date, group: group || '', kind: ['optional', 'other'].includes(kind) ? kind : 'raid', by, at: when || stamp() };
-  if (night.kind === 'optional') night.pts = { start: Math.max(0, pts?.start ?? cfg.attendStart), end: Math.max(0, pts?.end ?? cfg.attendEnd) };
+  if (night.kind === 'optional') night.pts = { start: Math.max(0, pts?.start ?? 0), end: Math.max(0, pts?.end ?? 0) }; // optional nights earn nothing unless an officer adds points
   const P = nightPts(night, cfg);
   await s.setJSON(`dkp/nights/${night.id}`, night);
   const people = new Map();

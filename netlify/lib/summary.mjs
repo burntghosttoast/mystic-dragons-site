@@ -100,7 +100,7 @@ export async function buildSummary(s, ev, room = 990) {
   });
   if (noRole.length) fields.push({ name: `No role picked · ${noRole.length}`, value: fit(noRole.sort(sortR).map(line)), inline: false });
   // Each kind of event looks different: its own colour stripe and a label above the title.
-  const kind = ev.type !== 'raid' ? { label: '🎉 GUILD EVENT · NO DKP', color: 0x8B7FD6 } : ev.optional ? { label: '🌿 OPTIONAL RAID · DKP', color: 0xA3BC6E } : { label: '⚔️ RAID NIGHT', color: 0xD96A5F };
+  const kind = ev.type !== 'raid' ? { label: '🎉 GUILD EVENT · NO DKP', color: 0x8B7FD6 } : ev.optional ? { label: '🌿 OPTIONAL RAID', color: 0xA3BC6E } : { label: '⚔️ RAID NIGHT', color: 0xD96A5F };
   const banner = await bannerFor(s, ev).catch(() => '');
   // Time goes in the title ("9–11 PM" when both ends share AM/PM), so the card starts with the note and the counts.
   const [ts, te] = [timeLabel(ev.start), timeLabel(ev.end)];
