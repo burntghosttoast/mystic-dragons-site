@@ -82,6 +82,7 @@ export async function postBoard(s, ev, channel, opts = {}) {
 // It goes where the event's signup message lives; for an event without one, where the most recent signup message went.
 export async function postReminder(s, ev) {
   if (!process.env.DISCORD_BOT_TOKEN) return { ok: false, error: 'The Discord bot isn’t set up.' };
+  if (!ev || ev.archived) return { ok: false, error: 'That event is archived, so no reminder.' };
   const latest = (await EV.allEvents(s)).filter(e => e.board).sort((a, b) => (b.board.at || '').localeCompare(a.board.at || ''))[0];
   const targets = [ev.board?.channel || latest?.board.channel || (await s.get('meta/discord-board', { type: 'json' }))?.channel].filter(Boolean);
   if (!targets.length) return { ok: false, error: 'Post a signup message in Discord first (from an event’s Edit window), so the bot knows which channel to use.' };
