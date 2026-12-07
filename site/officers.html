@@ -136,12 +136,12 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 <div style="display: flex; align-items: center; gap: 10px"><h2 id="evDlgTitle" style="font-size: 26px; flex: 1">New event</h2><button type="button" id="evX" class="link-btn" style="font-size: 22px" aria-label="Close">×</button></div>
 <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px">
 <label style="display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: #AEA49A; grid-column: 1 / -1">Title<input class="md-in" id="evTitle" maxlength="100" placeholder="MC raid night / Guild meeting / Awards night"></label>
-<label style="display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: #AEA49A">Type<select class="md-in" id="evType"><option value="raid">Raid night (DKP, counts for attendance)</option><option value="optional">Optional raid (DKP, missing it is fine)</option><option value="other">Not a raid (no DKP)</option></select></label>
+<label style="display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: #AEA49A">Type<select class="md-in" id="evType"><option value="raid">Raid night (DKP, counts for attendance)</option><option value="optional">Optional raid (no DKP unless you add points, missing it is fine)</option><option value="other">Not a raid (no DKP)</option></select></label>
 <label style="display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: #AEA49A">Date<input class="md-in" id="evDate" type="date"></label>
 <div id="evPts" hidden style="grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 10px; align-items: end; font-size: 14px; color: #AEA49A">
 <label style="display: flex; flex-direction: column; gap: 4px">Points at start<input class="md-in" id="evPtsS" type="number" min="0" max="50" style="width: 110px"></label>
 <label style="display: flex; flex-direction: column; gap: 4px">Points at end<input class="md-in" id="evPtsE" type="number" min="0" max="50" style="width: 110px"></label>
-<span style="flex: 1; min-width: 200px; padding-bottom: 8px">Use 0 for a night that earns nothing. Optional nights never count against anyone’s missed weeks.</span>
+<span style="flex: 1; min-width: 200px; padding-bottom: 8px">Optional nights earn nothing unless you add points here (only officers see this). They never count against anyone’s missed weeks.</span>
 </div>
 <label style="display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: #AEA49A">Starts (ET)<input class="md-in" id="evStart" type="time" value="21:00"></label>
 <label style="display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: #AEA49A">Ends (ET)<input class="md-in" id="evEnd" type="time" value="23:00"></label>
@@ -184,7 +184,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 <div style="display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: flex-end">
 <label style="display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: #AEA49A">Event<select class="md-in" id="plEv" style="min-width: 240px"></select></label>
 <label style="display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: #AEA49A">Raid size<select class="md-in" id="plSize"><option value="10">10-player (two groups)</option><option value="20">20-player</option><option value="40">40-player</option></select></label>
-<label style="display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: #AEA49A">Signed up<select class="md-in" id="plAns"><option value="yesmaybe">Yes or probably</option><option value="yes">Yes only</option><option value="any">Any answer</option><option value="none">Haven’t answered</option><option value="all">Everyone</option></select></label>
+<label style="display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: #AEA49A">Signed up<select class="md-in" id="plAns"><option value="yesmaybe">Yes or not sure</option><option value="yes">Yes only</option><option value="any">Any answer</option><option value="none">Haven’t answered</option><option value="all">Everyone</option></select></label>
 <label style="display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: #AEA49A">Level <span id="plMinOut" style="color: #F1ECE6"></span><input type="range" id="plMin" min="1" max="60" step="1" value="55" style="width: 180px"></label>
 <label style="display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: #AEA49A">Role<select class="md-in" id="plRole"><option value="">All roles</option><option>Tank</option><option>Healer</option><option>Melee DPS</option><option>Ranged DPS</option></select></label>
 <label style="display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: #AEA49A">Class<select class="md-in" id="plCls"><option value="">All classes</option></select></label>
@@ -495,7 +495,7 @@ function drawDkp(){
  drawDkViews();
 }
 function drawDkRows(){
- const q=low($('dkQ').value).trim(), R={Yes:0,Probably:1,'Not sure yet':2,No:3};
+ const q=low($('dkQ').value).trim(), R={Yes:0,'Not sure yet':2,No:3};
  const list=data.characters.filter(c=>c.in_guild!==false&&(!q||low(c.name).includes(q)))
   .sort((a,b)=>((a.signup?R[a.signup.dec9]:9)-(b.signup?R[b.signup.dec9]:9))||(b.level-a.level)||a.name.localeCompare(b.name));
  const box=(k,f)=>`<input type="checkbox" data-tk="${f}" data-k="${esc(k)}" ${tick[f].has(k)?'checked':''} aria-label="${f}" style="width:20px;height:20px">`;
@@ -652,7 +652,7 @@ $('dkFill').addEventListener('click',async()=>{
  let chars=data.characters;
  if(ev&&ev.id!==data.event?.id){try{chars=(await oapi('data',{event:ev.id})).characters}catch(_){}}
  $('msg').textContent=ev?`Ticked from the signups for ${ev.title}.`:`No raid event on that date, so this used the signups for ${data.event?.title||'the selected event'}.`;
- chars.filter(c=>c.signup&&(c.signup.dec9==='Yes'||c.signup.dec9==='Probably')).forEach(c=>{tick.start.add(c.key);tick.end.add(c.key)});drawDkRows()});
+ chars.filter(c=>c.signup&&c.signup.dec9==='Yes').forEach(c=>{tick.start.add(c.key);tick.end.add(c.key)});drawDkRows()});
 $('dkClear').addEventListener('click',()=>{Object.values(tick).forEach(x=>x.clear());drawDkRows()});
 
 function csvDl(name,rows){
@@ -716,7 +716,7 @@ const dkDo=async(path,body,done,after)=>{if(dkBusy)return;dkBusy=true;$('msg').t
 // Picking a date that's already entered loads that night into the boxes, and saving edits it.
 let dkFormNight='';
 function nightKind(kind,pts){$('dkKind').value=kind;$('dkPtsBox').hidden=kind!=='optional';
- $('dkPtsS').value=pts?pts.start:(dk?.settings?.attendStart??5);$('dkPtsE').value=pts?pts.end:(dk?.settings?.attendEnd??5)}
+ $('dkPtsS').value=pts?pts.start:0;$('dkPtsE').value=pts?pts.end:0}
 function kindFromEvent(){const evs=(data.events||[]).filter(e=>e.date===$('dkDate').value),ev=evs.find(e=>e.type==='raid')||evs[0];nightKind(!ev?'raid':ev.type!=='raid'?'other':ev.optional?'optional':'raid',ev&&ev.pts)}
 $('dkKind').addEventListener('change',()=>nightKind($('dkKind').value,null));
 function syncNightForm(){
@@ -789,7 +789,7 @@ $('dkApprove').addEventListener('click',e=>confirmBtn(e.target,'APPROVE? THIS MA
 
 /* ---------- events ---------- */
 let evCur='', evMode='', chLoaded=false, showPast=false;
-const EVL={raid:{Yes:'Yes',Probably:'Probably','Not sure yet':'Not sure yet',No:'No'},other:{Yes:'Going',Probably:'Maybe','Not sure yet':'Not sure yet',No:'Can’t make it'}};
+const EVL={raid:{Yes:'Yes','Not sure yet':'Not sure',No:'No'},other:{Yes:'Going','Not sure yet':'Not sure',No:'Can’t make it'}};
 const evNow=()=>data?.event||null, evLab=v=>(EVL[evNow()?.type]||EVL.raid)[v]||v;
 const todayET=()=>new Date().toLocaleDateString('en-CA',{timeZone:'America/New_York'});
 function drawEvents(){
@@ -798,10 +798,10 @@ function drawEvents(){
  const cur=evNow()?.id;
  const card=e=>{const on=e.id===cur,c=e.counts,L=EVL[e.type]||EVL.raid;
   return `<div data-evs="${esc(e.id)}" role="button" tabindex="0" style="cursor:pointer;display:flex;flex-direction:column;gap:6px;padding:14px 16px;border-radius:6px;background:${on?'#211C17':'#181415'};border:1px solid ${on?'#CDB07C':'#362D2A'}${e.date<t||e.archived?';opacity:.65':''}">
-   <span style="font-family:'Barlow Condensed',sans-serif;font-weight:600;font-size:13px;letter-spacing:.16em;color:${e.type!=='raid'?'#8FA8D9':e.optional?'#CDB07C':'#A3BC6E'}">${e.type!=='raid'?'NOT A RAID · NO DKP':e.optional?`OPTIONAL RAID · ${e.pts?e.pts.start+e.pts.end:0} DKP`:'RAID NIGHT · DKP'}${e.archived?' <span style="color:#D9A35F">· ARCHIVED EARLY</span>':e.date<t?' <span style="color:#AEA49A">· HAPPENED</span>':''}</span>
+   <span style="font-family:'Barlow Condensed',sans-serif;font-weight:600;font-size:13px;letter-spacing:.16em;color:${e.type!=='raid'?'#8FA8D9':e.optional?'#CDB07C':'#A3BC6E'}">${e.type!=='raid'?'NOT A RAID · NO DKP':e.optional?`OPTIONAL RAID · ${e.pts&&(e.pts.start+e.pts.end)?e.pts.start+e.pts.end+' DKP':'NO DKP'}`:'RAID NIGHT · DKP'}${e.archived?' <span style="color:#D9A35F">· ARCHIVED EARLY</span>':e.date<t?' <span style="color:#AEA49A">· HAPPENED</span>':''}</span>
    <span style="font-size:18px;color:#F1ECE6;font-weight:600">${esc(e.title)}</span>
    <span style="font-size:14px;color:#AEA49A">${esc(e.when)}</span>
-   ${c?`<span style="font-size:14px;color:#CFC7BE">${c.yes} ${esc(L.Yes.toLowerCase())} · ${c.maybe} ${esc(L.Probably.toLowerCase())}</span>`:''}
+   ${c?`<span style="font-size:14px;color:#CFC7BE">${c.yes} ${esc(L.Yes.toLowerCase())} · ${c.maybe} ${esc(L['Not sure yet'].toLowerCase())}</span>`:''}
    <span style="font-size:13px;color:#8F857C">${e.board?'Signup post in Discord':'No signup post yet'}${e.discord?' · in Discord Events':''}</span>
    ${e.board&&e.post?`<span style="font-size:13px;color:${e.post.ok?'#8F857C':'#D96A5F'}">${e.post.ok?'Post last updated '+when(e.post.at):'Post didn’t update ('+esc(e.post.error||('Discord said '+e.post.status))+')'}</span>`:''}
    <div style="display:flex;gap:8px;margin-top:4px"><button type="button" class="rs-btn" data-eved="${esc(e.id)}" style="min-height:32px;padding:4px 12px;font-size:14px">EDIT</button>${e.board&&e.date>=t&&!e.archived?`<button type="button" class="rs-btn" data-evref="${esc(e.id)}" style="min-height:32px;padding:4px 12px;font-size:14px">UPDATE DISCORD POST</button>`:''}${on?'<span style="align-self:center;font-size:13px;color:#CDB07C">Showing signups below</span>':''}</div></div>`};
@@ -828,7 +828,7 @@ function openEvent(mode){
  evMode=mode;const e=mode==='new'?{title:'',type:'raid',date:'',start:'21:00',end:'23:00',note:'',channel:'',discord:'',board:false}:evNow();
  $('evDlgTitle').textContent=mode==='new'?'New event':`Edit: ${e.title}`;
  $('evSave').textContent=mode==='new'?'CREATE EVENT':'SAVE CHANGES';
- $('evTitle').value=e.title;$('evType').value=e.optional?'optional':e.type;$('evPtsS').value=e.pts?e.pts.start:(dk?.settings?.attendStart??5);$('evPtsE').value=e.pts?e.pts.end:(dk?.settings?.attendEnd??5);$('evPts').hidden=!e.optional;$('evDate').value=e.date;$('evStart').value=e.start;$('evEnd').value=e.end;$('evNote').value=e.note||'';{const L=(data&&data.instances)||[],o=k=>L.filter(x=>x.kind===k).sort((a,b)=>a.name.localeCompare(b.name)).map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('');$('evBanner').innerHTML='<option value="auto">Automatic: the dungeon or raid named in the title or note</option><option value="none">No banner</option>'+(L.length?`<optgroup label="Raids">${o('raid')}</optgroup><optgroup label="Dungeons">${o('dungeon')}</optgroup>`:'')}$('evBanner').value=e.banner||'auto';if(!$('evBanner').value)$('evBanner').value='auto';artLine(data&&data.instancesFrom);
+ $('evTitle').value=e.title;$('evType').value=e.optional?'optional':e.type;$('evPtsS').value=e.pts?e.pts.start:0;$('evPtsE').value=e.pts?e.pts.end:0;$('evPts').hidden=!e.optional;$('evDate').value=e.date;$('evStart').value=e.start;$('evEnd').value=e.end;$('evNote').value=e.note||'';{const L=(data&&data.instances)||[],o=k=>L.filter(x=>x.kind===k).sort((a,b)=>a.name.localeCompare(b.name)).map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('');$('evBanner').innerHTML='<option value="auto">Automatic: the dungeon or raid named in the title or note</option><option value="none">No banner</option>'+(L.length?`<optgroup label="Raids">${o('raid')}</optgroup><optgroup label="Dungeons">${o('dungeon')}</optgroup>`:'')}$('evBanner').value=e.banner||'auto';if(!$('evBanner').value)$('evBanner').value='auto';artLine(data&&data.instancesFrom);
  $('evDiscord').checked=!!e.discord;$('evWhere').value=e.channel||'';$('evPostCh').value='';
  $('evPostCh').options[0].textContent=e.board?'leave the existing post':'don’t post it';
  $('evDel').hidden=mode==='new';$('evArch').hidden=mode==='new'||(e.date<todayET()&&!e.archived);if(mode!=='new')$('evArch').textContent=e.archived?'RESTORE':'ARCHIVE';
@@ -864,14 +864,14 @@ $('evDel').addEventListener('click',async()=>{
  try{await oapi('event-delete',{id:evNow().id,confirm:'DELETE'});evCur='';$('evDlg').close();await load();$('msg').textContent='Event deleted.'}catch(e){$('evOut').textContent=e.message}});
 
 function drawSignups(){
- const all=data.characters.filter(c=>c.signup), D=['Yes','Probably','Not sure yet','No'];
+ const all=data.characters.filter(c=>c.signup), D=['Yes','Not sure yet','No'];
  drawEvents();
  $('tally').innerHTML=[...D.map(d=>[evLab(d),all.filter(c=>c.signup.dec9===d).length]),['Total',all.length]].map(([l,n])=>`<div class="md-card"><span class="md-lab">${esc(l.toUpperCase())}</span><strong style="font:700 clamp(26px,3.6vw,36px)/1.05 Cinzel,serif;color:#F7F2EC">${n}</strong></div>`).join('');
  $('sFilter').innerHTML=['all',...D].map(d=>`<button type="button" data-f="${d}" style='${G.chipStyle(sF===d)};min-height:38px'>${d==='all'?'ALL':esc(evLab(d)).toUpperCase()}</button>`).join('');
  $('sSort').innerHTML='<span style="font-size:13px;color:#8F857C;margin-left:8px">SORT</span>'+[['new','LATEST CHANGES'],['first','FIRST TO ANSWER'],['going','FIRST YES / PROBABLY']].map(([k,l])=>`<button type="button" data-so="${k}" style='${G.chipStyle(sSort===k)};min-height:34px;font-size:13px'>${l}</button>`).join('');
  const fk=c=>sSort==='going'?(c.signup.firstGoing||'~'):(c.signup.first||c.signup.at||'~');
  const list=all.filter(c=>sF==='all'||c.signup.dec9===sF).sort((a,b)=>sSort==='new'?String(b.signup.at||'').localeCompare(String(a.signup.at||''))||a.name.localeCompare(b.name):fk(a).localeCompare(fk(b))||a.name.localeCompare(b.name));
- $('sRows').innerHTML=list.map(c=>{const sg=c.signup;return `<tr><td data-l="Character"><strong>${esc(c.name)}</strong></td><td data-l="Discord">${esc(sg.discord||'—')}</td><td data-l="Class">${G.dot(c.cls)}${esc(c.cls)}</td><td data-l="Lvl" class="n">${esc(c.level)}</td><td data-l="Answer">${esc(evLab(sg.dec9))}</td><td data-l="Group">${evNow()?.type==='raid'&&['Yes','Probably','Not sure yet'].includes(sg.dec9)?`<select class="md-in" data-grp="${esc(c.key)}" style="min-height:32px;padding:2px 6px;font-size:14px;width:auto"><option value="">—</option>${GROUPS().map(g=>`<option${sg.group===g?' selected':''}>${esc(g)}</option>`).join('')}${sg.group&&!GROUPS().includes(sg.group)?`<option selected>${esc(sg.group)}</option>`:''}</select>`:'<span style="color:#8F857C">—</span>'}</td><td data-l="Attunement / later">${esc(sg.attune||[sg.later,sg.eta].filter(Boolean).join(' · ')||'—')}</td><td data-l="Notes" style="max-width:280px;white-space:pre-wrap">${esc(sg.notes||'')}</td><td data-l="First answered" style="white-space:nowrap">${esc(when(sg.first)||'—')}${sg.firstAnswer&&sg.firstAnswer!==sg.dec9?`<br><span style="font-size:13px;color:#8F857C">first said ${esc(evLab(sg.firstAnswer))}</span>`:''}${sg.firstGoing&&sg.firstGoing!==sg.first?`<br><span style="font-size:13px;color:#8F857C">${esc(evLab('Yes'))}/${esc(evLab('Probably'))} since ${esc(when(sg.firstGoing))}</span>`:''}</td><td data-l="Last changed" style="white-space:nowrap;color:#8F857C">${esc(sg.at&&sg.at!==sg.first?when(sg.at):'—')}</td><td><button type="button" class="link-btn" data-rm="${esc(c.key)}">Remove</button></td></tr>`}).join('')||'<tr><td colspan="11" style="color:#8F857C">No signups.</td></tr>';
+ $('sRows').innerHTML=list.map(c=>{const sg=c.signup;return `<tr><td data-l="Character"><strong>${esc(c.name)}</strong></td><td data-l="Discord">${esc(sg.discord||'—')}</td><td data-l="Class">${G.dot(c.cls)}${esc(c.cls)}</td><td data-l="Lvl" class="n">${esc(c.level)}</td><td data-l="Answer">${esc(evLab(sg.dec9))}</td><td data-l="Group">${evNow()?.type==='raid'&&['Yes','Not sure yet'].includes(sg.dec9)?`<select class="md-in" data-grp="${esc(c.key)}" style="min-height:32px;padding:2px 6px;font-size:14px;width:auto"><option value="">—</option>${GROUPS().map(g=>`<option${sg.group===g?' selected':''}>${esc(g)}</option>`).join('')}${sg.group&&!GROUPS().includes(sg.group)?`<option selected>${esc(sg.group)}</option>`:''}</select>`:'<span style="color:#8F857C">—</span>'}</td><td data-l="Attunement / later">${esc(sg.attune||[sg.later,sg.eta].filter(Boolean).join(' · ')||'—')}</td><td data-l="Notes" style="max-width:280px;white-space:pre-wrap">${esc(sg.notes||'')}</td><td data-l="First answered" style="white-space:nowrap">${esc(when(sg.first)||'—')}${sg.firstAnswer&&sg.firstAnswer!==sg.dec9?`<br><span style="font-size:13px;color:#8F857C">first said ${esc(evLab(sg.firstAnswer))}</span>`:''}${sg.firstGoing&&sg.firstGoing!==sg.first?`<br><span style="font-size:13px;color:#8F857C">${esc(evLab('Yes'))} since ${esc(when(sg.firstGoing))}</span>`:''}</td><td data-l="Last changed" style="white-space:nowrap;color:#8F857C">${esc(sg.at&&sg.at!==sg.first?when(sg.at):'—')}</td><td><button type="button" class="link-btn" data-rm="${esc(c.key)}">Remove</button></td></tr>`}).join('')||'<tr><td colspan="11" style="color:#8F857C">No signups.</td></tr>';
 }
 $('sFilter').addEventListener('click',e=>{const b=e.target.closest('[data-f]');if(!b)return;sF=b.dataset.f;drawSignups()});
 $('sSort').addEventListener('click',e=>{const b=e.target.closest('[data-so]');if(!b)return;sSort=b.dataset.so;drawSignups()});
@@ -1054,7 +1054,7 @@ const plGroups=()=>(PL.size>10?['Raid']:String((data&&data.groups)||'Fang, Claw'
 const SIZES={10:[['Tank',2,2],['Healer',2,3],['DPS',5,6]],20:[['Tank',2,3],['Healer',4,5],['DPS',12,14]],40:[['Tank',4,6],['Healer',8,12],['DPS',22,28]]};
 let SLOTS=SIZES[10];
 const slotOf=r=>r==='Tank'||r==='Healer'?r:r?'DPS':'DPS';
-const ANS_COL={Yes:'#A3BC6E',Probably:'#CDB07C','Not sure yet':'#8F857C'};
+const ANS_COL={Yes:'#A3BC6E','Not sure yet':'#CDB07C'};
 const plWhere=k=>{const v=PL.plan[k]||'';const [g,sl]=v.split('|');return {g,sl}};
 const canSlots=c=>{const r=[c.main_role,...(c.also_play||[])].filter(Boolean).map(slotOf);return [...new Set(r)]};
 async function loadPl(){
@@ -1087,8 +1087,8 @@ function drawPl(){
  const ok=c=>{const a=PL.answers[c.key];
   if(c.level<min)return false;if(!alts&&c.alt_of&&!a)return false; // whoever answered for this event shows even if marked as an alt
   if(role&&c.main_role!==role&&!(c.also_play||[]).includes(role))return false;if(cls&&c.cls!==cls)return false;if(q&&!c.name.toLowerCase().includes(q))return false;
-  if(ans==='yes')return a==='Yes';if(ans==='yesmaybe')return a==='Yes'||a==='Probably';if(ans==='any')return!!a;if(ans==='none')return!a;return true};
- const rank={Yes:0,Probably:1,'Not sure yet':2};
+  if(ans==='yes')return a==='Yes';if(ans==='yesmaybe')return a==='Yes'||a==='Not sure yet';if(ans==='any')return!!a;if(ans==='none')return!a;return true};
+ const rank={Yes:0,'Not sure yet':1};
  const live=new Set(plGroups()),pool=chars.filter(c=>(!PL.plan[c.key]||!live.has(plWhere(c.key).g))&&ok(c)).sort((a,b)=>(rank[PL.answers[a.key]]??3)-(rank[PL.answers[b.key]]??3)||G.ORDER.indexOf(a.main_role)-G.ORDER.indexOf(b.main_role)||a.name.localeCompare(b.name));
  $('plPool').innerHTML=pool.map(c=>plRow(c,null)).join('')||'<p style="color:#8F857C;font-size:14px">Nobody matches these filters.</p>';
  $('plCount').textContent=`${pool.length} shown`;

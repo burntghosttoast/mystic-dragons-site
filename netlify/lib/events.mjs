@@ -9,13 +9,14 @@
 //
 // The first raid (Dec 9) is the built-in event "dec9". Its signups were saved before events existed, with the
 // answer in a field called dec9; answerOf() reads either. It also asks the extra first-raid questions (extras).
-export const ANSWERS = ['Yes', 'Probably', 'Not sure yet', 'No'];
+export const ANSWERS = ['Yes', 'Not sure yet', 'No']; // stored as 'Not sure yet', shown as 'Not sure'
 const LABELS = {
-  raid: { Yes: 'Yes', Probably: 'Probably', 'Not sure yet': 'Not sure yet', No: 'No' },
-  other: { Yes: 'Going', Probably: 'Maybe', 'Not sure yet': 'Not sure yet', No: 'Can’t make it' }
+  raid: { Yes: 'Yes', 'Not sure yet': 'Not sure', No: 'No' },
+  other: { Yes: 'Going', 'Not sure yet': 'Not sure', No: 'Can’t make it' }
 };
 export const label = (ev, v) => (LABELS[ev?.type] || LABELS.raid)[v] || v;
-export const answerOf = sg => (sg ? sg.answer || sg.dec9 || '' : '');
+// Probably was retired as an answer: older Probably answers count as Not sure.
+export const answerOf = sg => { const a = sg ? sg.answer || sg.dec9 || '' : ''; return a === 'Probably' ? 'Not sure yet' : a; };
 
 const DEC9 = { id: 'dec9', title: 'December 9 raid', type: 'raid', date: '2026-12-09', start: '21:00', end: '23:00', note: '', extras: true, builtIn: true };
 
@@ -81,9 +82,9 @@ export async function signupsFor(s, ev, chars) {
   return Promise.all(chars.map(c => s.get(`signup/${ev.id}/${c.key}`, { type: 'json' })));
 }
 
-// When someone first answered, what they first said, and when they first said Yes or Probably.
+// When someone first answered, what they first said, and when they first said Yes.
 // Kept through every later change. Signups from before this existed get filled in from the change log.
-const goingAns = a => a === 'Yes' || a === 'Probably';
+const goingAns = a => a === 'Yes';
 export function firstStamp(prev, answer, now) {
   if (prev && !prev.first) return { firstGoing: prev.firstGoing || '' }; // older signup: the log backfill fills these in
   return {

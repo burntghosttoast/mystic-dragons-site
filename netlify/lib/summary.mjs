@@ -67,8 +67,8 @@ export async function buildSummary(s, ev, room = 990) {
   const signs = await Promise.all(chars.map(c => s.get(`signup/${ev.id}/${c.key}`, { type: 'json' })));
   const rows = chars.map((c, i) => ({ c, sg: signs[i], a: answerOf(signs[i]) })).filter(r => r.sg);
   const by = a => rows.filter(r => r.a === a);
-  const yes = by('Yes'), maybe = by('Probably'), unsure = by('Not sure yet');
-  const going = yes.concat(maybe);
+  const yes = by('Yes'), unsure = by('Not sure yet');
+  const going = yes; // the role lists show who's coming
   const at60 = chars.filter(c => c.level >= 60).length;
   const [ey, em, ed] = ev.date.split('-').map(Number);
   const days = Math.round((Date.UTC(ey, em - 1, ed) - Date.UTC(...todayET())) / 86400000);
@@ -100,13 +100,13 @@ export async function buildSummary(s, ev, room = 990) {
   });
   if (noRole.length) fields.push({ name: `No role picked · ${noRole.length}`, value: fit(noRole.sort(sortR).map(line)), inline: false });
   // Each kind of event looks different: its own colour stripe and a label above the title.
-  const kind = ev.type !== 'raid' ? { label: '🎉 GUILD EVENT · NO DKP', color: 0x8B7FD6 } : ev.optional ? { label: '🌿 OPTIONAL RAID · DKP', color: 0xA3BC6E } : { label: '⚔️ RAID NIGHT', color: 0xD96A5F };
+  const kind = ev.type !== 'raid' ? { label: '🎉 GUILD EVENT · NO DKP', color: 0x8B7FD6 } : ev.optional ? { label: '🌿 OPTIONAL RAID', color: 0xA3BC6E } : { label: '⚔️ RAID NIGHT', color: 0xD96A5F };
   const banner = await bannerFor(s, ev).catch(() => '');
   // Time goes in the title ("9–11 PM" when both ends share AM/PM), so the card starts with the note and the counts.
   const [ts, te] = [timeLabel(ev.start), timeLabel(ev.end)];
   const span = ts.slice(-2) === te.slice(-2) ? `${ts.slice(0, -3)}–${te}` : `${ts}–${te}`;
   const head = ev.note ? String(ev.note).slice(0, 600) : '';
-  const counts = `**${yes.length}** ${label(ev, 'Yes').toLowerCase()} · **${maybe.length}** ${label(ev, 'Probably').toLowerCase()}`;
+  const counts = `**${yes.length}** ${label(ev, 'Yes').toLowerCase()} · **${unsure.length}** ${label(ev, 'Not sure yet').toLowerCase()}`;
   const embed = {
     author: { name: kind.label },
     title: `${dayLabel(ev)}, ${span} ET · ${ev.title}` + (when ? ` · ${when}` : ''),
@@ -116,7 +116,7 @@ export async function buildSummary(s, ev, room = 990) {
     description: head ? `${head}\n${counts}` : counts,
     _head: head, _counts: counts,
     fields,
-    footer: { text: `Bold = ${label(ev, 'Yes').toLowerCase()}, italic = ${label(ev, 'Probably').toLowerCase()}. (+N) is how many more could fill that role. Sign up or change your answer at mysticdragons.org/events` }
+    footer: { text: `(+N) is how many more could fill that role. Sign up or change your answer at mysticdragons.org/events` }
   };
   // Discord refuses an embed over 6000 characters in all: list fewer names per role until it fits.
   const size = e => (e.title || '').length + (e.description || '').length + (e.footer?.text || '').length + e.fields.reduce((n, f) => n + f.name.length + f.value.length, 0);

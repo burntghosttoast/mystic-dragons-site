@@ -124,9 +124,9 @@ function easternIso(date, time) {
 async function signupLine(s, ev) {
   const d = (await buildSummary(s, ev)).description || '';
   const m = d.match(/\*\*(\d+)\*\* [^·]+ · \*\*(\d+)\*\* /);
-  return m ? `${m[1]} signed up, ${m[2]} ${EV.label(ev, 'Probably').toLowerCase()}.` : '';
+  return m ? `${m[1]} ${EV.label(ev, 'Yes').toLowerCase()}, ${m[2]} ${EV.label(ev, 'Not sure yet').toLowerCase()}.` : '';
 }
-const eventText = (ev, line) => [ev.note, ev.type !== 'raid' ? 'Not a raid night (no DKP).' : ev.optional ? 'Optional raid night: earns DKP, and skipping it is fine.' : '',
+const eventText = (ev, line) => [ev.note, ev.type !== 'raid' ? 'Not a raid night (no DKP).' : ev.optional ? 'Optional raid night: skipping it is fine.' : '',
   `Sign up or change your answer: https://mysticdragons.org/events?event=${encodeURIComponent(ev.id)} (or /signup here).`, line].filter(Boolean).join('\n\n').slice(0, 1000);
 
 export async function voiceChannels(s) {
@@ -284,7 +284,7 @@ const eventModal = () => json({ type: 9, data: { custom_id: 'ev:new', title: 'Ne
   L('Start and end (Eastern)', { type: 4, custom_id: 'start', style: 1, max_length: 30, required: false, placeholder: '9pm-11pm' }),
   L('Type', { type: 3, custom_id: 'type', required: true, min_values: 1, max_values: 1, options: [
     { label: 'Raid night', value: 'raid', description: 'Counts for DKP', default: true },
-    { label: 'Optional raid', value: 'optional', description: 'Earns DKP, skipping it is fine' },
+    { label: 'Optional raid', value: 'optional', description: 'No DKP, skipping it is fine' },
     { label: 'Other event', value: 'other', description: 'No DKP; attendance is still noted' }] }),
   L('Note (optional)', { type: 4, custom_id: 'note', style: 2, max_length: 600, required: false }, 'Shows on the signup post and the Events page')
 ] } });
@@ -372,7 +372,7 @@ export async function handleDiscord(req, s, ctx, d) {
       select('su:spec', 'Your main spec', specs.map(([n, r]) => ({ label: `Main spec: ${n}`, description: r, value: n, default: c.main_spec === n }))),
       select('su:ans', `${q}?`, EV.ANSWERS.map(v => ({ label: `${q}: ${EV.label(ev, v)}`.slice(0, 100), value: v, default: a.answer === v })))
     ];
-    if (ev.extras && (a.answer === 'Yes' || a.answer === 'Probably')) rows.push(select('su:attune', 'What about your attunement for the 40-man?', d.ATTUNE.map(v => ({ label: `40-man attunement: ${v}`, value: v, default: a.attune === v }))));
+    if (ev.extras && a.answer === 'Yes') rows.push(select('su:attune', 'What about your attunement for the 40-man?', d.ATTUNE.map(v => ({ label: `40-man attunement: ${v}`, value: v, default: a.attune === v }))));
     if (ev.extras && a.answer === 'No') {
       rows.push(select('su:later', 'Raiding with us after that?', d.LATER.map(v => ({ label: `Raiding with us after that: ${v}`, value: v, default: a.later === v }))));
       if (a.later && a.later !== 'Not planning to raid' && c.level < 60) rows.push(select('su:eta', 'Roughly when do you expect to hit 60?', d.ETA.map(v => ({ label: `Hitting 60: ${v}`, value: v, default: a.eta === v }))));
@@ -386,9 +386,9 @@ export async function handleDiscord(req, s, ctx, d) {
       : 'Answer below. It saves as soon as everything’s answered.';
     return [`**${ev.title}** · ${EV.whenLabel(ev)}${ev.type === 'raid' ? '' : ' · not a raid night'}\n**Signing up as ${c.name}** · Level ${c.level} ${c.cls}${c.main_spec ? ` · ${c.main_spec}` : ''}${(c.also_specs || []).length ? ` (also ${c.also_specs.join(', ')})` : ''}\n${note ? note + '\n' : ''}${status}`, rows];
   };
-  const missing = (c, a, ev) => !a.answer ? 'answer whether you’re coming' : ev.extras && (a.answer === 'Yes' || a.answer === 'Probably') && !a.attune ? 'answer the attunement question to save'
+  const missing = (c, a, ev) => !a.answer ? 'answer whether you’re coming' : ev.extras && a.answer === 'Yes' && !a.attune ? 'answer the attunement question to save'
     : ev.extras && a.answer === 'No' && !a.later ? 'answer whether you’re raiding with us after that to save' : !c.main_spec ? 'pick your main spec to save' : 'nearly done';
-  const complete = (c, a, ev) => !!c.main_spec && !!a.answer && (!ev.extras || ((a.answer === 'Yes' || a.answer === 'Probably') ? !!a.attune : a.answer === 'No' ? !!a.later : true));
+  const complete = (c, a, ev) => !!c.main_spec && !!a.answer && (!ev.extras || (a.answer === 'Yes' ? !!a.attune : a.answer === 'No' ? !!a.later : true));
 
   // Merge a change into the answers; save the signup once everything needed is there.
   const change = async (c, patch) => {
@@ -396,7 +396,7 @@ export async function handleDiscord(req, s, ctx, d) {
     const [sign, draft] = await Promise.all([s.get(`signup/${ev.id}/${c.key}`, { type: 'json' }), s.get(`ddraft/${uid}`, { type: 'json' })]);
     const a = { ...readA(sign, draft, c, ev), ...patch };
     if (!ev.extras) { a.attune = ''; a.later = ''; a.eta = ''; }
-    else if (a.answer === 'Yes' || a.answer === 'Probably') { a.later = ''; a.eta = ''; } else if (a.answer === 'No') a.attune = ''; else { a.attune = ''; a.later = ''; a.eta = ''; }
+    else if (a.answer === 'Yes') { a.later = ''; a.eta = ''; } else if (a.answer === 'No') a.attune = ''; else { a.attune = ''; a.later = ''; a.eta = ''; }
     if (a.later === 'Not planning to raid' || c.level >= 60) a.eta = '';
     if (complete(c, a, ev)) {
       const doc = { answer: a.answer, attune: a.attune || '', later: a.later || '', eta: a.eta || '', discord: handle || sign?.discord || '', notes: d.clean(a.notes, 1000), at: new Date().toISOString(), via: 'discord' };
@@ -637,11 +637,10 @@ export async function handleDiscord(req, s, ctx, d) {
     const type = optional || /raid/i.test(val('type')) ? 'raid' : 'other';
     if (!val('title')) return reply('Give it a title.');
     if (!date) return reply(`I couldn’t read the date “${val('date')}”. Try 12/16 or 2026-12-16.`);
-    const cfg = optional ? await DKP.settings(s) : null;
-    const ev = { id: EV.newId(val('title'), date), title: val('title').slice(0, 100), type, ...(optional ? { optional: true, pts: { start: cfg.attendStart, end: cfg.attendEnd } } : {}), date, start, end, note: val('note').slice(0, 600), created: new Date().toISOString(), by: handle + ' (Discord)' };
+    const ev = { id: EV.newId(val('title'), date), title: val('title').slice(0, 100), type, ...(optional ? { optional: true, pts: { start: 0, end: 0 } } : {}), date, start, end, note: val('note').slice(0, 600), created: new Date().toISOString(), by: handle + ' (Discord)' };
     await EV.saveEvent(s, ev);
     await d.log(s, 'event', ev.title, 'discord:' + uid, { date, type, via: 'Discord' });
-    const [content, rows] = postPanel(ev, {}, `Made **${ev.title}** · ${EV.whenLabel(ev)}${type !== 'raid' ? ' · not a raid night (no DKP)' : optional ? ' · optional raid (earns DKP, skipping is fine; change its points on the site)' : ' · raid night (counts for DKP)'}.\nPost its signup message here? Pick a role to ping and add a message first if you like.`);
+    const [content, rows] = postPanel(ev, {}, `Made **${ev.title}** · ${EV.whenLabel(ev)}${type !== 'raid' ? ' · not a raid night (no DKP)' : optional ? ' · optional raid (no DKP, skipping is fine; officers can add points on the site)' : ' · raid night (counts for DKP)'}.\nPost its signup message here? Pick a role to ping and add a message first if you like.`);
     rows[1].components.push(btn('dev:' + ev.id, 'Also add to Discord Events'));
     return reply(content, rows);
   }
