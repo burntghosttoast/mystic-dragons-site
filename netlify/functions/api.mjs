@@ -91,7 +91,7 @@ async function moveSignup(s, fromKey, toKey) {
   }
 }
 const evPublic = e => ({ id: e.id, title: e.title, type: e.type, optional: !!e.optional, pts: e.pts || null, date: e.date, start: e.start, end: e.end, note: e.note || '', extras: !!e.extras,
-  when: EV.whenLabel(e), discord: e.discord?.id ? `https://discord.com/events/${e.discord.guild}/${e.discord.id}` : '', board: !!e.board, channel: e.channel || '' });
+  when: EV.whenLabel(e), discord: e.discord?.id ? `https://discord.com/events/${e.discord.guild}/${e.discord.id}` : '', board: !!e.board, channel: e.channel || '', archived: !!e.archived });
 const signPublic = sg => sg ? { answer: EV.answerOf(sg), dec9: EV.answerOf(sg), attune: sg.attune || '', later: sg.later || '', eta: sg.eta || '', discord: sg.discord || '' } : null;
 
 /* ---------- Blizzard ---------- */
@@ -1006,6 +1006,17 @@ async function officerRoute(s, route, body, reqUrl = '') {
     await log(s, 'event-post', ev.title, 'officer', { by: who });
     return json({ ok: true });
   }
+  if (route === 'officer/event-archive') {
+    // Archive: hidden from the site, Discord pickers and reminders, signups closed; everything is kept and can be restored.
+    const ev = await EV.getEvent(s, clean(body.id, 80));
+    if (!ev) return json({ error: 'That event isn’t there anymore.' }, 404);
+    const on = body.archived !== false;
+    if (on) ev.archived = { at: new Date().toISOString(), by: who }; else delete ev.archived;
+    await EV.saveEvent(s, ev);
+    if (ev.board) await refreshBoard(s, ev.id).catch(() => {}); // swaps the buttons for "Signups closed" (or puts them back)
+    await log(s, on ? 'event-archive' : 'event-restore', ev.title, 'officer', { by: who });
+    return json({ ok: true, archived: on });
+  }
   if (route === 'officer/event-delete') {
     const ev = await EV.getEvent(s, clean(body.id, 80));
     if (!ev) return json({ error: 'That event isn’t there anymore.' }, 404);
@@ -1318,6 +1329,7 @@ export default async (req, context) => {
     if (route === 'signup') {
       const ev = await EV.pickEvent(s, clean(body.event, 80));
       if (!ev) return json({ error: 'That event isn’t there anymore.' }, 404);
+      if (ev.archived) return json({ error: `Signups for ${ev.title} are closed.` }, 400);
       const answer = pick(body.answer || body.dec9, DEC9);
       if (!answer) return json({ error: `Pick an answer for ${ev.title}` }, 400);
       const x = !!ev.extras; // the first raid's extra questions

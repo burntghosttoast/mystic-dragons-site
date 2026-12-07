@@ -52,7 +52,7 @@ export async function saveEvent(s, ev) {
 
 export async function upcoming(s) {
   const today = todayISO();
-  return (await allEvents(s)).filter(e => e.date >= today);
+  return (await allEvents(s)).filter(e => e.date >= today && !e.archived); // archived events are kept but hidden
 }
 
 // The event to show when none was picked: the next one coming up (or Dec 9 before anything else exists).
