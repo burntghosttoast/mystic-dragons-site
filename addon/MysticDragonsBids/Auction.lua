@@ -100,14 +100,27 @@ function A.OnLootReady()
         end
     end
     if #items == 0 then return end
-    if ns.N and not (A.session and not A.session.ended) then ns.N.Check(true) end
     -- Same loot window reopened: keep the session, just refresh which slot each item is in.
     if A.session and not A.session.ended then
         for _, it in ipairs(A.session.items) do
             for _, new in ipairs(items) do if new.link == it.link and not new.taken then it.slot = new.slot; new.taken = true; break end end
         end
-        return
+        local fresh = 0
+        for _, new in ipairs(items) do if not new.taken then fresh = fresh + 1 end end
+        if fresh == 0 then return end
+        -- New loot (the next boss). If everything from the last loot is given out, close that bidding and start this.
+        local undecided = 0
+        for _, it in ipairs(A.session.items) do if it.state ~= "done" then undecided = undecided + 1 end end
+        if undecided > 0 then
+            ns.Print("Bidding on the last loot is still open (" .. undecided .. " item" .. (undecided == 1 and "" or "s") .. " not given out). Finish or click End bidding, then open this loot again.")
+            if ns.UI and ns.UI.ShowLM then ns.UI.ShowLM() end
+            return
+        end
+        local waiting = A.replies; A.replies = {} -- not a click, so keep waiting replies for the next one
+        A.End()
+        A.replies = waiting
     end
+    if ns.N then ns.N.Check(true) end
     A.Start(items)
 end
 
