@@ -141,7 +141,14 @@ local function drawLM()
             local passes = 0; for _ in pairs(it.passes) do passes = passes + 1 end
             local text
             if it.state == "queued" then text = GREY .. (A.Busy() and "Waiting for the item that's open now." or "Waiting. Start bidding when you're ready.") .. "|r"
-            elseif it.state == "done" then text = GREEN .. (it.winner == "-" and "Nobody" or it.winner) .. " — " .. (it.price or 0) .. " DKP|r"
+            elseif it.state == "done" then
+                text = GREEN .. (it.winner == "-" and "Nobody" or it.winner) .. " — " .. (it.price or 0) .. " DKP|r"
+                -- Keep the bids in view after the award.
+                local parts = {}
+                for n = 1, math.min(5, #ranked) do parts[#parts + 1] = ranked[n].name .. " " .. ranked[n].amount end
+                if #parts > 0 or passes > 0 then
+                    text = text .. GREY .. " · bids: |r" .. (#parts > 0 and table.concat(parts, ", ") or "none") .. GREY .. (#ranked > 5 and (" +" .. (#ranked - 5)) or "") .. " · " .. passes .. " passed|r"
+                end
             elseif it.state == "roll" then
                 local rolls = A.Rolls(i)
                 if #rolls == 0 then text = GOLD .. "Roll it off: waiting for /roll in chat. Rolls show up here.|r"
