@@ -41,7 +41,6 @@ local function postLoot(list)
     if #lines == 0 then return end
     table.insert(A.chat, "Loot: " .. lines[1])
     for i = 2, #lines do table.insert(A.chat, lines[i]) end
-    table.insert(A.chat, "Bidding opens one item at a time.")
     if ns.UI and ns.UI.Refresh then ns.UI.Refresh() end
 end
 
