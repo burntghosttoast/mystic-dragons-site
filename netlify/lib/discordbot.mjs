@@ -59,6 +59,13 @@ const boardButtons = ev => ev.archived ? [{ type: 1, components: [{ type: 2, sty
   ...(ev.discord?.id ? [{ type: 2, style: 5, url: `https://discord.com/events/${ev.discord.guild}/${ev.discord.id}`, label: 'Discord event' }] : [])
 ] }];
 
+// One post per event: a fresh signup post or reminder removes the bot's earlier copies of it (and their pings).
+const dropMsg = m => m?.channel && m?.message ? dapi(`/channels/${m.channel}/messages/${m.message}`, 'DELETE').catch(() => {}) : null;
+async function dropOldPosts(ev) {
+  await Promise.all([dropMsg(ev.board), dropMsg(ev.reminder)]);
+  ev.reminder = null;
+}
+
 // Post an event's signup message in a channel; it keeps itself up to date from then on.
 // The signup message. Optionally pings a role and carries a message of its own above it.
 export async function postBoard(s, ev, channel, opts = {}) {
@@ -70,7 +77,8 @@ export async function postBoard(s, ev, channel, opts = {}) {
   const r = await dapi(`/channels/${channel}/messages`, 'POST', body);
   if (!r.ok) return { error: `I couldn’t post there (Discord said ${r.status}). Make sure I can view and send messages in that channel.` };
   const m = await r.json();
-  ev.board = { channel, message: m.id, at: new Date().toISOString() };
+  await dropOldPosts(ev);
+  ev.board = { channel, message: m.id, at: new Date().toISOString(), ...(text ? { text } : {}) };
   await EV.saveEvent(s, ev);
   if (!(await s.get('meta/discord-guild', { type: 'json' }))) await guildId(s, channel);
   let note = '';
@@ -87,12 +95,17 @@ export async function postReminder(s, ev) {
   const targets = [ev.board?.channel || latest?.board.channel || (await s.get('meta/discord-board', { type: 'json' }))?.channel].filter(Boolean);
   if (!targets.length) return { ok: false, error: 'Post a signup message in Discord first (from an event’s Edit window), so the bot knows which channel to use.' };
   let r, channel;
+  // The reminder takes over as the event's signup post; the officer's message above the post comes along (without re-pinging).
+  const content = ev.board?.text ? { content: ev.board.text, allowed_mentions: { parse: [] } } : {};
   for (channel of targets) {
-    r = await dapi(`/channels/${channel}/messages`, 'POST', { embeds: await buildPost(s, ev), components: boardButtons(ev) });
+    r = await dapi(`/channels/${channel}/messages`, 'POST', { ...content, embeds: await buildPost(s, ev), components: boardButtons(ev) });
     if (r.ok) break;
   }
   if (!r.ok) return { ok: false, error: `I couldn’t post (Discord said ${r.status}). Make sure the bot can view and send messages in that channel.` };
-  ev.reminder = { channel, message: (await r.json()).id, at: new Date().toISOString() };
+  const id = (await r.json()).id;
+  const text = ev.board?.text;
+  if (ev.board) { await dropOldPosts(ev); ev.board = { channel, message: id, at: new Date().toISOString(), ...(text ? { text } : {}) }; }
+  else { await dropMsg(ev.reminder); ev.reminder = { channel, message: id, at: new Date().toISOString() }; }
   await EV.saveEvent(s, ev);
   return { ok: true };
 }
@@ -196,6 +209,7 @@ export async function postRoster(s, ev, groups, channel) {
   if (!where) return { error: 'Post the event’s signup message first, so I know which channel to use.' };
   const r = await dapi(`/channels/${where}/messages`, 'POST', { embeds: [embed], allowed_mentions: { parse: [] } });
   if (!r.ok) return { error: `I couldn’t post (Discord said ${r.status}).` };
+  await dropMsg(ev.roster); // a fresh roster post replaces the old one
   ev.roster = { channel: where, message: (await r.json()).id, at: new Date().toISOString() };
   await EV.saveEvent(s, ev);
   return { ok: true };
