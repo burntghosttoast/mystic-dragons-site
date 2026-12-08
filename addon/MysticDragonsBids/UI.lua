@@ -88,7 +88,7 @@ end
 ------------------------------------------------------------------------
 local lm
 local function buildLM()
-    lm = window("MDBidsLMFrame", GOLD .. "Mystic Dragons|r loot master", 640, 120 + ROWS * 46)
+    lm = window("MDBidsLMFrame", GOLD .. "Mystic Dragons|r loot master", 640, 140 + ROWS * 46)
     lm.rows = {}
     for i = 1, ROWS do
         local r = CreateFrame("Frame", nil, lm)
@@ -112,7 +112,7 @@ local function buildLM()
         r:Hide()
         lm.rows[i] = r
     end
-    lm.replies = lm:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall"); lm.replies:SetPoint("BOTTOMLEFT", 16, 46)
+    lm.replies = lm:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall"); lm.replies:SetPoint("BOTTOMLEFT", 16, 64)
     lm.send = button(lm, "Send to chat", 110, function() UI.Refresh() end); lm.send:SetPoint("BOTTOMLEFT", 14, 14)
     lm.endb = button(lm, "End bidding", 110, function() A.End() end); lm.endb:SetPoint("BOTTOMRIGHT", -14, 14)
     lm.hist = button(lm, "History", 80, function() UI.ShowHistory() end); lm.hist:SetPoint("RIGHT", lm.endb, "LEFT", -6, 0)
@@ -121,7 +121,7 @@ local function buildLM()
     lm.night = button(lm, "Start of night", 120, function() if ns.N.Open() then ns.N.End("marked") else ns.N.StartFlow() end end)
     lm.night:SetPoint("TOPRIGHT", -36, -8)
     lm.nightText = lm:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall"); lm.nightText:SetPoint("RIGHT", lm.night, "LEFT", -8, 0)
-    lm.note = lm:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall"); lm.note:SetPoint("BOTTOM", 0, 18)
+    lm.note = lm:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall"); lm.note:SetPoint("BOTTOMLEFT", 16, 46)
     lm.note:SetText("Live auction sets an item aside. When the rest is done, press it again to run that auction.")
     local t = 0
     lm:SetScript("OnUpdate", function(_, e) t = t + e; if t > 0.5 then t = 0; UI.Refresh() end end)
