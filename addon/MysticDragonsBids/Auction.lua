@@ -281,6 +281,7 @@ end
 
 -- A whisper to the loot master. Returns true if it was a bid (so the chat filter can hold it).
 function A.OnWhisper(sender, text)
+    if not C.IsSecret(sender) and type(sender) == "string" then A.lastWhisper = sender end
     if not A.IsMine() or C.IsSecret(sender, text) or type(text) ~= "string" then return false end
     if text:find(TAG, 1, true) then return false end
     local stripped = text:gsub("|c%x+|H.-|h.-|h|r", ""):lower()

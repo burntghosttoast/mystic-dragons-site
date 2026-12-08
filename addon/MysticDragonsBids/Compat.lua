@@ -85,9 +85,23 @@ function C.GroupNames()
         local me = C.PlayerName(); if me then out[C.Key(me)] = me end
         if has(GetNumSubgroupMembers) then
             for i = 1, GetNumSubgroupMembers() do
-                local n, s = has(UnitFullName) and UnitFullName("party" .. i)
-                if C.IsSecret(n, s) or not n then ok = false
-                else local full = C.Norm(s and s ~= "" and not s:find("%.") and (n .. " " .. s) or n); out[C.Key(full)] = full end
+                -- Party units don't always give the full name the way the raid list does, so try each way the
+                -- game offers and keep the fullest one (C.FindIn matches a first name when that's all we get).
+                local unit, best = "party" .. i, nil
+                local n, s = has(UnitFullName) and UnitFullName(unit)
+                local tries = {
+                    n and s and s ~= "" and not C.IsSecret(n, s) and not s:find("%.") and (n .. " " .. s) or nil,
+                    has(GetUnitName) and GetUnitName(unit, true) or nil,
+                    has(UnitName) and UnitName(unit) or nil,
+                    n,
+                }
+                for _, v in ipairs(tries) do
+                    if v and not C.IsSecret(v) then
+                        local full = C.Norm(v)
+                        if full and (not best or #full > #best) then best = full end
+                    end
+                end
+                if best then out[C.Key(best)] = best else ok = false end
             end
         end
     end

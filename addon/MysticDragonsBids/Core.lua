@@ -12,6 +12,7 @@
 --   /mdkp off | on    stop or restart bidding starting from loot windows (loot master)
 --   /mdkp guild on|off  ask before starting when most of the group isn't in the guild (default on)
 --   /mdkp night start|end|reopen  take attendance for the start / end of the night (the addon also asks)
+--   /mdkp who         who the addon sees in your group (for troubleshooting)
 --   /mdkp group <name>  label your nights (when two raids run the same night)
 --   /mdkp start       start bidding anyway in a group that's mostly not guildies
 --   /mdkp trades      items waiting to be traded to winners (/mdkp trades clear empties it)
@@ -123,6 +124,13 @@ SlashCmdList.MDBIDS = function(input)
     elseif cmd == "night" then
         if rest == "start" then ns.N.StartFlow() elseif rest == "end" then ns.N.End("marked") elseif rest == "reopen" then ns.N.Reopen()
         else ns.Print((ns.N.Status()) .. ". /mdkp night start, /mdkp night end, /mdkp night reopen.") end
+    elseif cmd == "who" then
+        local list, ok = C.GroupNames()
+        local names = {}
+        for _, v in pairs(list) do names[#names + 1] = v end
+        table.sort(names)
+        ns.Print("I see " .. #names .. " in your group" .. (ok and "" or " (the game hid some names)") .. ": " .. table.concat(names, ", "))
+        if ns.A and ns.A.lastWhisper then ns.Print("Last whisper came from: " .. ns.A.lastWhisper) end
     elseif cmd == "group" then
         -- Labels tonight's open night right away; usually the start-of-night box asks instead.
         if ns.N.Open() and rest ~= "" then ns.N.SetGroup(rest) return end
@@ -144,7 +152,7 @@ SlashCmdList.MDBIDS = function(input)
         if q then D.db.opts.minQuality = q end
         local names = { [2] = "green", [3] = "blue", [4] = "purple", [5] = "orange" }
         ns.Print("Bidding opens for " .. names[D.db.opts.minQuality or 4] .. " items and better." .. ((D.db.opts.minQuality or 4) < 4 and " Set it back with /mdkp quality purple before raid." or ""))
-    else ns.Print("Commands: /mdkp, /mdkp import, /mdkp export, /mdkp test, /mdkp test group, /mdkp history, /mdkp balances, /mdkp show, /mdkp check, /mdkp clear, /mdkp keep, /mdkp quality, /mdkp trades, /mdkp off, /mdkp guild, /mdkp start, /mdkp night, /mdkp group") end
+    else ns.Print("Commands: /mdkp, /mdkp import, /mdkp export, /mdkp test, /mdkp test group, /mdkp history, /mdkp balances, /mdkp show, /mdkp check, /mdkp clear, /mdkp keep, /mdkp quality, /mdkp trades, /mdkp off, /mdkp guild, /mdkp start, /mdkp night, /mdkp group, /mdkp who") end
 end
 
 -- The sheet says how many DKP changes were waiting on the site when it was made. Tell officers and loot masters.
