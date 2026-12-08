@@ -816,6 +816,13 @@ async function officerRoute(s, route, body, reqUrl = '') {
       let saved = null; try { saved = await dkpBackup(s, `sheet approved by ${who}`); } catch (e) { saved = { error: String(e.message || e) }; }
       return json({ ok: true, ...r, balances: undefined, backup: saved });
     }
+    if (route === 'officer/dkp-main') {
+      const r = await DKP.makeMain(s, chars, clean(body.key, 40));
+      if (r.error) return json({ error: r.error }, 400);
+      await DKP.audit(s, 'main', who, `Made ${r.to} the main instead of ${r.from}`, { main: r.to, was: r.from });
+      await log(s, 'dkp-main', r.to, 'officer', { by: who, was: r.from });
+      return json({ ok: true });
+    }
     if (route === 'officer/dkp-link') {
       const alt = byKey[clean(body.alt, 40)];
       if (!alt) return json({ error: 'Pick the alt from the list.' }, 400);
@@ -1306,6 +1313,14 @@ export default async (req, context) => {
     }
     if (!(c.claims || []).includes(device)) return json({ error: 'Claim this character first' }, 403);
 
+    if (route === 'make-main') {
+      // A player makes one of their linked characters the main (it shares the same DKP either way).
+      const r = await DKP.makeMain(s, await allChars(s), c.key);
+      if (r.error) return json({ error: r.error }, 400);
+      await DKP.audit(s, 'main', c.name, `Made ${r.to} the main instead of ${r.from} (by the player)`, { main: r.to, was: r.from });
+      await log(s, 'make-main', c.name, device, { was: r.from });
+      return json({ ok: true });
+    }
     if (route === 'lock') {
       // Set, change or remove this character's password. Browsers that already claimed it keep access.
       const pw = String(body.password || '');
@@ -1385,7 +1400,8 @@ export default async (req, context) => {
       const [st, main, txs] = await Promise.all([DKP.state(s), s.get(`char/${person}`, { type: 'json' }), DKP.allTx(s, 'approved')]);
       const mine = txs.filter(t => t.person === person).slice(-40).reverse()
         .map(t => ({ at: t.at, delta: t.delta, kind: t.kind, item: t.item || '', note: t.note || '' }));
-      return json({ ok: true, person, main: main?.name || c.name, balance: st.approved[person] || 0, approvedAt: st.approvedAt || null, history: mine });
+      const alts = (await allChars(s)).filter(x => x.alt_of === person).map(x => x.name).sort();
+      return json({ ok: true, person, main: main?.name || c.name, alts, balance: st.approved[person] || 0, approvedAt: st.approvedAt || null, history: mine });
     }
 
     return json({ error: 'Not found' }, 404);

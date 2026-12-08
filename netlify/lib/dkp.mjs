@@ -41,6 +41,35 @@ export async function snapshot(s) {
 
 export const personOf = c => (c && c.alt_of) || (c && c.key) || '';
 
+// Make an alt the main of its group: the old main and the other alts become its alts, and the group's DKP
+// (approved balance, history and drafts) moves to the new main's key, so the balance stays the same.
+// The password moves too, since alts use their main's.
+export async function makeMain(s, chars, key) {
+  const c = chars.find(x => x.key === key);
+  if (!c) return { error: 'Character not found.' };
+  const from = c.alt_of;
+  if (!from) return { error: `${c.name} is already the main.` };
+  const old = chars.find(x => x.key === from);
+  for (const x of chars.filter(x => x.alt_of === from && x.key !== key)) await s.setJSON(`char/${x.key}`, { ...x, alt_of: key });
+  if (old) { const { lock, ...rest } = old; await s.setJSON(`char/${old.key}`, { ...rest, alt_of: key }); }
+  const { alt_of, ...mine } = c;
+  await s.setJSON(`char/${key}`, { ...mine, ...(old?.lock && !c.lock ? { lock: old.lock } : {}) });
+  // Move the DKP over to the new key.
+  const ledger = (await s.get('dkp/ledger', { type: 'json' })) || [];
+  if (ledger.some(t => t.person === from)) await s.setJSON('dkp/ledger', ledger.map(t => t.person === from ? { ...t, person: key } : t));
+  const { blobs } = await s.list({ prefix: 'dkp/tx/' });
+  for (const b of blobs) {
+    const t = await s.get(b.key, { type: 'json' });
+    if (t && t.person === from) await s.setJSON(b.key, { ...t, person: key });
+  }
+  const st = await s.get('dkp/state', { type: 'json' });
+  if (st) {
+    const mv = o => { if (!o || !(from in o)) return o; const { [from]: v, ...r } = o; return { ...r, [key]: v }; };
+    await s.setJSON('dkp/state', { ...st, approved: mv(st.approved), started: mv(st.started) });
+  }
+  return { ok: true, from: old?.name || from, to: c.name };
+}
+
 export async function settings(s) {
   return { ...DEFAULTS, ...((await s.get('dkp/settings', { type: 'json' })) || {}) };
 }

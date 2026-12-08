@@ -88,7 +88,7 @@ end
 ------------------------------------------------------------------------
 local lm
 local function buildLM()
-    lm = window("MDBidsLMFrame", GOLD .. "Mystic Dragons|r loot master", 640, 120 + ROWS * 46)
+    lm = window("MDBidsLMFrame", GOLD .. "Mystic Dragons|r loot master", 640, 140 + ROWS * 46)
     lm.rows = {}
     for i = 1, ROWS do
         local r = CreateFrame("Frame", nil, lm)
@@ -108,10 +108,30 @@ local function buildLM()
         end); r.whoGo:SetPoint("RIGHT", 0, 0)
         r.who:SetScript("OnEditFocusGained", function(self) if self:GetText() == "" and UnitExists("target") and UnitIsPlayer("target") then self:SetText(C.Norm(GetUnitName("target", true)) or "") end end)
         r.undo = button(r, "Undo", 60, function() A.Undo(r.idx) end); r.undo:SetPoint("RIGHT", 0, 0)
+        r.start = button(r, "Start bidding", 110, function() A.OpenItem(r.idx) end); r.start:SetPoint("RIGHT", 0, 0)
         r:Hide()
         lm.rows[i] = r
     end
-    lm.replies = lm:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall"); lm.replies:SetPoint("BOTTOMLEFT", 16, 46)
+    -- Group headers (click to fold or unfold), made as needed.
+    lm.fold, lm.heads = {}, {}
+    lm.newHead = function(n)
+        local h = CreateFrame("Button", nil, lm)
+        h:SetSize(612, 22)
+        h.text = h:CreateFontString(nil, "OVERLAY", "GameFontNormal"); h.text:SetPoint("LEFT", 4, 0); h.text:SetJustifyH("LEFT")
+        h.line = h:CreateTexture(nil, "BACKGROUND"); h.line:SetPoint("BOTTOMLEFT", 0, 0); h.line:SetPoint("BOTTOMRIGHT", 0, 0); h.line:SetHeight(1)
+        h.line:SetColorTexture(0.80, 0.69, 0.49, 0.35)
+        h:SetScript("OnClick", function(self)
+            local cur = self.text:GetText() or ""
+            lm.fold[self.bin] = cur:sub(1, 1) ~= "+"
+            UI.Refresh()
+        end)
+        lm.heads[n] = h
+        return h
+    end
+    lm:EnableMouseWheel(true)
+    lm:SetScript("OnMouseWheel", function(_, delta) lm.off = math.max(0, (lm.off or 0) - delta); UI.Refresh() end)
+    lm.more = lm:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall"); lm.more:SetPoint("BOTTOMRIGHT", -16, 64)
+    lm.replies = lm:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall"); lm.replies:SetPoint("BOTTOMLEFT", 16, 64)
     lm.send = button(lm, "Send to chat", 110, function() UI.Refresh() end); lm.send:SetPoint("BOTTOMLEFT", 14, 14)
     lm.endb = button(lm, "End bidding", 110, function() A.End() end); lm.endb:SetPoint("BOTTOMRIGHT", -14, 14)
     lm.hist = button(lm, "History", 80, function() UI.ShowHistory() end); lm.hist:SetPoint("RIGHT", lm.endb, "LEFT", -6, 0)
@@ -120,7 +140,7 @@ local function buildLM()
     lm.night = button(lm, "Start of night", 120, function() if ns.N.Open() then ns.N.End("marked") else ns.N.StartFlow() end end)
     lm.night:SetPoint("TOPRIGHT", -36, -8)
     lm.nightText = lm:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall"); lm.nightText:SetPoint("RIGHT", lm.night, "LEFT", -8, 0)
-    lm.note = lm:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall"); lm.note:SetPoint("BOTTOM", 0, 18)
+    lm.note = lm:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall"); lm.note:SetPoint("BOTTOMLEFT", 16, 46)
     lm.note:SetText("Live auction sets an item aside. When the rest is done, press it again to run that auction.")
     local t = 0
     lm:SetScript("OnUpdate", function(_, e) t = t + e; if t > 0.5 then t = 0; UI.Refresh() end end)
@@ -131,15 +151,77 @@ function UI.ShowLM() if not lm then buildLM() end; if not lm:IsShown() then lm:p
 local function drawLM()
     if not (lm and lm:IsShown()) then return end
     local s = A.session
-    lm.sub:SetText(s and ((s.test and (RED .. "TEST — nothing is real. |r") or "") .. (s.ended and "Bidding is over." or "Bidding is open. You can't see an item's bids until you've bid or passed on it.")) or "No bidding open.")
-    for i, r in ipairs(lm.rows) do
-        local it = s and s.items[i]
-        if not it then r:Hide() else
-            r:Show(); r.idx = i; fillItem(r, it)
+    lm.sub:SetText(s and ((s.test and (RED .. "TEST — nothing is real. |r") or "") .. (s.ended and "Bidding is over." or "One item at a time: Start bidding opens it for the raid. You can't see its bids until you've bid or passed.")) or "No bidding open.")
+    -- Lines: a header for each boss (and the trash between bosses), then its items unless it's folded up.
+    local lines, bins, byId = {}, {}, {}
+    if s then
+        for _, it in ipairs(s.items) do
+            local b = it.bin or 1
+            if not byId[b] then byId[b] = { id = b, name = (s.bins and s.bins[b]) or it.src or "Loot", items = {}, done = 0 }; bins[#bins + 1] = byId[b] end
+            local g = byId[b]; g.items[#g.items + 1] = it
+            if it.state == "done" then g.done = g.done + 1 end
+        end
+        local busy = A.Busy()
+        for n, g in ipairs(bins) do
+            -- Folded: what the officer chose, otherwise groups that are all given out (except the newest).
+            local folded = lm.fold[g.id]
+            if folded == nil then folded = g.done == #g.items and n < #bins end
+            if busy and busy.bin == g.id then folded = false end
+            g.folded = folded
+            lines[#lines + 1] = { head = g }
+            if not folded then for _, it in ipairs(g.items) do lines[#lines + 1] = { it = it } end end
+        end
+    end
+    -- Scrolling: keep the open item in view.
+    local AREA = ROWS * 46
+    local function fits(from)
+        local y, last = 0, from - 1
+        for n = from, #lines do
+            local h = lines[n].head and 26 or 46
+            if y + h > AREA then break end
+            y, last = y + h, n
+        end
+        return last
+    end
+    lm.off = math.max(0, math.min(lm.off or 0, #lines - 1))
+    local busy = s and A.Busy()
+    if busy then
+        local at
+        for n, l in ipairs(lines) do if l.it == busy then at = n end end
+        if at and (at <= lm.off or at > fits(lm.off + 1)) then lm.off = math.max(0, at - 2) end
+    end
+    local last = fits(lm.off + 1)
+    lm.more:SetText((lm.off > 0 and "More above. " or "") .. (last < #lines and "More below: scroll." or ""))
+    local y, usedRows, usedHeads = 0, 0, 0
+    for n = lm.off + 1, last do
+        local l = lines[n]
+        if l.head then
+            usedHeads = usedHeads + 1
+            local h = lm.heads[usedHeads] or lm.newHead(usedHeads)
+            h:ClearAllPoints(); h:SetPoint("TOPLEFT", 14, -56 - y); h:Show()
+            local g = l.head
+            h.bin = g.id
+            h.text:SetText((g.folded and "+ " or "- ") .. GOLD .. g.name .. "|r" .. GREY .. "   " .. #g.items .. " item" .. (#g.items == 1 and "" or "s") .. (g.done > 0 and (", " .. g.done .. " given out") or "") .. "|r")
+            y = y + 26
+        else
+            usedRows = usedRows + 1
+            local r = lm.rows[usedRows]
+            r:ClearAllPoints(); r:SetPoint("TOPLEFT", 14, -56 - y); r:Show()
+            local it = l.it
+            local i = it.idx
+            r.idx = i; fillItem(r, it)
             local ranked = A.Ranked(i)
             local passes = 0; for _ in pairs(it.passes) do passes = passes + 1 end
             local text
-            if it.state == "done" then text = GREEN .. (it.winner == "-" and "Nobody" or it.winner) .. " — " .. (it.price or 0) .. " DKP|r"
+            if it.state == "queued" then text = GREY .. (A.Busy() and "Waiting for the item that's open now." or "Waiting. Start bidding when you're ready.") .. "|r"
+            elseif it.state == "done" then
+                text = GREEN .. (it.winner == "-" and "Nobody" or it.winner) .. " — " .. (it.price or 0) .. " DKP|r"
+                -- Keep the bids in view after the award.
+                local parts = {}
+                for n = 1, math.min(5, #ranked) do parts[#parts + 1] = ranked[n].name .. " " .. ranked[n].amount end
+                if #parts > 0 or passes > 0 then
+                    text = text .. GREY .. " · bids: |r" .. (#parts > 0 and table.concat(parts, ", ") or "none") .. GREY .. (#ranked > 5 and (" +" .. (#ranked - 5)) or "") .. " · " .. passes .. " passed|r"
+                end
             elseif it.state == "roll" then
                 local rolls = A.Rolls(i)
                 if #rolls == 0 then text = GOLD .. "Roll it off: waiting for /roll in chat. Rolls show up here.|r"
@@ -170,8 +252,12 @@ local function drawLM()
             else r.live:SetScript("OnClick", function() A.Flush(); if it.state == "later" then A.StartLive(i) else A.SaveForLive(i) end end) end
             r.who:SetShown(live and it.state == "roll"); r.whoGo:SetShown(live and it.state == "roll")
             r.undo:SetShown(it.state == "done" and it.winner ~= "-")
+            r.start:SetShown(live and it.state == "queued" and not A.Busy())
+            y = y + 46
         end
     end
+    for n = usedRows + 1, #lm.rows do lm.rows[n]:Hide() end
+    for n = usedHeads + 1, #lm.heads do lm.heads[n]:Hide() end
     if ns.N then
         local text, open = ns.N.Status()
         lm.nightText:SetText((open and GREEN or GOLD) .. text .. "|r")
@@ -179,10 +265,10 @@ local function drawLM()
     end
     local n = #A.replies
     local waiting = {}
-    if #(A.chat or {}) > 0 then waiting[#waiting + 1] = "the loot list for raid chat" end
+    if #(A.chat or {}) > 0 then waiting[#waiting + 1] = "raid chat" end
     if n > 0 then waiting[#waiting + 1] = n .. " whisper repl" .. (n == 1 and "y" or "ies") end
     lm.replies:SetText(#waiting > 0 and (GOLD .. "Waiting: " .. table.concat(waiting, " and ") .. ". Any click sends.|r") or "")
-    lm.send:SetShown(n > 0)
+    lm.send:SetShown(n > 0 or #(A.chat or {}) > 0)
     lm.endb:SetText(s and s.ended and "Close" or "End bidding")
     lm.endb:SetScript("OnClick", function() A.Flush(); if s and not s.ended then A.End() else lm:Hide() end end)
 end
