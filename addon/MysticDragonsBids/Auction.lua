@@ -321,15 +321,47 @@ end
 function A.IsMine() return A.session ~= nil and not A.session.ended end
 
 -- Which open item a whisper means: an item link in it, or the only open item.
-local function whichItem(text)
+-- The item's name in lower case, from its info or its link text.
+local function lowerName(it)
+    local n = it.name or (it.link and it.link:match("%[(.-)%]")) or ""
+    return n:lower()
+end
+
+-- Items still up for bids whose name matches what someone typed ("crossbow", "barbaric cross"):
+-- every word they typed has to be in the name.
+local function byName(phrase)
+    local words = {}
+    for w in phrase:gmatch("%S+") do words[#words + 1] = w end
+    if #words == 0 then return {} end
+    local hits = {}
+    for _, it in ipairs(A.session.items) do
+        if it.state ~= "done" then
+            local name, all = lowerName(it), true
+            for _, w in ipairs(words) do if not name:find(w, 1, true) then all = false; break end end
+            if all then hits[#hits + 1] = it end
+        end
+    end
+    return hits
+end
+
+local function whichItem(text, phrase)
     local s = A.session
     local id = C.ItemIdFromLink(text)
+    if not id and phrase then
+        local hits = byName(phrase)
+        if #hits == 1 then return hits[1] end
+        if #hits > 1 then
+            local names = {}
+            for _, it in ipairs(hits) do names[#names + 1] = linkOf(it) end
+            return nil, "Which one? " .. table.concat(names, " or ") .. ". Whisper a bit more of the name with your bid, or the item link."
+        end
+    end
     local open = {}
     for _, it in ipairs(s.items) do if it.state == "live" then if not id or it.itemId == id then return it end end end
     for _, it in ipairs(s.items) do if it.state == "open" or it.state == "tie" then open[#open + 1] = it end end
     if id then for _, it in ipairs(open) do if it.itemId == id then return it end end return nil, "That item isn't up for bids." end
     if #open == 1 then return open[1] end
-    return nil, "Several items are up. Whisper the item link with your bid, like [item] 15."
+    return nil, "Several items are up. Whisper the item name or link with your bid, like \"crossbow 15\"."
 end
 
 -- A whisper to the loot master. Returns true if it was a bid (so the chat filter can hold it).
@@ -342,8 +374,22 @@ function A.OnWhisper(sender, text)
     local pass = stripped:match("^%s*pass%s*$")
     local hasLink = C.ItemIdFromLink(text) ~= nil
     if hasLink and not amount and not pass then amount = stripped:match("(%d+)%s*$"); pass = stripped:match("pass") end
+    -- An item name instead of a link: "crossbow 15", "barbaric crossbow pass", "15 crossbow", "pass on crossbow".
+    local phrase
+    if not hasLink and not amount and not pass and A.session and not A.session.ended then
+        local words, num, isPass = stripped:gsub("[%p]", " "), nil, false
+        local rest = words:gsub("%f[%w]bid%f[%W]", " "):gsub("%f[%w]on%f[%W]", " "):gsub("%f[%w]for%f[%W]", " "):gsub("%f[%w]dkp%f[%W]", " "):gsub("%f[%w]the%f[%W]", " "):gsub("%f[%w]i%f[%W]", " ")
+        rest = rest:gsub("%f[%w]pass%f[%W]", function() isPass = true; return " " end)
+        rest = rest:gsub("%f[%d]%d+%f[%D]", function(d) if not num then num = d end; return " " end)
+        rest = rest:gsub("%s+", " "):gsub("^ ", ""):gsub(" $", "")
+        -- Only treat it as a bid when it names an item that's up; otherwise it's just a whisper.
+        if (num or isPass) and rest ~= "" and #byName(rest) > 0 then
+            phrase = rest
+            if isPass then pass = "pass" else amount = num end
+        end
+    end
     if not amount and not pass then return false end
-    local it, why = whichItem(text)
+    local it, why = whichItem(text, phrase)
     if not it then reply(sender, why); return false end
     A.Bid(sender, A.session.sid, it.idx, pass and "pass" or tonumber(amount), "whisper")
     if not it.lmDecided then table.insert(it.held, { sender = sender, text = text }); return true end
