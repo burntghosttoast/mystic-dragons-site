@@ -1385,7 +1385,8 @@ export default async (req, context) => {
       const [st, main, txs] = await Promise.all([DKP.state(s), s.get(`char/${person}`, { type: 'json' }), DKP.allTx(s, 'approved')]);
       const mine = txs.filter(t => t.person === person).slice(-40).reverse()
         .map(t => ({ at: t.at, delta: t.delta, kind: t.kind, item: t.item || '', note: t.note || '' }));
-      return json({ ok: true, person, main: main?.name || c.name, balance: st.approved[person] || 0, approvedAt: st.approvedAt || null, history: mine });
+      const alts = (await allChars(s)).filter(x => x.alt_of === person).map(x => x.name).sort();
+      return json({ ok: true, person, main: main?.name || c.name, alts, balance: st.approved[person] || 0, approvedAt: st.approvedAt || null, history: mine });
     }
 
     return json({ error: 'Not found' }, 404);
