@@ -490,7 +490,7 @@ function drawDkp(){
     <td data-l="Decay & fines">${neg.map(t=>chip(t,t.week?`<span title="${esc(t.note||'')}">Missed weeks <span style="color:#8F857C">(week of ${esc(dayL(t.week).replace(/^\w+, /,''))})</span></span>`:esc(t.kind==='fine'?'Fine':'Decay')+(t.note?` <span style="color:#AEA49A">· ${esc(t.note)}</span>`:''))).join('')||'<span style="color:#8F857C">—</span>'}</td>
     <td data-l="Bonuses & other">${oth.map(t=>chip(t,esc(t.note||'Adjustment'))).join('')||'<span style="color:#8F857C">—</span>'}</td>
     <td data-l="After" class="n"><b style="color:#F1ECE6">${P.draft}</b> <span style="font-size:13px;color:${d<0?'#D96A5F':d>0?'#A3BC6E':'#8F857C'}">(${d>0?'+':''}${d})</span></td></tr>`}).join('')||'<tr><td colspan="7" style="color:#8F857C">No draft changes.</td></tr>';}
- $('dkLinks').innerHTML=dk.links.map(l=>`<div>${esc(l.name)} → ${esc(l.mainName)} <button type="button" class="link-btn" data-dk-unlink="${esc(l.key)}">Unlink</button></div>`).join('')||'<span style="color:#8F857C">No alts linked yet.</span>';
+ $('dkLinks').innerHTML=dk.links.map(l=>`<div>${esc(l.name)} → ${esc(l.mainName)} <button type="button" class="link-btn" data-dk-main="${esc(l.key)}">Make main</button> <button type="button" class="link-btn" data-dk-unlink="${esc(l.key)}">Unlink</button></div>`).join('')||'<span style="color:#8F857C">No alts linked yet.</span>';
  $('dkSetRows').innerHTML=SETL.map(([k,l])=>k==='groups'?`<label for="dkS-${k}" style="grid-column:1/-1">${l}</label><input class="md-in" type="text" id="dkS-${k}" data-set="${k}" value="${esc(dk.settings[k]||'')}" style="grid-column:1/-1" placeholder="Fang, Claw">`:`<label for="dkS-${k}">${l}</label><input class="md-in" type="number" id="dkS-${k}" data-set="${k}" value="${esc(dk.settings[k])}">`).join('');
  drawDkViews();
 }
@@ -737,7 +737,7 @@ $('dkNight').addEventListener('submit',e=>{e.preventDefault();
 $('dkAward').addEventListener('submit',e=>{e.preventDefault();dkDo('dkp-award',{char:charKey($('dkAChar').value),item:$('dkAItem').value,amount:$('dkAAmt').value},'Award added as a draft.',()=>{['dkAChar','dkAItem','dkAAmt'].forEach(i=>$(i).value='')})});
 $('dkAdj').addEventListener('submit',e=>{e.preventDefault();dkDo('dkp-adjust',{char:charKey($('dkJChar').value),amount:$('dkJAmt').value,note:$('dkJNote').value,type:$('dkJType').value},'Adjustment added as a draft.',()=>{['dkJChar','dkJAmt','dkJNote'].forEach(i=>$(i).value='')})});
 $('dkLink').addEventListener('submit',e=>{e.preventDefault();dkDo('dkp-link',{alt:charKey($('dkLAlt').value),main:charKey($('dkLMain').value)||'x'},'Linked. That alt now shares its main’s DKP.',()=>{$('dkLAlt').value='';$('dkLMain').value=''})});
-$('dkLinks').addEventListener('click',e=>{const b=e.target.closest('[data-dk-unlink]');if(b)dkDo('dkp-link',{alt:b.dataset.dkUnlink},'Unlinked.')});
+$('dkLinks').addEventListener('click',e=>{const m=e.target.closest('[data-dk-main]');if(m)return dkDo('dkp-main',{key:m.dataset.dkMain},'Done. That character is the main now, and the DKP moved with it.');const b=e.target.closest('[data-dk-unlink]');if(b)dkDo('dkp-link',{alt:b.dataset.dkUnlink},'Unlinked.')});
 $('dkSet').addEventListener('submit',e=>{e.preventDefault();const body={};document.querySelectorAll('[data-set]').forEach(i=>{body[i.dataset.set]=i.value});dkDo('dkp-settings',body,'Settings saved. They apply to changes added from now on.')});
 $('dkPendNights').addEventListener('click',e=>{
  const po=e.target.closest('[data-pend-only]');if(po){dkPendOnly=dkPendOnly===po.dataset.pendOnly?'':po.dataset.pendOnly;drawDkp();return}
