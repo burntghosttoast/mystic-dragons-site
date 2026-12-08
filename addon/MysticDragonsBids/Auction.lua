@@ -44,6 +44,19 @@ local function postLoot(list)
     if ns.UI and ns.UI.Refresh then ns.UI.Refresh() end
 end
 
+-- Loot is grouped in the loot master window: one group per boss, and the trash between bosses.
+local function binFor(s, src)
+    src = src or "Loot"
+    if s.lastSrc ~= src or not s.bin then
+        s.bin = (s.bin or 0) + 1
+        s.bins = s.bins or {}
+        s.bins[s.bin] = src == "Trash" and (s.lastBossName and ("Trash after " .. s.lastBossName) or "Trash") or src
+        s.lastSrc = src
+        if src ~= "Trash" and src ~= "Loot" then s.lastBossName = src end
+    end
+    return s.bin
+end
+
 -- Whether some item is taking bids right now (only one at a time).
 function A.Busy()
     local s = A.session
@@ -105,7 +118,8 @@ function A.Start(items, opts)
     for i, it in ipairs(items) do
         local name, link = C.ItemInfo(it.link or it.itemId)
         s.items[i] = { idx = i, itemId = it.itemId or C.ItemIdFromLink(it.link), link = it.link or link, name = name, slot = it.slot,
-                       bids = {}, passes = {}, held = {}, state = "queued" }
+                       src = it.src or "Loot", bids = {}, passes = {}, held = {}, state = "queued" }
+        s.items[i].bin = binFor(s, it.src)
     end
     -- Items wait in the loot master window; Start bidding opens them for the raid one at a time.
     A.session = s
@@ -134,17 +148,13 @@ end
 function A.Add(items)
     local s = A.session
     if not s or s.ended then return A.Start(items) end
-    if #s.items + #items > 10 then
-        ns.Print("The loot master window holds 10 items. Finish these and click End bidding, then open this loot again.")
-        if ns.UI then ns.UI.ShowLM() end
-        return false
-    end
     local added = {}
     for _, it in ipairs(items) do
         local i = #s.items + 1
         local name, link = C.ItemInfo(it.link or it.itemId)
         s.items[i] = { idx = i, itemId = it.itemId or C.ItemIdFromLink(it.link), link = it.link or link, name = name, slot = it.slot,
-                       bids = {}, passes = {}, held = {}, state = "queued" }
+                       src = it.src or "Loot", bids = {}, passes = {}, held = {}, state = "queued" }
+        s.items[i].bin = binFor(s, it.src)
         added[#added + 1] = s.items[i]
     end
     A.TakeToBags(added)
@@ -181,11 +191,11 @@ function A.OnLootReady()
         end
         return
     end
-    local items, seen = {}, {}
+    local items, seen, src = {}, {}, C.LootSource()
     for slot = 1, C.NumLootItems() do
         local link, quality = C.LootSlot(slot)
         if link and (quality or 0) >= (D.db.opts.minQuality or 4) then
-            items[#items + 1] = { link = link, itemId = C.ItemIdFromLink(link), slot = slot }
+            items[#items + 1] = { link = link, itemId = C.ItemIdFromLink(link), slot = slot, src = src }
             seen[#seen + 1] = link
         end
     end
@@ -198,17 +208,10 @@ function A.OnLootReady()
         local fresh = 0
         for _, new in ipairs(items) do if not new.taken then fresh = fresh + 1 end end
         if fresh == 0 then return end
-        -- New loot (the next boss). If everything from the last loot is given out, close that bidding and start this.
-        local undecided = 0
-        for _, it in ipairs(A.session.items) do if it.state ~= "done" then undecided = undecided + 1 end end
-        if undecided > 0 then
-            local more = {}
-            for _, new in ipairs(items) do if not new.taken then more[#more + 1] = new end end
-            return A.Add(more)
-        end
-        local waiting = A.replies; A.replies = {} -- not a click, so keep waiting replies for the next one
-        A.End()
-        A.replies = waiting
+        -- New loot (the next boss or trash): it joins the same list, which stays open all night.
+        local more = {}
+        for _, new in ipairs(items) do if not new.taken then more[#more + 1] = new end end
+        return A.Add(more)
     end
     if ns.N then ns.N.Check(true) end
     A.Start(items)
@@ -422,10 +425,12 @@ function A.OnWhisper(sender, text)
     if not A.IsMine() or C.IsSecret(sender, text) or type(text) ~= "string" then return false end
     if text:find(TAG, 1, true) then return false end
     local stripped = text:gsub("|c%x+|H.-|h.-|h|r", ""):lower()
-    local amount = stripped:match("^%s*(%d+)%s*$") or stripped:match("^%s*bid%s+(%d+)%s*$")
+    -- Whole numbers only: 15.5 counts as 15, and they're told.
+    local decimal = stripped:match("%d%.%d") ~= nil
+    local amount = stripped:match("^%s*(%d+)%.?%d*%s*$") or stripped:match("^%s*bid%s+(%d+)%.?%d*%s*$")
     local pass = stripped:match("^%s*pass%s*$")
     local hasLink = C.ItemIdFromLink(text) ~= nil
-    if hasLink and not amount and not pass then amount = stripped:match("(%d+)%s*$"); pass = stripped:match("pass") end
+    if hasLink and not amount and not pass then amount = stripped:match("(%d+)%.?%d*%s*$"); pass = stripped:match("pass") end
     -- An item name instead of a link: "crossbow 15", "barbaric crossbow pass", "15 crossbow", "pass on crossbow".
     local phrase
     if not hasLink and not amount and not pass and A.session and not A.session.ended then
@@ -460,6 +465,7 @@ function A.OnWhisper(sender, text)
     if not amount and not pass then return false end
     local it, why = whichItem(text, phrase)
     if not it then reply(sender, why); return false end
+    if decimal and not pass then reply(sender, "Bids are whole numbers, so that counts as " .. amount .. ".") end
     A.Bid(sender, A.session.sid, it.idx, pass and "pass" or tonumber(amount), "whisper")
     if not it.lmDecided then table.insert(it.held, { sender = sender, text = text }); return true end
     return false

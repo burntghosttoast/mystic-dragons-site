@@ -174,6 +174,29 @@ function C.ItemIdFromLink(link)
 end
 
 -- Loot window
+-- Where loot came from, for grouping in the loot master window: the boss's name, or "Trash".
+local lastBoss -- { name, at } from the last boss kill
+function C.NoteEncounter(name, success)
+    if success and type(name) == "string" and not C.IsSecret(name) then lastBoss = { name = name, at = C.Now() } end
+end
+function C.LootSource()
+    local u, name = "target", nil
+    if has(UnitExists) and UnitExists(u) and has(UnitIsDead) and UnitIsDead(u) and has(UnitName) then
+        name = UnitName(u)
+        if C.IsSecret(name) then name = nil end
+    end
+    if name then
+        local boss = (has(UnitIsBossMob) and UnitIsBossMob(u)) or (has(UnitClassification) and UnitClassification(u) == "worldboss")
+        if C.IsSecret(boss) then boss = false end
+        if boss then return name end
+        if lastBoss and name == lastBoss.name then return name end
+        return "Trash"
+    end
+    -- No dead target (looted by clicking the corpse): a boss killed in the last few minutes, else trash.
+    if lastBoss and C.Now() - lastBoss.at < 300 then return lastBoss.name end
+    return "Trash"
+end
+
 function C.NumLootItems() return has(GetNumLootItems) and GetNumLootItems() or 0 end
 function C.LootSlot(slot)
     if not has(GetLootSlotLink) then return nil end
