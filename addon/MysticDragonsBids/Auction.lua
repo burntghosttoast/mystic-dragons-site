@@ -27,8 +27,28 @@ local function reply(to, text)
     if ns.UI and ns.UI.Refresh then ns.UI.Refresh() end
 end
 
--- Send what's waiting. Call only from a click. Sends at most 8 at once to stay under the whisper limit.
+-- Raid chat lines waiting for a click too (the loot list when bidding opens).
+A.chat = {}
+local function postLoot(list)
+    if not A.session or A.session.solo or not C.InGroup() then return end
+    local line, lines = "", {}
+    for _, it in ipairs(list) do
+        local l = it.link or linkOf(it)
+        if line ~= "" and #line + #l + 1 > 230 then lines[#lines + 1] = line; line = "" end
+        line = line == "" and l or (line .. " " .. l)
+    end
+    if line ~= "" then lines[#lines + 1] = line end
+    if #lines == 0 then return end
+    table.insert(A.chat, "Up for bids: " .. lines[1])
+    for i = 2, #lines do table.insert(A.chat, lines[i]) end
+    local first = list[1] and ((list[1].name or (list[1].link and list[1].link:match("%[(.-)%]")) or "item"):match("(%S+)%s*$") or "item"):lower()
+    table.insert(A.chat, "Bid in the popup, or whisper me the item and your bid, like \"" .. first .. " 15\" or \"" .. first .. " pass\".")
+    if ns.UI and ns.UI.Refresh then ns.UI.Refresh() end
+end
+
+-- Send what's waiting. Call only from a click. Sends at most 8 whispers at once to stay under the whisper limit.
 function A.Flush()
+    while #A.chat > 0 do C.SendChat(table.remove(A.chat, 1), C.GroupChannel()) end
     local n = 0
     while #A.replies > 0 and n < 8 do
         local r = table.remove(A.replies, 1)
@@ -58,6 +78,7 @@ function A.Start(items, opts)
     A.session = s
     if not opts.test then D.db.isLM = true; if ns.Warn then ns.Warn(true) end end
     A.TakeToBags(s.items)
+    if not opts.test then postLoot(s.items) end
     if not opts.solo then M.Send("O:" .. s.sid .. ":" .. table.concat(wire, ","), C.GroupChannel() or "WHISPER", C.PlayerName()) end
     if ns.B then ns.B.Open(C.PlayerName(), s.sid, s.items, true) end
     if ns.UI then ns.UI.ShowLM() end
@@ -96,6 +117,7 @@ function A.Add(items)
         added[#added + 1] = s.items[i]
     end
     A.TakeToBags(added)
+    if not s.test then postLoot(added) end
     for _, it in ipairs(s.items) do wire[#wire + 1] = it.idx .. "=" .. tostring(it.itemId or 0) end
     if not s.solo then M.Send("O:" .. s.sid .. ":" .. table.concat(wire, ","), C.GroupChannel() or "WHISPER", C.PlayerName()) end
     if ns.B then ns.B.Open(C.PlayerName(), s.sid, s.items, true) end
