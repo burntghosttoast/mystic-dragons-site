@@ -53,6 +53,18 @@ const pick = (v, list) => (list.includes(v) ? v : '');
 const json = (data, status = 200) => Response.json(data, { status, headers: { 'Cache-Control': 'no-store' } });
 const manualKey = name => 'm-' + slug(name).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
+// Sync runs take a while; write only the fields it changed onto a fresh copy, so edits made meanwhile
+// (a removed password, a claim, specs) aren't undone by the copy the sync read at the start.
+async function patchChar(s, key, before, after) {
+  const cur = await s.get(`char/${key}`, { type: 'json' });
+  if (!cur) return s.setJSON(`char/${key}`, after);
+  const out = { ...cur };
+  for (const k of new Set([...Object.keys(before || {}), ...Object.keys(after)])) {
+    if (JSON.stringify(before?.[k]) === JSON.stringify(after[k])) continue;
+    if (k in after) out[k] = after[k]; else delete out[k];
+  }
+  return s.setJSON(`char/${key}`, out);
+}
 async function allChars(s) {
   const { blobs } = await s.list({ prefix: 'char/' });
   const docs = await Promise.all(blobs.map(b => s.get(b.key, { type: 'json' })));
@@ -156,12 +168,12 @@ async function syncGuild(s, force) {
         also_specs: keepRoles ? doc.also_specs || [] : [],
         updated_at: !fresh && doc.level === Math.max(m.level, doc.profile_level || 0) && doc.cls === m.cls ? doc.updated_at : now
       };
-      if (JSON.stringify(doc) !== JSON.stringify(next)) writes.push([`char/${key}`, next]);
+      if (JSON.stringify(doc) !== JSON.stringify(next)) writes.push([key, doc, next]);
       byKey.set(key, next);
     }
-    for (let i = 0; i < writes.length; i += 25) await Promise.all(writes.slice(i, i + 25).map(([k, v]) => s.setJSON(k, v)));
+    for (let i = 0; i < writes.length; i += 25) await Promise.all(writes.slice(i, i + 25).map(([k, b, v]) => patchChar(s, k, b, v)));
     const ids = new Set(members.map(m => 'b' + m.id));
-    for (const c of byKey.values()) if (c.synced && c.in_guild && !ids.has(c.key)) await s.setJSON(`char/${c.key}`, { ...c, in_guild: false });
+    for (const c of byKey.values()) if (c.synced && c.in_guild && !ids.has(c.key)) await patchChar(s, c.key, c, { ...c, in_guild: false });
 
     // Fold any remaining hand-added or older copies into the matching guild character.
     const aliases = (await s.get('meta/aliases', { type: 'json' })) || {};
@@ -209,7 +221,7 @@ async function syncGuild(s, force) {
             }
           }
         }
-        await s.setJSON(`char/${c.key}`, upd);
+        await patchChar(s, c.key, c, upd);
       }));
     }
     // Professions and known recipes for the crafting directory, a few per sync.

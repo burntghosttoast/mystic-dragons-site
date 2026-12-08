@@ -1035,8 +1035,8 @@ $('bnList').addEventListener('click',async e=>{const b=e.target.closest('[data-b
  if(a==='img'){bnFor=card;$('bnFile').value='';$('bnFile').click();return}
  if(a==='save'){await loadBn({save:bnVals(card)});$('msg').textContent='Saved.'}
  if(a==='clear'){await loadBn({clearImage:card.dataset.bn})}
- if(a==='del'){if(confirmBtn(b))await loadBn({remove:card.dataset.bn})}});
-function confirmBtn(b){if(b.dataset.sure)return true;b.dataset.sure='1';b.textContent='Click again to delete';setTimeout(()=>{if(b.isConnected){delete b.dataset.sure;b.textContent='Delete place'}},4000);return false}
+ if(a==='del'){if(bnConfirm(b))await loadBn({remove:card.dataset.bn})}});
+function bnConfirm(b){if(b.dataset.sure)return true;b.dataset.sure='1';b.textContent='Click again to delete';setTimeout(()=>{if(b.isConnected){delete b.dataset.sure;b.textContent='Delete place'}},4000);return false}
 $('bnAdd').addEventListener('click',()=>{bnRows.push({id:'',name:'',kind:'dungeon',aliases:'',img:''});drawBn();const c=$('bnList').lastElementChild;c&&c.querySelector('[data-f=name]').focus()});
 // Shrink to at most 1200 px wide as a JPEG before sending, so it's small and loads fast in Discord.
 $('bnFile').addEventListener('change',async()=>{const f=$('bnFile').files[0],card=bnFor;if(!f||!card)return;
