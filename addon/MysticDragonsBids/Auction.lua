@@ -438,6 +438,23 @@ function A.OnWhisper(sender, text)
         if (num or isPass) and rest ~= "" and #byName(rest) > 0 then
             phrase = rest
             if isPass then pass = "pass" else amount = num end
+        elseif (num or isPass) and rest ~= "" then
+            -- Looks like a bid ("cuffs 5") on something that isn't open: say so, rather than leave them waiting.
+            local other
+            for _, it in ipairs(A.session.items) do
+                local name, all = lowerName(it), true
+                for w in rest:gmatch("%S+") do if not name:find(w, 1, true) then all = false; break end end
+                if all then other = it; break end
+            end
+            local cur = A.Busy and A.Busy()
+            local now = cur and (" Bidding is open on " .. linkOf(cur) .. ".") or ""
+            if other and other.state == "done" then reply(sender, linkOf(other) .. " is already given out." .. now)
+            elseif other then reply(sender, linkOf(other) .. " isn't open for bids yet." .. now)
+            elseif stripped:match("^%s*[%a%s']+%s+%d+%s*$") or stripped:match("^%s*[%a%s']+%s+pass%s*$") or stripped:match("^%s*%d+%s+[%a%s']+$") then
+                local n = 0; for _ in rest:gmatch("%S+") do n = n + 1 end
+                if n <= 4 then reply(sender, "That item isn't up for bids." .. now) end
+            end
+            return false
         end
     end
     if not amount and not pass then return false end
