@@ -27,8 +27,28 @@ local function reply(to, text)
     if ns.UI and ns.UI.Refresh then ns.UI.Refresh() end
 end
 
--- Send what's waiting. Call only from a click. Sends at most 8 at once to stay under the whisper limit.
+-- Raid chat lines waiting for a click too (the loot list when bidding opens).
+A.chat = {}
+local function postLoot(list)
+    if not A.session or A.session.solo or not C.InGroup() then return end
+    local line, lines = "", {}
+    for _, it in ipairs(list) do
+        local l = it.link or linkOf(it)
+        if line ~= "" and #line + #l + 1 > 230 then lines[#lines + 1] = line; line = "" end
+        line = line == "" and l or (line .. " " .. l)
+    end
+    if line ~= "" then lines[#lines + 1] = line end
+    if #lines == 0 then return end
+    table.insert(A.chat, "Up for bids: " .. lines[1])
+    for i = 2, #lines do table.insert(A.chat, lines[i]) end
+    local first = list[1] and ((list[1].name or (list[1].link and list[1].link:match("%[(.-)%]")) or "item"):match("(%S+)%s*$") or "item"):lower()
+    table.insert(A.chat, "Bid in the popup, or whisper me the item and your bid, like \"" .. first .. " 15\" or \"" .. first .. " pass\".")
+    if ns.UI and ns.UI.Refresh then ns.UI.Refresh() end
+end
+
+-- Send what's waiting. Call only from a click. Sends at most 8 whispers at once to stay under the whisper limit.
 function A.Flush()
+    while #A.chat > 0 do C.SendChat(table.remove(A.chat, 1), C.GroupChannel()) end
     local n = 0
     while #A.replies > 0 and n < 8 do
         local r = table.remove(A.replies, 1)
@@ -57,7 +77,49 @@ function A.Start(items, opts)
     end
     A.session = s
     if not opts.test then D.db.isLM = true; if ns.Warn then ns.Warn(true) end end
+    A.TakeToBags(s.items)
+    if not opts.test then postLoot(s.items) end
     if not opts.solo then M.Send("O:" .. s.sid .. ":" .. table.concat(wire, ","), C.GroupChannel() or "WHISPER", C.PlayerName()) end
+    if ns.B then ns.B.Open(C.PlayerName(), s.sid, s.items, true) end
+    if ns.UI then ns.UI.ShowLM() end
+    return true
+end
+
+-- The loot master takes bid items into their own bags as bidding opens (unless /mdkp bags off), so loot
+-- from several corpses can be up at once and winners get theirs by trade. Items the game won't hand over
+-- stay on the corpse and are given out from the loot window as before.
+function A.TakeToBags(list)
+    local s = A.session
+    if not s or s.test or s.solo or D.db.opts.bags == false then return end
+    local me, took = C.PlayerName(), 0
+    for i = #list, 1, -1 do
+        local it = list[i]
+        if it.slot and C.LootSlot(it.slot) == it.link and C.GiveLoot(it.slot, me) then it.slot, it.inBags = nil, true; took = took + 1 end
+    end
+    if took > 0 then ns.Print("Took " .. took .. " item" .. (took == 1 and "" or "s") .. " into your bags for bidding. Winners get them by trade.") end
+end
+
+-- More loot (another corpse) while bidding is open: add it to the same bidding.
+function A.Add(items)
+    local s = A.session
+    if not s or s.ended then return A.Start(items) end
+    if #s.items + #items > 10 then
+        ns.Print("The loot master window holds 10 items. Finish these and click End bidding, then open this loot again.")
+        if ns.UI then ns.UI.ShowLM() end
+        return false
+    end
+    local added, wire = {}, {}
+    for _, it in ipairs(items) do
+        local i = #s.items + 1
+        local name, link = C.ItemInfo(it.link or it.itemId)
+        s.items[i] = { idx = i, itemId = it.itemId or C.ItemIdFromLink(it.link), link = it.link or link, name = name, slot = it.slot,
+                       bids = {}, passes = {}, held = {}, state = "open" }
+        added[#added + 1] = s.items[i]
+    end
+    A.TakeToBags(added)
+    if not s.test then postLoot(added) end
+    for _, it in ipairs(s.items) do wire[#wire + 1] = it.idx .. "=" .. tostring(it.itemId or 0) end
+    if not s.solo then M.Send("O:" .. s.sid .. ":" .. table.concat(wire, ","), C.GroupChannel() or "WHISPER", C.PlayerName()) end
     if ns.B then ns.B.Open(C.PlayerName(), s.sid, s.items, true) end
     if ns.UI then ns.UI.ShowLM() end
     return true
@@ -100,21 +162,34 @@ function A.OnLootReady()
         end
     end
     if #items == 0 then return end
-    if ns.N and not (A.session and not A.session.ended) then ns.N.Check(true) end
     -- Same loot window reopened: keep the session, just refresh which slot each item is in.
     if A.session and not A.session.ended then
         for _, it in ipairs(A.session.items) do
             for _, new in ipairs(items) do if new.link == it.link and not new.taken then it.slot = new.slot; new.taken = true; break end end
         end
-        return
+        local fresh = 0
+        for _, new in ipairs(items) do if not new.taken then fresh = fresh + 1 end end
+        if fresh == 0 then return end
+        -- New loot (the next boss). If everything from the last loot is given out, close that bidding and start this.
+        local undecided = 0
+        for _, it in ipairs(A.session.items) do if it.state ~= "done" then undecided = undecided + 1 end end
+        if undecided > 0 then
+            local more = {}
+            for _, new in ipairs(items) do if not new.taken then more[#more + 1] = new end end
+            return A.Add(more)
+        end
+        local waiting = A.replies; A.replies = {} -- not a click, so keep waiting replies for the next one
+        A.End()
+        A.replies = waiting
     end
+    if ns.N then ns.N.Check(true) end
     A.Start(items)
 end
 
 local function inGroup(name)
     if A.session and (A.session.test or A.session.solo) then return true end
     local list, ok = C.GroupNames()
-    return (not ok) or list[C.Key(name)] ~= nil
+    return (not ok) or C.FindIn(list, name) ~= nil
 end
 
 -- Roll-offs: while an item is being rolled for, the addon reads /roll results from chat, shows them in the
@@ -268,19 +343,52 @@ end
 function A.IsMine() return A.session ~= nil and not A.session.ended end
 
 -- Which open item a whisper means: an item link in it, or the only open item.
-local function whichItem(text)
+-- The item's name in lower case, from its info or its link text.
+local function lowerName(it)
+    local n = it.name or (it.link and it.link:match("%[(.-)%]")) or ""
+    return n:lower()
+end
+
+-- Items still up for bids whose name matches what someone typed ("crossbow", "barbaric cross"):
+-- every word they typed has to be in the name.
+local function byName(phrase)
+    local words = {}
+    for w in phrase:gmatch("%S+") do words[#words + 1] = w end
+    if #words == 0 then return {} end
+    local hits = {}
+    for _, it in ipairs(A.session.items) do
+        if it.state ~= "done" then
+            local name, all = lowerName(it), true
+            for _, w in ipairs(words) do if not name:find(w, 1, true) then all = false; break end end
+            if all then hits[#hits + 1] = it end
+        end
+    end
+    return hits
+end
+
+local function whichItem(text, phrase)
     local s = A.session
     local id = C.ItemIdFromLink(text)
+    if not id and phrase then
+        local hits = byName(phrase)
+        if #hits == 1 then return hits[1] end
+        if #hits > 1 then
+            local names = {}
+            for _, it in ipairs(hits) do names[#names + 1] = linkOf(it) end
+            return nil, "Which one? " .. table.concat(names, " or ") .. ". Whisper a bit more of the name with your bid, or the item link."
+        end
+    end
     local open = {}
     for _, it in ipairs(s.items) do if it.state == "live" then if not id or it.itemId == id then return it end end end
     for _, it in ipairs(s.items) do if it.state == "open" or it.state == "tie" then open[#open + 1] = it end end
     if id then for _, it in ipairs(open) do if it.itemId == id then return it end end return nil, "That item isn't up for bids." end
     if #open == 1 then return open[1] end
-    return nil, "Several items are up. Whisper the item link with your bid, like [item] 15."
+    return nil, "Several items are up. Whisper the item name or link with your bid, like \"crossbow 15\"."
 end
 
 -- A whisper to the loot master. Returns true if it was a bid (so the chat filter can hold it).
 function A.OnWhisper(sender, text)
+    if not C.IsSecret(sender) and type(sender) == "string" then A.lastWhisper = sender end
     if not A.IsMine() or C.IsSecret(sender, text) or type(text) ~= "string" then return false end
     if text:find(TAG, 1, true) then return false end
     local stripped = text:gsub("|c%x+|H.-|h.-|h|r", ""):lower()
@@ -288,8 +396,22 @@ function A.OnWhisper(sender, text)
     local pass = stripped:match("^%s*pass%s*$")
     local hasLink = C.ItemIdFromLink(text) ~= nil
     if hasLink and not amount and not pass then amount = stripped:match("(%d+)%s*$"); pass = stripped:match("pass") end
+    -- An item name instead of a link: "crossbow 15", "barbaric crossbow pass", "15 crossbow", "pass on crossbow".
+    local phrase
+    if not hasLink and not amount and not pass and A.session and not A.session.ended then
+        local words, num, isPass = stripped:gsub("[%p]", " "), nil, false
+        local rest = words:gsub("%f[%w]bid%f[%W]", " "):gsub("%f[%w]on%f[%W]", " "):gsub("%f[%w]for%f[%W]", " "):gsub("%f[%w]dkp%f[%W]", " "):gsub("%f[%w]the%f[%W]", " "):gsub("%f[%w]i%f[%W]", " ")
+        rest = rest:gsub("%f[%w]pass%f[%W]", function() isPass = true; return " " end)
+        rest = rest:gsub("%f[%d]%d+%f[%D]", function(d) if not num then num = d end; return " " end)
+        rest = rest:gsub("%s+", " "):gsub("^ ", ""):gsub(" $", "")
+        -- Only treat it as a bid when it names an item that's up; otherwise it's just a whisper.
+        if (num or isPass) and rest ~= "" and #byName(rest) > 0 then
+            phrase = rest
+            if isPass then pass = "pass" else amount = num end
+        end
+    end
     if not amount and not pass then return false end
-    local it, why = whichItem(text)
+    local it, why = whichItem(text, phrase)
     if not it then reply(sender, why); return false end
     A.Bid(sender, A.session.sid, it.idx, pass and "pass" or tonumber(amount), "whisper")
     if not it.lmDecided then table.insert(it.held, { sender = sender, text = text }); return true end
@@ -322,6 +444,11 @@ local function give(it, winner)
     if A.session.test then return true end
     if C.Key(winner) == C.Key(C.PlayerName()) and not it.slot then return true end
     local ok, why = false, nil
+    if it.slot and C.LootSlot(it.slot) ~= it.link then
+        it.slot = nil
+        for slot = 1, C.NumLootItems() do if C.LootSlot(slot) == it.link then it.slot = slot; break end end
+        if not it.slot then why = "its loot window isn't open. Loot it to yourself (Master Looter on the item), then trade it" end
+    end
     if it.slot then ok, why = C.GiveLoot(it.slot, winner) end
     if not ok then
         if why then ns.Print("Couldn't hand over " .. linkOf(it) .. ": " .. why) end

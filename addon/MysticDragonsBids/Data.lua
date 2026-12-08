@@ -184,7 +184,7 @@ function D.LogAward(rec)
     rec.person = D.PersonOf(rec.winner)
     -- Officers keep everyone's. Raiders keep their own, plus their raid's (it's announced in raid chat anyway),
     -- so if the loot master loses tonight's data, the raid's addons can give it back.
-    local inMyRaid = C.InGroup() and (C.GroupNames())[C.Key(rec.lm)]
+    local inMyRaid = C.InGroup() and C.FindIn((C.GroupNames()), rec.lm)
     if not D.CanSeeAll() and rec.person ~= D.PersonOf(C.PlayerName()) and not inMyRaid then return end
     if C.Key(rec.lm) == C.Key(C.PlayerName()) then return end -- my own are in results already
     local key = C.Key(rec.lm) .. "|" .. rec.seq

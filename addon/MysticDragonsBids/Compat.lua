@@ -38,6 +38,23 @@ function C.Norm(name)
 end
 function C.Key(name) local n = C.Norm(name); return n and n:lower() or nil end
 
+-- Find a name in a list keyed by C.Key. The game sometimes gives only a first name ("Gog") for group
+-- members and the full name ("Gog Blessyou") on whispers, or the other way round, so fall back to the
+-- first name when exactly one entry shares it.
+function C.FindIn(list, name)
+    local key = C.Key(name)
+    if not key or not list then return nil end
+    if list[key] then return key end
+    local first, hit = key:match("^(%S+)"), nil
+    for k in pairs(list) do
+        if k:match("^(%S+)") == first then
+            if hit then return nil end
+            hit = k
+        end
+    end
+    return hit
+end
+
 -- The form /w and SendChatMessage take: the space as a hyphen.
 function C.WhisperName(name) return (C.Norm(name) or ""):gsub(" ", "-") end
 
@@ -68,9 +85,23 @@ function C.GroupNames()
         local me = C.PlayerName(); if me then out[C.Key(me)] = me end
         if has(GetNumSubgroupMembers) then
             for i = 1, GetNumSubgroupMembers() do
-                local n, s = has(UnitFullName) and UnitFullName("party" .. i)
-                if C.IsSecret(n, s) or not n then ok = false
-                else local full = C.Norm(s and s ~= "" and not s:find("%.") and (n .. " " .. s) or n); out[C.Key(full)] = full end
+                -- Party units don't always give the full name the way the raid list does, so try each way the
+                -- game offers and keep the fullest one (C.FindIn matches a first name when that's all we get).
+                local unit, best = "party" .. i, nil
+                local n, s = has(UnitFullName) and UnitFullName(unit)
+                local tries = {
+                    n and s and s ~= "" and not C.IsSecret(n, s) and not s:find("%.") and (n .. " " .. s) or nil,
+                    has(GetUnitName) and GetUnitName(unit, true) or nil,
+                    has(UnitName) and UnitName(unit) or nil,
+                    n,
+                }
+                for _, v in ipairs(tries) do
+                    if v and not C.IsSecret(v) then
+                        local full = C.Norm(v)
+                        if full and (not best or #full > #best) then best = full end
+                    end
+                end
+                if best then out[C.Key(best)] = best else ok = false end
             end
         end
     end

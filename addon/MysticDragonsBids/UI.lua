@@ -112,7 +112,7 @@ local function buildLM()
         lm.rows[i] = r
     end
     lm.replies = lm:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall"); lm.replies:SetPoint("BOTTOMLEFT", 16, 46)
-    lm.send = button(lm, "Send replies", 110, function() UI.Refresh() end); lm.send:SetPoint("BOTTOMLEFT", 14, 14)
+    lm.send = button(lm, "Send to chat", 110, function() UI.Refresh() end); lm.send:SetPoint("BOTTOMLEFT", 14, 14)
     lm.endb = button(lm, "End bidding", 110, function() A.End() end); lm.endb:SetPoint("BOTTOMRIGHT", -14, 14)
     lm.hist = button(lm, "History", 80, function() UI.ShowHistory() end); lm.hist:SetPoint("RIGHT", lm.endb, "LEFT", -6, 0)
     lm.bals = button(lm, "Balances", 80, function() UI.ShowBalances() end); lm.bals:SetPoint("RIGHT", lm.hist, "LEFT", -6, 0)
@@ -178,7 +178,10 @@ local function drawLM()
         lm.night:SetText(open and "End of night" or "Start of night")
     end
     local n = #A.replies
-    lm.replies:SetText(n > 0 and (GOLD .. n .. " whisper repl" .. (n == 1 and "y" or "ies") .. " waiting. Any click sends them.|r") or "")
+    local waiting = {}
+    if #(A.chat or {}) > 0 then waiting[#waiting + 1] = "the loot list for raid chat" end
+    if n > 0 then waiting[#waiting + 1] = n .. " whisper repl" .. (n == 1 and "y" or "ies") end
+    lm.replies:SetText(#waiting > 0 and (GOLD .. "Waiting: " .. table.concat(waiting, " and ") .. ". Any click sends.|r") or "")
     lm.send:SetShown(n > 0)
     lm.endb:SetText(s and s.ended and "Close" or "End bidding")
     lm.endb:SetScript("OnClick", function() A.Flush(); if s and not s.ended then A.End() else lm:Hide() end end)
@@ -275,7 +278,7 @@ local function buildBW()
         bw.rows[i] = r
     end
     bw.foot = bw:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall"); bw.foot:SetPoint("BOTTOMLEFT", 16, 16); bw.foot:SetWidth(488); bw.foot:SetJustifyH("LEFT")
-    bw.foot:SetText("No addon? Whisper the loot master the item link and your bid, or \"pass\". Minimum bid is 1.")
+    bw.foot:SetText("No addon? Whisper the loot master the item (name or link) and your bid, like \"crossbow 15\", or \"crossbow pass\". Minimum bid is 1.")
     local t = 0
     bw:SetScript("OnUpdate", function(_, e) t = t + e; if t > 0.5 then t = 0; UI.Refresh() end end)
 end

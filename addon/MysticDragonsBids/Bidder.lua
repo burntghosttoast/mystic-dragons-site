@@ -11,8 +11,10 @@ local function iAmLM() return B.cur and C.Key(B.cur.lm) == C.Key(C.PlayerName())
 
 function B.Open(lm, sid, items, isLocal)
     local list = {}
+    -- Same bidding with more loot added: keep what I already bid or passed on.
+    local old = B.cur and B.cur.sid == sid and C.Key(B.cur.lm) == C.Key(lm) and B.cur.items or nil
     for idx, it in pairs(items) do
-        list[idx] = { idx = idx, itemId = it.itemId, link = it.link, name = it.name, state = "open", status = "" }
+        list[idx] = (old and old[idx]) or { idx = idx, itemId = it.itemId, link = it.link, name = it.name, state = "open", status = "" }
     end
     B.cur = { lm = lm, sid = sid, items = list }
     if ns.UI then ns.UI.ShowBidder() end
