@@ -108,6 +108,7 @@ local function buildLM()
         end); r.whoGo:SetPoint("RIGHT", 0, 0)
         r.who:SetScript("OnEditFocusGained", function(self) if self:GetText() == "" and UnitExists("target") and UnitIsPlayer("target") then self:SetText(C.Norm(GetUnitName("target", true)) or "") end end)
         r.undo = button(r, "Undo", 60, function() A.Undo(r.idx) end); r.undo:SetPoint("RIGHT", 0, 0)
+        r.start = button(r, "Start bidding", 110, function() A.OpenItem(r.idx) end); r.start:SetPoint("RIGHT", 0, 0)
         r:Hide()
         lm.rows[i] = r
     end
@@ -131,7 +132,7 @@ function UI.ShowLM() if not lm then buildLM() end; if not lm:IsShown() then lm:p
 local function drawLM()
     if not (lm and lm:IsShown()) then return end
     local s = A.session
-    lm.sub:SetText(s and ((s.test and (RED .. "TEST — nothing is real. |r") or "") .. (s.ended and "Bidding is over." or "Bidding is open. You can't see an item's bids until you've bid or passed on it.")) or "No bidding open.")
+    lm.sub:SetText(s and ((s.test and (RED .. "TEST — nothing is real. |r") or "") .. (s.ended and "Bidding is over." or "One item at a time: Start bidding opens it for the raid. You can't see its bids until you've bid or passed.")) or "No bidding open.")
     for i, r in ipairs(lm.rows) do
         local it = s and s.items[i]
         if not it then r:Hide() else
@@ -139,7 +140,8 @@ local function drawLM()
             local ranked = A.Ranked(i)
             local passes = 0; for _ in pairs(it.passes) do passes = passes + 1 end
             local text
-            if it.state == "done" then text = GREEN .. (it.winner == "-" and "Nobody" or it.winner) .. " — " .. (it.price or 0) .. " DKP|r"
+            if it.state == "queued" then text = GREY .. (A.Busy() and "Waiting for the item that's open now." or "Waiting. Start bidding when you're ready.") .. "|r"
+            elseif it.state == "done" then text = GREEN .. (it.winner == "-" and "Nobody" or it.winner) .. " — " .. (it.price or 0) .. " DKP|r"
             elseif it.state == "roll" then
                 local rolls = A.Rolls(i)
                 if #rolls == 0 then text = GOLD .. "Roll it off: waiting for /roll in chat. Rolls show up here.|r"
@@ -170,6 +172,7 @@ local function drawLM()
             else r.live:SetScript("OnClick", function() A.Flush(); if it.state == "later" then A.StartLive(i) else A.SaveForLive(i) end end) end
             r.who:SetShown(live and it.state == "roll"); r.whoGo:SetShown(live and it.state == "roll")
             r.undo:SetShown(it.state == "done" and it.winner ~= "-")
+            r.start:SetShown(live and it.state == "queued" and not A.Busy())
         end
     end
     if ns.N then
@@ -179,10 +182,10 @@ local function drawLM()
     end
     local n = #A.replies
     local waiting = {}
-    if #(A.chat or {}) > 0 then waiting[#waiting + 1] = "the loot list for raid chat" end
+    if #(A.chat or {}) > 0 then waiting[#waiting + 1] = "raid chat" end
     if n > 0 then waiting[#waiting + 1] = n .. " whisper repl" .. (n == 1 and "y" or "ies") end
     lm.replies:SetText(#waiting > 0 and (GOLD .. "Waiting: " .. table.concat(waiting, " and ") .. ". Any click sends.|r") or "")
-    lm.send:SetShown(n > 0)
+    lm.send:SetShown(n > 0 or #(A.chat or {}) > 0)
     lm.endb:SetText(s and s.ended and "Close" or "End bidding")
     lm.endb:SetScript("OnClick", function() A.Flush(); if s and not s.ended then A.End() else lm:Hide() end end)
 end

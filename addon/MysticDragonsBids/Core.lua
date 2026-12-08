@@ -59,17 +59,18 @@ local function startTest(group)
     local ok, why = A.Start(items, { test = true, solo = not group })
     if not ok then ns.Print(why); return end
     if not group then
-        -- Fake bidders bid over the next few seconds. Two of them tie on the first item, so you can see a rebid.
-        for n, name in ipairs(FAKE) do
-            C.After(1 + n, function()
-                if not A.session or A.session.ended then return end
-                for idx = 1, #A.session.items do
-                    if math.random() < 0.7 then A.Bid(name, A.session.sid, idx, idx == 1 and n <= 2 and 25 or math.random(1, 40), "test")
-                    else A.Bid(name, A.session.sid, idx, "pass", "test") end
-                end
-            end)
+        -- Fake bidders bid over a few seconds once an item opens. Two of them tie on the first item, so you can see a rebid.
+        local sid = A.session.sid
+        A.FakeBids = function(idx)
+            for n, name in ipairs(FAKE) do
+                C.After(1 + n, function()
+                    if not A.session or A.session.ended or A.session.sid ~= sid then return end
+                    if math.random() < 0.7 then A.Bid(name, sid, idx, idx == 1 and n <= 2 and 25 or math.random(1, 40), "test")
+                    else A.Bid(name, sid, idx, "pass", "test") end
+                end)
+            end
         end
-        ns.Print("Practice started: 4 fake items, 3 fake bidders. Bid or pass in the bid window, then try Last call and Award. End bidding throws it all away.")
+        ns.Print("Practice started: 4 fake items, 3 fake bidders. Click Start bidding on an item, bid or pass in the bid window, then try Last call and Award. End bidding throws it all away.")
     else
         ns.Print("Group practice started. Everyone with the addon gets the bid window. Nothing is real, and End bidding throws it all away.")
     end

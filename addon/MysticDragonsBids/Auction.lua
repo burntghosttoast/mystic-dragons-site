@@ -39,11 +39,46 @@ local function postLoot(list)
     end
     if line ~= "" then lines[#lines + 1] = line end
     if #lines == 0 then return end
-    table.insert(A.chat, "Up for bids: " .. lines[1])
+    table.insert(A.chat, "Loot: " .. lines[1])
     for i = 2, #lines do table.insert(A.chat, lines[i]) end
-    local first = list[1] and ((list[1].name or (list[1].link and list[1].link:match("%[(.-)%]")) or "item"):match("(%S+)%s*$") or "item"):lower()
-    table.insert(A.chat, "Bid in the popup, or whisper me the item and your bid, like \"" .. first .. " 15\" or \"" .. first .. " pass\".")
+    table.insert(A.chat, "Bidding opens one item at a time.")
     if ns.UI and ns.UI.Refresh then ns.UI.Refresh() end
+end
+
+-- Whether some item is taking bids right now (only one at a time).
+function A.Busy()
+    local s = A.session
+    if not s or s.ended then return nil end
+    for _, it in ipairs(s.items) do
+        if it.state == "open" or it.state == "tie" or it.state == "roll" or it.state == "live" then return it end
+    end
+end
+
+-- Open bidding on one item. From a click (it posts to raid chat).
+function A.OpenItem(idx)
+    local s = A.session
+    local it = s and not s.ended and s.items[idx]
+    if not it or it.state ~= "queued" then return end
+    local busy = A.Busy()
+    if busy then ns.Print("Finish " .. linkOf(busy) .. " first: one item at a time.") return end
+    it.state, it.openedAt = "open", C.Now()
+    local one = { [idx] = it }
+    if not s.solo then M.Send("O:" .. s.sid .. ":" .. idx .. "=" .. tostring(it.itemId or 0), C.GroupChannel() or "WHISPER", C.PlayerName()) end
+    if ns.B then ns.B.Open(C.PlayerName(), s.sid, one, true) end
+    if s.test and s.solo and A.FakeBids then A.FakeBids(idx) end
+    if not s.test and not s.solo and C.InGroup() then
+        local word = ((it.name or (it.link and it.link:match("%[(.-)%]")) or "item"):match("(%S+)%s*$") or "item"):lower()
+        table.insert(A.chat, "Bidding open: " .. (it.link or linkOf(it)) .. ". Bid in the popup, or whisper me \"" .. word .. " 15\" or \"pass\".")
+    end
+    A.Flush()
+    if ns.UI and ns.UI.Refresh then ns.UI.Refresh() end
+end
+
+-- After an item is given out, open the next one waiting. From a click.
+function A.OpenNext()
+    local s = A.session
+    if not s or s.ended or A.Busy() then return end
+    for _, it in ipairs(s.items) do if it.state == "queued" then return A.OpenItem(it.idx) end end
 end
 
 -- Send what's waiting. Call only from a click. Sends at most 8 whispers at once to stay under the whisper limit.
@@ -68,19 +103,16 @@ function A.Start(items, opts)
     opts = opts or {}
     if A.session and not A.session.ended then return false, "Bidding is already open. End it first." end
     local s = { sid = newId(), items = {}, test = opts.test, solo = opts.solo, started = C.Now() }
-    local wire = {}
     for i, it in ipairs(items) do
         local name, link = C.ItemInfo(it.link or it.itemId)
         s.items[i] = { idx = i, itemId = it.itemId or C.ItemIdFromLink(it.link), link = it.link or link, name = name, slot = it.slot,
-                       bids = {}, passes = {}, held = {}, state = "open" }
-        wire[#wire + 1] = i .. "=" .. tostring(s.items[i].itemId or 0)
+                       bids = {}, passes = {}, held = {}, state = "queued" }
     end
+    -- Items wait in the loot master window; Start bidding opens them for the raid one at a time.
     A.session = s
     if not opts.test then D.db.isLM = true; if ns.Warn then ns.Warn(true) end end
     A.TakeToBags(s.items)
     if not opts.test then postLoot(s.items) end
-    if not opts.solo then M.Send("O:" .. s.sid .. ":" .. table.concat(wire, ","), C.GroupChannel() or "WHISPER", C.PlayerName()) end
-    if ns.B then ns.B.Open(C.PlayerName(), s.sid, s.items, true) end
     if ns.UI then ns.UI.ShowLM() end
     return true
 end
@@ -108,19 +140,16 @@ function A.Add(items)
         if ns.UI then ns.UI.ShowLM() end
         return false
     end
-    local added, wire = {}, {}
+    local added = {}
     for _, it in ipairs(items) do
         local i = #s.items + 1
         local name, link = C.ItemInfo(it.link or it.itemId)
         s.items[i] = { idx = i, itemId = it.itemId or C.ItemIdFromLink(it.link), link = it.link or link, name = name, slot = it.slot,
-                       bids = {}, passes = {}, held = {}, state = "open" }
+                       bids = {}, passes = {}, held = {}, state = "queued" }
         added[#added + 1] = s.items[i]
     end
     A.TakeToBags(added)
     if not s.test then postLoot(added) end
-    for _, it in ipairs(s.items) do wire[#wire + 1] = it.idx .. "=" .. tostring(it.itemId or 0) end
-    if not s.solo then M.Send("O:" .. s.sid .. ":" .. table.concat(wire, ","), C.GroupChannel() or "WHISPER", C.PlayerName()) end
-    if ns.B then ns.B.Open(C.PlayerName(), s.sid, s.items, true) end
     if ns.UI then ns.UI.ShowLM() end
     return true
 end
@@ -274,6 +303,7 @@ function A.Bid(sender, sid, idx, amount, via)
     end
     if not s or s.ended or (sid and sid ~= s.sid) or not it then return no("Bidding isn't open on that.") end
     if it.state == "done" then return no((it.link and it.link or "That item") .. " is already awarded.") end
+    if it.state == "queued" then return no(linkOf(it) .. " isn't open for bids yet. It opens after the current item.") end
     if it.state == "later" then return no(linkOf(it) .. " is saved for a live auction after the rest of the loot.") end
     if it.state == "roll" then return no(linkOf(it) .. " is being rolled off.") end
     if not inGroup(sender) then return no("You need to be in the raid to bid.") end
@@ -357,7 +387,7 @@ local function byName(phrase)
     if #words == 0 then return {} end
     local hits = {}
     for _, it in ipairs(A.session.items) do
-        if it.state ~= "done" then
+        if it.state ~= "done" and it.state ~= "queued" then
             local name, all = lowerName(it), true
             for _, w in ipairs(words) do if not name:find(w, 1, true) then all = false; break end end
             if all then hits[#hits + 1] = it end
@@ -383,6 +413,7 @@ local function whichItem(text, phrase)
     for _, it in ipairs(s.items) do if it.state == "open" or it.state == "tie" then open[#open + 1] = it end end
     if id then for _, it in ipairs(open) do if it.itemId == id then return it end end return nil, "That item isn't up for bids." end
     if #open == 1 then return open[1] end
+    if #open == 0 then return nil, "Nothing is open for bids right now. Bidding opens one item at a time." end
     return nil, "Several items are up. Whisper the item name or link with your bid, like \"crossbow 15\"."
 end
 
