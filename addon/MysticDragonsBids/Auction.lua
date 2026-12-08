@@ -57,7 +57,47 @@ function A.Start(items, opts)
     end
     A.session = s
     if not opts.test then D.db.isLM = true; if ns.Warn then ns.Warn(true) end end
+    A.TakeToBags(s.items)
     if not opts.solo then M.Send("O:" .. s.sid .. ":" .. table.concat(wire, ","), C.GroupChannel() or "WHISPER", C.PlayerName()) end
+    if ns.B then ns.B.Open(C.PlayerName(), s.sid, s.items, true) end
+    if ns.UI then ns.UI.ShowLM() end
+    return true
+end
+
+-- The loot master takes bid items into their own bags as bidding opens (unless /mdkp bags off), so loot
+-- from several corpses can be up at once and winners get theirs by trade. Items the game won't hand over
+-- stay on the corpse and are given out from the loot window as before.
+function A.TakeToBags(list)
+    local s = A.session
+    if not s or s.test or s.solo or D.db.opts.bags == false then return end
+    local me, took = C.PlayerName(), 0
+    for i = #list, 1, -1 do
+        local it = list[i]
+        if it.slot and C.LootSlot(it.slot) == it.link and C.GiveLoot(it.slot, me) then it.slot, it.inBags = nil, true; took = took + 1 end
+    end
+    if took > 0 then ns.Print("Took " .. took .. " item" .. (took == 1 and "" or "s") .. " into your bags for bidding. Winners get them by trade.") end
+end
+
+-- More loot (another corpse) while bidding is open: add it to the same bidding.
+function A.Add(items)
+    local s = A.session
+    if not s or s.ended then return A.Start(items) end
+    if #s.items + #items > 10 then
+        ns.Print("The loot master window holds 10 items. Finish these and click End bidding, then open this loot again.")
+        if ns.UI then ns.UI.ShowLM() end
+        return false
+    end
+    local added, wire = {}, {}
+    for _, it in ipairs(items) do
+        local i = #s.items + 1
+        local name, link = C.ItemInfo(it.link or it.itemId)
+        s.items[i] = { idx = i, itemId = it.itemId or C.ItemIdFromLink(it.link), link = it.link or link, name = name, slot = it.slot,
+                       bids = {}, passes = {}, held = {}, state = "open" }
+        added[#added + 1] = s.items[i]
+    end
+    A.TakeToBags(added)
+    for _, it in ipairs(s.items) do wire[#wire + 1] = it.idx .. "=" .. tostring(it.itemId or 0) end
+    if not s.solo then M.Send("O:" .. s.sid .. ":" .. table.concat(wire, ","), C.GroupChannel() or "WHISPER", C.PlayerName()) end
     if ns.B then ns.B.Open(C.PlayerName(), s.sid, s.items, true) end
     if ns.UI then ns.UI.ShowLM() end
     return true
@@ -112,9 +152,9 @@ function A.OnLootReady()
         local undecided = 0
         for _, it in ipairs(A.session.items) do if it.state ~= "done" then undecided = undecided + 1 end end
         if undecided > 0 then
-            ns.Print("Bidding on the last loot is still open (" .. undecided .. " item" .. (undecided == 1 and "" or "s") .. " not given out). Finish or click End bidding, then open this loot again.")
-            if ns.UI and ns.UI.ShowLM then ns.UI.ShowLM() end
-            return
+            local more = {}
+            for _, new in ipairs(items) do if not new.taken then more[#more + 1] = new end end
+            return A.Add(more)
         end
         local waiting = A.replies; A.replies = {} -- not a click, so keep waiting replies for the next one
         A.End()
@@ -336,6 +376,11 @@ local function give(it, winner)
     if A.session.test then return true end
     if C.Key(winner) == C.Key(C.PlayerName()) and not it.slot then return true end
     local ok, why = false, nil
+    if it.slot and C.LootSlot(it.slot) ~= it.link then
+        it.slot = nil
+        for slot = 1, C.NumLootItems() do if C.LootSlot(slot) == it.link then it.slot = slot; break end end
+        if not it.slot then why = "its loot window isn't open. Loot it to yourself (Master Looter on the item), then trade it" end
+    end
     if it.slot then ok, why = C.GiveLoot(it.slot, winner) end
     if not ok then
         if why then ns.Print("Couldn't hand over " .. linkOf(it) .. ": " .. why) end
