@@ -38,6 +38,23 @@ function C.Norm(name)
 end
 function C.Key(name) local n = C.Norm(name); return n and n:lower() or nil end
 
+-- Find a name in a list keyed by C.Key. The game sometimes gives only a first name ("Gog") for group
+-- members and the full name ("Gog Blessyou") on whispers, or the other way round, so fall back to the
+-- first name when exactly one entry shares it.
+function C.FindIn(list, name)
+    local key = C.Key(name)
+    if not key or not list then return nil end
+    if list[key] then return key end
+    local first, hit = key:match("^(%S+)"), nil
+    for k in pairs(list) do
+        if k:match("^(%S+)") == first then
+            if hit then return nil end
+            hit = k
+        end
+    end
+    return hit
+end
+
 -- The form /w and SendChatMessage take: the space as a hyphen.
 function C.WhisperName(name) return (C.Norm(name) or ""):gsub(" ", "-") end
 

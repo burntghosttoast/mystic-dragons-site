@@ -114,7 +114,7 @@ end
 local function inGroup(name)
     if A.session and (A.session.test or A.session.solo) then return true end
     local list, ok = C.GroupNames()
-    return (not ok) or list[C.Key(name)] ~= nil
+    return (not ok) or C.FindIn(list, name) ~= nil
 end
 
 -- Roll-offs: while an item is being rolled for, the addon reads /roll results from chat, shows them in the
