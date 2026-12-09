@@ -590,6 +590,20 @@ async function officerRoute(s, route, body, reqUrl = '') {
       await log(s, 'dkp-night', `${date}${r.night.group ? ' ' + r.night.group : ''}`, 'officer', { by: who, people: r.people });
       return json({ ok: true, people: r.people });
     }
+    if (route === 'officer/dkp-night-delete') {
+      // A test or mistaken night: only while nothing from it has been approved. The addon won't send it again.
+      const id = clean(body.night, 60);
+      const night = await s.get(`dkp/nights/${id}`, { type: 'json' });
+      if (!night) return json({ error: 'That night isn’t there anymore.' }, 404);
+      const mine = (await DKP.allTx(s)).filter(t => t.night === id);
+      if (mine.some(t => t.status === 'approved')) return json({ error: 'Part of that night is already approved, so it can’t be deleted. Use Edit attendance and take the loot back instead.' }, 400);
+      for (const t of mine) await s.delete(`dkp/tx/${t.id}`);
+      await s.delete(`dkp/nights/${id}`);
+      if (night.ext) await s.setJSON(`dkpignore/${encodeURIComponent(night.ext)}`, { at: new Date().toISOString(), by: who });
+      await DKP.audit(s, 'night-delete', who, `Deleted raid night ${night.date}${night.group ? ' (' + night.group + ')' : ''} and ${mine.length} draft change${mine.length === 1 ? '' : 's'}`);
+      await log(s, 'dkp-night-delete', `${night.date}${night.group ? ' ' + night.group : ''}`, 'officer', { by: who });
+      return json({ ok: true, removed: mine.length });
+    }
     if (route === 'officer/dkp-night-edit') {
       const list = k => (Array.isArray(body[k]) ? body[k] : []).map(x => clean(x, 40)).filter(x => byKey[x]);
       const r = await DKP.editNight(s, clean(body.night, 60), { start: list('start'), end: list('end'), bench: list('bench'), by: who }, byKey);
@@ -659,17 +673,24 @@ async function officerRoute(s, route, body, reqUrl = '') {
       const nights = (await Promise.all(nb.map(b => s.get(b.key, { type: 'json' })))).filter(Boolean);
       const byName = Object.fromEntries(chars.map(c => [c.name.toLowerCase(), c]));
       const out = { added: 0, skipped: 0, nights: 0, problems: [] };
+      // Anything from before the last Start over is test data the addon still has: leave it out.
+      const resetAt = Math.floor((Date.parse((await DKP.state(s)).resetAt || '') || 0) / 1000);
       // Attendance first, so tonight's loot lands on tonight's night.
       for (const n of (Array.isArray(body.nights) ? body.nights : []).slice(-60)) {
         const startAt = num(n.startAt, 0, 4e9), endAt = num(n.endAt, 0, 4e9) || 0;
         const date = /^\d{4}-\d{2}-\d{2}$/.test(n.date || '') ? n.date : null;
         if (!startAt || !date) { out.problems.push('A night from the addon couldn’t be read.'); continue; }
         const ext = `${lm}|night|${startAt}`;
-        const keys = list => { const ks = [], miss = []; for (const nm of list) { const c = byName[clean(nm, 40).toLowerCase()]; c ? ks.push(c.key) : miss.push(clean(nm, 40)); } return [ks, miss]; };
+        // The game sometimes gives only a first name ("Gog"): match it when exactly one character has that first name.
+        const findChar = nm => { const lo = clean(nm, 40).toLowerCase(); if (byName[lo]) return byName[lo];
+          const hits = chars.filter(c => c.name.toLowerCase().split(' ')[0] === lo); return hits.length === 1 ? hits[0] : null; };
+        const keys = list => { const ks = [], miss = []; for (const nm of list) { const c = findChar(nm); c ? ks.push(c.key) : miss.push(clean(nm, 40)); } return [ks, miss]; };
         const [start, m1] = keys(n.start), [end, m2] = keys(n.end);
         const missing = [...new Set([...m1, ...m2])];
         if (missing.length) out.problems.push(`Not on the site, so left out of ${date}’s attendance: ${missing.join(', ')}.`);
         const sig = JSON.stringify([start, end, endAt]);
+        if (startAt < resetAt) { out.skipped++; continue; }
+        if (await s.get(`dkpignore/${encodeURIComponent(ext)}`)) continue; // deleted on the site: don't bring it back
         const mine = nights.find(x => x.ext === ext);
         if (mine) {
           if (mine.sig === sig) continue;
@@ -707,8 +728,8 @@ async function officerRoute(s, route, body, reqUrl = '') {
         if (seq === null || at === null || price === null || !item || !winner) { out.problems.push(`A row couldn't be read: ${JSON.stringify(r).slice(0, 80)}`); continue; }
         const from = clean(r.lm, 40) || lm; // an award another loot master gave, passed along by this addon
         const ext = `${from}|${seq}|${at}`;
-        if (have.has(ext)) { out.skipped++; continue; }
-        const ch = byName[winner.toLowerCase()];
+        if (have.has(ext) || at < resetAt) { out.skipped++; continue; }
+        const ch = byName[winner.toLowerCase()] || (() => { const hits = chars.filter(c => c.name.toLowerCase().split(' ')[0] === winner.toLowerCase()); return hits.length === 1 ? hits[0] : null; })();
         if (!ch) { out.problems.push(`${winner} (won ${item}) isn't a character on the site. Add them, then paste again.`); continue; }
         const person = DKP.personOf(ch);
         // Raid night: the one on that date (US Eastern), preferring one this person was at.
@@ -1401,7 +1422,11 @@ export default async (req, context) => {
       const mine = txs.filter(t => t.person === person).slice(-40).reverse()
         .map(t => ({ at: t.at, delta: t.delta, kind: t.kind, item: t.item || '', note: t.note || '' }));
       const alts = (await allChars(s)).filter(x => x.alt_of === person).map(x => x.name).sort();
-      return json({ ok: true, person, main: main?.name || c.name, alts, balance: st.approved[person] || 0, approvedAt: st.approvedAt || null, history: mine });
+      // Nobody's started yet (no approved DKP for this person): they bring the starting DKP to their first raid.
+      const cfg = await DKP.settings(s);
+      const starting = !(person in (st.approved || {})) && !st.started?.[person];
+      return json({ ok: true, person, main: main?.name || c.name, alts, balance: starting ? cfg.start : (st.approved[person] || 0), starting, wait: cfg.newWait,
+        approvedAt: st.approvedAt || null, history: mine });
     }
 
     return json({ error: 'Not found' }, 404);

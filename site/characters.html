@@ -200,7 +200,7 @@ function drawLock(c){
 let dkpReq=0;
 async function loadDkp(c){
  const n=++dkpReq;$('dkpLine').textContent='Loading…';
- try{const d=await G.api('dkp',{key:c.key});if(n!==dkpReq)return;$('dkpLine').innerHTML=`<strong style="font:700 28px Cinzel,serif;color:#CDB07C">${d.balance}</strong> DKP${(()=>{const others=[d.main,...(d.alts||[])].filter(x=>x&&x!==c.name);return others.length?` <span style="color:#8F857C">(one balance with ${esc(others.join(', '))}${d.main!==c.name?`, ${esc(c.name)} is the alt`:''})</span>`:''})()}`}
+ try{const d=await G.api('dkp',{key:c.key});if(n!==dkpReq)return;$('dkpLine').innerHTML=`<strong style="font:700 28px Cinzel,serif;color:#CDB07C">${d.balance}</strong> DKP${d.starting?' <span style="color:#8F857C">to start</span>':''}${(()=>{const others=[d.main,...(d.alts||[])].filter(x=>x&&x!==c.name);return others.length?` <span style="color:#8F857C">(one balance with ${esc(others.join(', '))}${d.main!==c.name?`, ${esc(c.name)} is the alt`:''})</span>`:''})()}`}
  catch(_){if(n===dkpReq)$('dkpLine').textContent='Couldn’t load DKP right now.'}
 }
 async function setLock(pw){
