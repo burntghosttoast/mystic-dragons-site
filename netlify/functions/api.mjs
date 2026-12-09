@@ -325,9 +325,13 @@ async function characterInfo(s, c) {
   // Keep the roster's item level and level as fresh as the character page.
   const cur = await s.get(`char/${c.key}`, { type: 'json' });
   const lvl = Math.min(60, parseInt(info.profile?.level, 10) || 0);
-  if (cur && (info.equipment.length || lvl > (cur.level || 0))) {
+  // Missing surname (the roster only had a first name): take it from the profile while we have it.
+  const sur = clean(info.profile?.surname || '', 24);
+  const needName = sur && !cur?.surname && cur?.first;
+  if (cur && (info.equipment.length || lvl > (cur.level || 0) || needName)) {
     await s.setJSON(`char/${c.key}`, { ...cur, ...(info.equipment.length ? { gear: { ...info.gear, at: Date.now() } } : {}),
-      ...(lvl > (cur.level || 0) ? { level: lvl, profile_level: lvl } : {}) });
+      ...(lvl > (cur.level || 0) ? { level: lvl, profile_level: lvl } : {}),
+      ...(needName ? { surname: sur, name: `${cur.first} ${sur}` } : {}) });
   }
   return info;
 }
