@@ -470,7 +470,10 @@ async function officerRoute(s, route, body, reqUrl = '') {
     if (!ev) return json({ error: 'That event isn’t there anymore.' }, 404);
     const planDoc = (await s.get(`plan/${ev.id}`, { type: 'json' })) || {}, plan = planDoc.groups || {};
     const chars = Object.fromEntries((await allChars(s)).map(c => [c.key, c]));
-    const names = (planDoc.size || 10) > 10 ? ['Raid'] : String((await DKP.settings(s)).groups || 'Fang, Claw').split(',').map(x => x.trim()).filter(Boolean); // 20 and 40 are one raid
+    // Groups: whatever the plan actually uses (one "Raid" for 20 and 40, the 10-man group names otherwise), in the usual order.
+    const usual = ['Raid', ...String((await DKP.settings(s)).groups || 'Fang, Claw').split(',').map(x => x.trim()).filter(Boolean)];
+    const used = [...new Set(Object.values(plan).map(v => String(v).split('|')[0]).filter(g => g && g !== 'Bench'))];
+    const names = [...usual.filter(g => used.includes(g)), ...used.filter(g => !usual.includes(g))];
     const slotOf = c => c.main_role === 'Tank' || c.main_role === 'Healer' ? c.main_role : 'DPS';
     const byName = (a, b) => a.name.localeCompare(b.name);
     const groups = [...names.map(g => ({ name: g, slots: ['Tank', 'Healer', 'DPS'].map(sl => ({ slot: sl === 'Tank' ? 'Tanks' : sl === 'Healer' ? 'Healers' : 'DPS',
