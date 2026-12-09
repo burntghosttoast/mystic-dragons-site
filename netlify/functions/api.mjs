@@ -1401,7 +1401,11 @@ export default async (req, context) => {
       const mine = txs.filter(t => t.person === person).slice(-40).reverse()
         .map(t => ({ at: t.at, delta: t.delta, kind: t.kind, item: t.item || '', note: t.note || '' }));
       const alts = (await allChars(s)).filter(x => x.alt_of === person).map(x => x.name).sort();
-      return json({ ok: true, person, main: main?.name || c.name, alts, balance: st.approved[person] || 0, approvedAt: st.approvedAt || null, history: mine });
+      // Nobody's started yet (no approved DKP for this person): they bring the starting DKP to their first raid.
+      const cfg = await DKP.settings(s);
+      const starting = !(person in (st.approved || {})) && !st.started?.[person];
+      return json({ ok: true, person, main: main?.name || c.name, alts, balance: starting ? cfg.start : (st.approved[person] || 0), starting, wait: cfg.newWait,
+        approvedAt: st.approvedAt || null, history: mine });
     }
 
     return json({ error: 'Not found' }, 404);

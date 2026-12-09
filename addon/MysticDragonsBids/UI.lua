@@ -364,7 +364,7 @@ local function buildBW()
         bw.rows[i] = r
     end
     bw.foot = bw:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall"); bw.foot:SetPoint("BOTTOMLEFT", 16, 16); bw.foot:SetWidth(488); bw.foot:SetJustifyH("LEFT")
-    bw.foot:SetText("No addon? Whisper the loot master the item (name or link) and your bid, like \"crossbow 15\", or \"crossbow pass\". Minimum bid is 1.")
+    bw.foot:SetText("No addon? Whisper the loot master the item (name or link) and your bid, like \"crossbow 15\", or \"crossbow pass\". Whisper \"dkp\" to see what you can spend. Minimum bid is 1.")
     local t = 0
     bw:SetScript("OnUpdate", function(_, e) t = t + e; if t > 0.5 then t = 0; UI.Refresh() end end)
 end
