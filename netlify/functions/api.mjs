@@ -7,7 +7,7 @@ import { instanceList, customPlaces, bannerFor } from '../lib/banners.mjs';
 // - Raid signups and a change log live in Netlify Blobs (store "guild").
 import { getStore } from '@netlify/blobs';
 import { DEFAULT_CODES } from '../lib/summary.mjs';
-import { handleDiscord, refreshBoard, postReminder, registerCommands, voiceChannels, syncDiscordEvent, postBoard, deleteDiscordEvent, textChannels, postRecruit, updateRecruitPost, postRoster } from '../lib/discordbot.mjs';
+import { handleDiscord, refreshBoard, postReminder, registerCommands, voiceChannels, syncDiscordEvent, postBoard, deleteDiscordEvent, textChannels, postRecruit, updateRecruitPost, postRoster, guildRoles } from '../lib/discordbot.mjs';
 import * as EV from '../lib/events.mjs';
 import { backup as dkpBackup } from '../lib/dkpbackup.mjs';
 import * as DKP from '../lib/dkp.mjs';
@@ -476,7 +476,7 @@ async function officerRoute(s, route, body, reqUrl = '') {
     const groups = [...names.map(g => ({ name: g, slots: ['Tank', 'Healer', 'DPS'].map(sl => ({ slot: sl === 'Tank' ? 'Tanks' : sl === 'Healer' ? 'Healers' : 'DPS',
       people: Object.entries(plan).filter(([k, v]) => chars[k] && v.split('|')[0] === g && (v.split('|')[1] || slotOf(chars[k])) === sl).map(([k]) => chars[k]).sort(byName) })) })),
       { name: 'Bench', slots: [{ slot: '', people: Object.entries(plan).filter(([k, v]) => chars[k] && v === 'Bench').map(([k]) => chars[k]).sort(byName) }] }];
-    const r = await postRoster(s, ev, groups, body.fresh ? (ev.roster?.channel || ev.board?.channel) : '');
+    const r = await postRoster(s, ev, groups, body.fresh ? (ev.roster?.channel || ev.board?.channel) : '', typeof body.text === 'string' ? body.text : undefined, clean(body.role, 30));
     if (r.error) return json({ error: r.error }, 400);
     // What's posted is what the Events page shows; work-in-progress edits stay private until posted again.
     const fresh = (await EV.getEvent(s, ev.id)) || ev;
@@ -928,6 +928,10 @@ async function officerRoute(s, route, body, reqUrl = '') {
     return json({ error: 'Not found' }, 404);
   }
   // Events: raid nights and everything else. Each has its own signups, Discord signup message and Discord event.
+  if (route === 'officer/discord-roles') {
+    const r = await guildRoles(s);
+    return json(r.error ? { error: r.error } : { roles: r.roles });
+  }
   if (route === 'officer/discord-channels') {
     const [v, t] = await Promise.all([voiceChannels(s), textChannels(s)]);
     if (v.error) return json({ error: v.error });
