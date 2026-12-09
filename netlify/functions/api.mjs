@@ -476,7 +476,7 @@ async function officerRoute(s, route, body, reqUrl = '') {
     const groups = [...names.map(g => ({ name: g, slots: ['Tank', 'Healer', 'DPS'].map(sl => ({ slot: sl === 'Tank' ? 'Tanks' : sl === 'Healer' ? 'Healers' : 'DPS',
       people: Object.entries(plan).filter(([k, v]) => chars[k] && v.split('|')[0] === g && (v.split('|')[1] || slotOf(chars[k])) === sl).map(([k]) => chars[k]).sort(byName) })) })),
       { name: 'Bench', slots: [{ slot: '', people: Object.entries(plan).filter(([k, v]) => chars[k] && v === 'Bench').map(([k]) => chars[k]).sort(byName) }] }];
-    const r = await postRoster(s, ev, groups, body.fresh ? (ev.roster?.channel || ev.board?.channel) : '');
+    const r = await postRoster(s, ev, groups, body.fresh ? (ev.roster?.channel || ev.board?.channel) : '', typeof body.text === 'string' ? body.text : undefined);
     if (r.error) return json({ error: r.error }, 400);
     // What's posted is what the Events page shows; work-in-progress edits stay private until posted again.
     const fresh = (await EV.getEvent(s, ev.id)) || ev;

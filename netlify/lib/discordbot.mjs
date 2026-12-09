@@ -186,7 +186,9 @@ export async function deleteDiscordEvent(s, ev) {
 
 // The final roster for an event, posted (or updated) where its signup post lives.
 // groups: [{ name, slots: [{ slot, people: [char] }] }] with the bench as a group with one slot.
-export async function postRoster(s, ev, groups, channel) {
+export async function postRoster(s, ev, groups, channel, text) {
+  // The officer's message goes above the roster card (plain text, no pings).
+  const content = typeof text === 'string' ? text.trim().slice(0, 1800) : (ev.roster?.text || '');
   if (!process.env.DISCORD_BOT_TOKEN) return { error: 'The Discord bot isn’t set up.' };
   const codes = await emojiCodes(s);
   const line = c => `${specIcon(codes, c) ? specIcon(codes, c) + ' ' : ''}${c.name}`;
@@ -202,15 +204,15 @@ export async function postRoster(s, ev, groups, channel) {
     color: 0xCDB07C, description: 'Here’s who’s in. Can’t make it after all? Let an officer know as soon as you can.', fields, footer: { text: 'Groups can still shift a little on the night.' }, timestamp: new Date().toISOString() };
   // Update the roster already posted for this event if there is one; otherwise post a new one.
   if (ev.roster?.message && !channel) {
-    const r = await dapi(`/channels/${ev.roster.channel}/messages/${ev.roster.message}`, 'PATCH', { embeds: [embed], allowed_mentions: { parse: [] } });
-    if (r.ok) return { ok: true, updated: true };
+    const r = await dapi(`/channels/${ev.roster.channel}/messages/${ev.roster.message}`, 'PATCH', { content, embeds: [embed], allowed_mentions: { parse: [] } });
+    if (r.ok) { ev.roster = { ...ev.roster, text: content }; await EV.saveEvent(s, ev); return { ok: true, updated: true }; }
   }
   const where = channel || ev.board?.channel || (await s.get('meta/discord-board', { type: 'json' }))?.channel;
   if (!where) return { error: 'Post the event’s signup message first, so I know which channel to use.' };
-  const r = await dapi(`/channels/${where}/messages`, 'POST', { embeds: [embed], allowed_mentions: { parse: [] } });
+  const r = await dapi(`/channels/${where}/messages`, 'POST', { ...(content ? { content } : {}), embeds: [embed], allowed_mentions: { parse: [] } });
   if (!r.ok) return { error: `I couldn’t post (Discord said ${r.status}).` };
   await dropMsg(ev.roster); // a fresh roster post replaces the old one
-  ev.roster = { channel: where, message: (await r.json()).id, at: new Date().toISOString() };
+  ev.roster = { channel: where, message: (await r.json()).id, at: new Date().toISOString(), ...(content ? { text: content } : {}) };
   await EV.saveEvent(s, ev);
   return { ok: true };
 }
