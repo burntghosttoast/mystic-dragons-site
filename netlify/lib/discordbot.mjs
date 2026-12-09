@@ -204,15 +204,23 @@ export async function postRoster(s, ev, groups, channel, text, role) {
   const codes = await emojiCodes(s);
   const line = c => `${specIcon(codes, c) ? specIcon(codes, c) + ' ' : ''}${c.name}`;
   const fields = [];
+  // One field per role (a Discord field holds 1024 characters, and the class icons are long), split further if needed.
+  const add = (name, lines) => {
+    let chunk = [], len = 0, first = true;
+    const flush = () => { if (chunk.length) fields.push({ name: first ? name : '\u200b', value: chunk.join('\n'), inline: false }); first = false; chunk = []; len = 0; };
+    for (const l of lines) { if (len + l.length + 1 > 1000) flush(); chunk.push(l); len += l.length + 1; }
+    flush();
+  };
+  const many = groups.filter(g => g.name !== 'Bench' && g.slots.some(x => x.people.length)).length > 1;
   for (const g of groups) {
     const total = g.slots.reduce((n, x) => n + x.people.length, 0);
     if (!total) continue;
-    const value = g.slots.filter(x => x.people.length).map(x => (x.slot ? `**${x.slot}**\n` : '') + x.people.map(line).join('\n')).join('\n\n');
-    fields.push({ name: `${g.name} · ${total}`, value: value.slice(0, 1024), inline: g.name !== 'Bench' });
+    if (g.name === 'Bench') { add(`Bench · ${total}`, g.slots.flatMap(x => x.people.map(line))); continue; }
+    for (const x of g.slots.filter(x => x.people.length)) add(`${many || g.name !== 'Raid' ? g.name + ' · ' : ''}${x.slot} · ${x.people.length}`, x.people.map(line));
   }
   if (!fields.length) return { error: 'Nobody is placed in a group yet.' };
   const embed = { author: { name: '📋 FINAL ROSTER' }, title: `${EV.dayLabel(ev)} · ${ev.title}`.slice(0, 256), url: `https://mysticdragons.org/events?event=${encodeURIComponent(ev.id)}`,
-    color: 0xCDB07C, description: 'Here’s who’s in. Can’t make it after all? Let an officer know as soon as you can.', fields, footer: { text: 'Groups can still shift a little on the night.' }, timestamp: new Date().toISOString() };
+    color: 0xCDB07C, description: 'Here’s who’s in. Can’t make it after all? Let an officer know as soon as you can.\n\n' + groups.map(g => [g.name, g.slots.reduce((n, x) => n + x.people.length, 0)]).filter(([, n]) => n).map(([nm, n]) => `**${nm} · ${n}**`).join('   '), fields, footer: { text: 'Groups can still shift a little on the night.' }, timestamp: new Date().toISOString() };
   // Update the roster already posted for this event if there is one; otherwise post a new one.
   if (ev.roster?.message && !channel) {
     const r = await dapi(`/channels/${ev.roster.channel}/messages/${ev.roster.message}`, 'PATCH', { content, embeds: [embed], allowed_mentions: mentions });
