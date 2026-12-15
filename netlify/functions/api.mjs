@@ -12,7 +12,7 @@ import * as EV from '../lib/events.mjs';
 import { backup as dkpBackup } from '../lib/dkpbackup.mjs';
 import * as DKP from '../lib/dkp.mjs';
 import { makeLock, checkLock, tooMany, failed } from '../lib/lock.mjs';
-import { blizzToken, bget, iconFor, itemLevelFor, recipeDetail, instancesStep, sourcesStep, RECIPE_V, itemTip } from '../lib/gamedata.mjs';
+import { blizzToken, bget, iconFor, itemLevelFor, recipeDetail, instancesStep, sourcesStep, RECIPE_V, itemTip, learnItems } from '../lib/gamedata.mjs';
 
 const CLASSES = {
   Warrior: ['Tank', 'Melee DPS'], Paladin: ['Tank', 'Healer', 'Melee DPS'], Hunter: ['Ranged DPS', 'Melee DPS'],
@@ -218,6 +218,7 @@ async function syncGuild(s, force) {
               const items = eq.body.equipped_items.map(fromBlizzard);
               await Promise.all(items.map(async it => { if (!it.level && it.id) it.level = await itemLevelFor(s, token, it.id).catch(() => null); }));
               const g = gearSummary(items); upd.gear = { ...g, ilvl: g.ilvl ?? prof.equipped_item_level ?? null, at: Date.now() };
+              await learnItems(s, items).catch(() => {});
             }
           }
         }
@@ -322,6 +323,7 @@ async function characterInfo(s, c) {
 
   await addIcons(s, token, info);
   await s.setJSON(`info/${c.key}`, info);
+  await learnItems(s, info.equipment).catch(() => {});
   // Keep the roster's item level and level as fresh as the character page.
   const cur = await s.get(`char/${c.key}`, { type: 'json' });
   const lvl = Math.min(60, parseInt(info.profile?.level, 10) || 0);
@@ -1174,8 +1176,18 @@ export default async (req, context) => {
       const token = await blizzToken(s);
       if (!token) return Response.json({ tip: null });
       const id = parseInt(url.searchParams.get('id'), 10) || 0, name = String(url.searchParams.get('name') || '').slice(0, 80);
-      const tip = await itemTip(s, token, id, name, fromBlizzard).catch(() => null);
-      return Response.json({ tip }, { headers: { 'Cache-Control': 'public, max-age=86400' } });
+      let tip = await itemTip(s, token, id, name, fromBlizzard).catch(() => null);
+      if (!tip) {
+        // Not in the game data yet: maybe someone's character page has it equipped.
+        const lname = name.toLowerCase();
+        const { blobs } = await s.list({ prefix: 'info/' });
+        for (const b of blobs) {
+          const inf = await s.get(b.key, { type: 'json' });
+          const hit = (inf?.equipment || []).find(it => (id && it.id === id) || (lname && String(it.name).toLowerCase() === lname));
+          if (hit) { await learnItems(s, [hit]); tip = await s.get(`itemtip/${hit.id}`, { type: 'json' }); break; }
+        }
+      }
+      return Response.json({ tip }, { headers: { 'Cache-Control': tip ? 'public, max-age=86400' : 'no-store' } });
     }
     if (req.method === 'GET' && route === 'item-source') {
       // How to get an item: boss drops from the journal, or a recipe someone in the guild can craft.
