@@ -221,3 +221,32 @@ export async function instancesStep(s, token, left) {
   await s.setJSON('meta/instances', st);
   return st;
 }
+
+// An item's tooltip data, by id or (when an award was typed in by hand) by its name. Kept once found.
+export async function itemTip(s, token, id, name, fromBlizzard) {
+  const lname = String(name || '').toLowerCase().trim();
+  if (!id && lname) {
+    const known = await s.get(`itemname/${encodeURIComponent(lname)}`);
+    if (known && !known.startsWith('none:')) id = Number(known);
+    else if (!known || Date.now() - Number(known.slice(5)) > 86400000) {
+      for (const ns of [STATIC, 'static-classic1x-us', 'static-us']) {
+        const r = await bget(token, `/data/wow/search/item?name.en_US=${encodeURIComponent(name)}&_pageSize=50`, ns);
+        const hits = (r.body?.results || []).map(x => x.data).filter(d => String(d?.name?.en_US || '').toLowerCase() === lname);
+        if (hits.length) { id = hits.sort((a, b) => b.id - a.id)[0].id; break; }
+      }
+      await s.set(`itemname/${encodeURIComponent(lname)}`, id ? String(id) : 'none:' + Date.now());
+    }
+  }
+  if (!id) return null;
+  const cached = await s.get(`itemtip/${id}`, { type: 'json' });
+  if (cached) return cached;
+  for (const ns of [STATIC, 'static-classic1x-us', 'static-us']) {
+    const r = await bget(token, `/data/wow/item/${id}`, ns);
+    const it = r.body;
+    if (!it?.preview_item) continue;
+    const tip = { ...fromBlizzard({ ...it.preview_item, name: it.name, level: { value: it.level } }), id, icon: await iconFor(s, token, id) };
+    await s.setJSON(`itemtip/${id}`, tip);
+    return tip;
+  }
+  return null;
+}
