@@ -660,8 +660,9 @@ async function officerRoute(s, route, body, reqUrl = '') {
       // A typed-in item: find the real one so it gets its stats (and the game's spelling) like addon awards.
       let item = award ? clean(body.item, 80) : undefined, itemId;
       if (award && item) {
-        const token = await blizzToken(s).catch(() => null);
-        const tip = token ? await itemTip(s, token, 0, item, fromBlizzard).catch(() => null) : null;
+        let tip = await scanTip(s, 0, item).catch(() => null);
+        const token = tip ? null : await blizzToken(s).catch(() => null);
+        if (!tip && token) tip = await itemTip(s, token, 0, item, fromBlizzard).catch(() => null);
         if (tip?.id) { itemId = tip.id; if (tip.name) item = tip.name; }
       }
       const t = await DKP.addTx(s, { person: DKP.personOf(ch), char: ch.key, delta: award ? -amt : amt, kind: type,
