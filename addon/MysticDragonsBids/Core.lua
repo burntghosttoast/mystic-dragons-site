@@ -13,6 +13,7 @@
 --   /mdkp guild on|off  ask before starting when most of the group isn't in the guild (default on)
 --   /mdkp night start|end|reopen  take attendance for the start / end of the night (the addon also asks)
 --   /mdkp bags on|off  take bid items into your bags as bidding opens (default on)
+--   /mdkp add [item]  put an item from your bags up for bids (shift-click it in)
 --   /mdkp loot        what the open loot window reports (for troubleshooting)
 --   /mdkp who         who the addon sees in your group (for troubleshooting)
 --   /mdkp group <name>  label your nights (when two raids run the same night)
@@ -148,6 +149,15 @@ SlashCmdList.MDBIDS = function(input)
         ns.Print("Loot APIs: " .. table.concat(found, ", "))
         local th = GetLootThreshold and GetLootThreshold()
         if th then ns.Print("Loot threshold: " .. tostring(th)) end
+    elseif cmd == "add" then
+        -- An item already in your bags (looted before bidding was set up): /mdkp add [shift-click the item]
+        local list = {}
+        for link in (rest or ""):gmatch("|c%x+|Hitem:.-|h.-|h|r") do list[#list + 1] = { link = link, itemId = C.ItemIdFromLink(link), src = "Added by hand" } end
+        if #list == 0 then ns.Print("Shift-click the item into the command: /mdkp add [item]. You can add several at once.") return end
+        for _, it in ipairs(list) do it.inBags = true end
+        if A.session and not A.session.ended then A.Add(list) else A.Start(list) end
+        if A.session then for _, it in ipairs(A.session.items) do if not it.slot then it.inBags = true end end end
+        ns.Print("Added " .. #list .. " item" .. (#list == 1 and "" or "s") .. " to the loot master window. Start bidding on it there; the winner gets it by trade.")
     elseif cmd == "who" then
         local list, ok = C.GroupNames()
         local names = {}
@@ -176,7 +186,7 @@ SlashCmdList.MDBIDS = function(input)
         if q then D.db.opts.minQuality = q end
         local names = { [2] = "green", [3] = "blue", [4] = "purple", [5] = "orange" }
         ns.Print("Bidding opens for " .. names[D.db.opts.minQuality or 4] .. " items and better." .. ((D.db.opts.minQuality or 4) < 4 and " Set it back with /mdkp quality purple before raid." or ""))
-    else ns.Print("Commands: /mdkp, /mdkp import, /mdkp export, /mdkp test, /mdkp test group, /mdkp history, /mdkp balances, /mdkp show, /mdkp check, /mdkp clear, /mdkp keep, /mdkp quality, /mdkp trades, /mdkp off, /mdkp guild, /mdkp start, /mdkp night, /mdkp group, /mdkp who, /mdkp loot, /mdkp bags") end
+    else ns.Print("Commands: /mdkp, /mdkp import, /mdkp export, /mdkp test, /mdkp test group, /mdkp history, /mdkp balances, /mdkp show, /mdkp check, /mdkp clear, /mdkp keep, /mdkp quality, /mdkp trades, /mdkp off, /mdkp guild, /mdkp start, /mdkp night, /mdkp group, /mdkp who, /mdkp loot, /mdkp bags, /mdkp add") end
 end
 
 -- The sheet says how many DKP changes were waiting on the site when it was made. Tell officers and loot masters.
