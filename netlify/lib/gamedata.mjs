@@ -239,16 +239,16 @@ export async function itemTip(s, token, id, name, fromBlizzard) {
   }
   if (!id) return null;
   const cached = await s.get(`itemtip/${id}`, { type: 'json' });
-  if (cached) return cached;
+  if (cached && (cached.fromGear || (cached.at && Date.now() - cached.at < 7 * 86400000))) return cached;
   for (const ns of [STATIC, 'static-classic1x-us', 'static-us']) {
     const r = await bget(token, `/data/wow/item/${id}`, ns);
     const it = r.body;
     if (!it?.preview_item) continue;
-    const tip = { ...fromBlizzard({ ...it.preview_item, name: it.name, level: { value: it.level } }), id, icon: await iconFor(s, token, id) };
+    const tip = { ...fromBlizzard({ ...it.preview_item, name: it.name, level: { value: it.level } }), id, icon: await iconFor(s, token, id), at: Date.now() };
     await s.setJSON(`itemtip/${id}`, tip);
     return tip;
   }
-  return null;
+  return cached || null;
 }
 
 // New Forever items often aren't in Blizzard's item data yet, but characters wearing them carry the full
@@ -257,9 +257,11 @@ export async function learnItems(s, items) {
   for (const it of items || []) {
     if (!it?.id || !it.name) continue;
     const k = `itemtip/${it.id}`;
-    if (!(await s.get(k))) {
+    // Refreshed at most daily: Blizzard reworks items with hotfixes (like the Dec 14 raid loot changes).
+    const had = await s.get(k, { type: 'json' });
+    if (!had || !had.at || Date.now() - had.at > 86400000) {
       const { slotType, slot, enchant, canEnchant, ...rest } = it;
-      await s.setJSON(k, { ...rest, enchant: [], set: rest.set ? { ...rest.set, items: rest.set.items.map(x => ({ ...x, on: false })), bonus: rest.set.bonus.map(x => ({ ...x, on: false })) } : null, fromGear: true });
+      await s.setJSON(k, { ...rest, enchant: [], set: rest.set ? { ...rest.set, items: rest.set.items.map(x => ({ ...x, on: false })), bonus: rest.set.bonus.map(x => ({ ...x, on: false })) } : null, fromGear: true, at: Date.now() });
     }
     const nk = `itemname/${encodeURIComponent(it.name.toLowerCase())}`;
     const known = await s.get(nk);
