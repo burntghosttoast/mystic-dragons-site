@@ -250,3 +250,19 @@ export async function itemTip(s, token, id, name, fromBlizzard) {
   }
   return null;
 }
+
+// New Forever items often aren't in Blizzard's item data yet, but characters wearing them carry the full
+// tooltip. Keep those, so the item's hover card works once anyone in the guild has it equipped.
+export async function learnItems(s, items) {
+  for (const it of items || []) {
+    if (!it?.id || !it.name) continue;
+    const k = `itemtip/${it.id}`;
+    if (!(await s.get(k))) {
+      const { slotType, slot, enchant, canEnchant, ...rest } = it;
+      await s.setJSON(k, { ...rest, enchant: [], set: rest.set ? { ...rest.set, items: rest.set.items.map(x => ({ ...x, on: false })), bonus: rest.set.bonus.map(x => ({ ...x, on: false })) } : null, fromGear: true });
+    }
+    const nk = `itemname/${encodeURIComponent(it.name.toLowerCase())}`;
+    const known = await s.get(nk);
+    if (!known || known.startsWith('none:')) await s.set(nk, String(it.id));
+  }
+}
