@@ -124,7 +124,8 @@ function S.Report(counts, equip, samplesFrom)
             ns.Print("  #" .. k.id .. ": " .. table.concat(k.lines, " / ", 1, math.min(#k.lines, 9)))
         end
         local journal = S.JournalTest()
-        ns.D.db.scanTest = { at = C.Now(), counts = counts, samples = keep, journal = journal }
+        local ofa = S.OneForAllTest()
+        ns.D.db.scanTest = { at = C.Now(), counts = counts, samples = keep, journal = journal, ofa = ofa }
         ns.Print("Done. Screenshot these lines and send them over. Nothing else changed.")
         S.running = false
     end)
@@ -174,4 +175,28 @@ function S.JournalTest()
         end
     end
     return out
+end
+
+-- OneForAll (GPLv3) ships Forever's raid loot tables. Look at how it keeps them, so the scan can read
+-- them later. Only names and sizes are printed here.
+function S.OneForAllTest()
+    local found = {}
+    local loaded = (C_AddOns and has(C_AddOns.IsAddOnLoaded) and C_AddOns.IsAddOnLoaded("OneForAll")) or (has(IsAddOnLoaded) and IsAddOnLoaded("OneForAll"))
+    for k, v in pairs(_G) do
+        if type(k) == "string" and type(v) == "table" and (k:find("^OneForAll") or k:find("^OFA") or k:find("^Ofa")) then
+            local keys, n = {}, 0
+            for kk, vv in pairs(v) do
+                n = n + 1
+                if #keys < 12 then keys[#keys + 1] = tostring(kk) .. (type(vv) == "table" and "{}" or "") end
+            end
+            found[#found + 1] = { name = k, size = n, keys = keys }
+        end
+    end
+    table.sort(found, function(a, b) return a.name < b.name end)
+    ns.Print("OneForAll: " .. (loaded and "loaded" or "not loaded (or named differently)") .. ", " .. #found .. " shared table" .. (#found == 1 and "" or "s") .. " found.")
+    for i = 1, math.min(#found, 8) do
+        local f = found[i]
+        ns.Print("  " .. f.name .. " (" .. f.size .. "): " .. table.concat(f.keys, ", "))
+    end
+    return found
 end
