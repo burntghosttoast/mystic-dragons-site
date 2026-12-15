@@ -1,0 +1,130 @@
+local _, ns = ...
+-- Item scan, run by hand (/mdkp scan test). Step one: find where the game keeps item numbers and what an
+-- addon can read from a revealed item's tooltip. Nothing here runs on its own.
+local C = ns.C
+local S = {}
+ns.S = S
+
+local has = function(f) return type(f) == "function" end
+
+-- Does the game know an item with this number? (No server call: only what's in the game files.)
+local function exists(id)
+    if C_Item and has(C_Item.GetItemInfoInstant) then return C_Item.GetItemInfoInstant(id) ~= nil end
+    if has(GetItemInfoInstant) then return GetItemInfoInstant(id) ~= nil end
+    return false
+end
+
+local function equipLoc(id)
+    local f = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+    if not has(f) then return nil end
+    local _, _, _, loc = f(id)
+    return loc
+end
+
+-- The lines of an item's tooltip, as the game would show them.
+local scanTip
+function S.TooltipLines(id)
+    local out = {}
+    if C_TooltipInfo and has(C_TooltipInfo.GetItemByID) then
+        local data = C_TooltipInfo.GetItemByID(id)
+        for _, l in ipairs(data and data.lines or {}) do
+            local left, right = l.leftText, l.rightText
+            if C.IsSecret(left) or C.IsSecret(right) then return out end
+            if left and left ~= "" then out[#out + 1] = right and right ~= "" and (left .. " | " .. right) or left end
+        end
+        if #out > 0 then return out end
+    end
+    if not scanTip then
+        scanTip = CreateFrame("GameTooltip", "MDBidsScanTip", nil, "GameTooltipTemplate")
+        scanTip:SetOwner(WorldFrame or UIParent, "ANCHOR_NONE")
+    end
+    scanTip:ClearLines()
+    scanTip:SetHyperlink("item:" .. id)
+    for n = 1, scanTip:NumLines() do
+        local L, R = _G["MDBidsScanTipTextLeft" .. n], _G["MDBidsScanTipTextRight" .. n]
+        local left, right = L and L:GetText(), R and R:GetText()
+        if C.IsSecret(left) or C.IsSecret(right) then return out end
+        if left and left ~= "" then out[#out + 1] = right and right ~= "" and (left .. " | " .. right) or left end
+    end
+    return out
+end
+
+-- Step one: count items in each block of 10,000 numbers, then read a few tooltips from the newest blocks.
+function S.Test()
+    if S.running then ns.Print("A scan is already running.") return end
+    if not (C_Item and has(C_Item.GetItemInfoInstant)) and not has(GetItemInfoInstant) then
+        ns.Print("This patch doesn't let addons look items up by number, so the scan can't work here.") return
+    end
+    S.running = true
+    local MAX, CHUNK, BLOCK = 400000, 4000, 10000
+    local counts, equip, samplesFrom = {}, {}, {}
+    local id = 1
+    ns.Print("Item scan test: counting items by number (up to " .. MAX .. "). This takes a few seconds; keep playing.")
+    local function step()
+        local stop = math.min(MAX, id + CHUNK - 1)
+        for i = id, stop do
+            if exists(i) then
+                local b = math.floor(i / BLOCK)
+                counts[b] = (counts[b] or 0) + 1
+                local loc = equipLoc(i)
+                if loc and loc ~= "" and loc ~= "INVTYPE_NON_EQUIP_IGNORE" and loc ~= "INVTYPE_NON_EQUIP" then
+                    equip[b] = (equip[b] or 0) + 1
+                    samplesFrom[b] = samplesFrom[b] or {}
+                    local list = samplesFrom[b]
+                    list[#list + 1] = i
+                    if #list > 400 then table.remove(list, 1) end -- keep the highest numbers in the block
+                end
+            end
+        end
+        id = stop + 1
+        if id <= MAX then return C.After(0, step) end
+        S.Report(counts, equip, samplesFrom)
+    end
+    step()
+end
+
+function S.Report(counts, equip, samplesFrom)
+    local blocks = {}
+    for b in pairs(counts) do blocks[#blocks + 1] = b end
+    table.sort(blocks)
+    local parts, total = {}, 0
+    for _, b in ipairs(blocks) do
+        total = total + counts[b]
+        parts[#parts + 1] = (b * 10) .. "k: " .. counts[b] .. (equip[b] and (" (" .. equip[b] .. " gear)") or "")
+    end
+    ns.Print("Found " .. total .. " items. By number:")
+    for i = 1, #parts, 6 do ns.Print("  " .. table.concat(parts, ", ", i, math.min(#parts, i + 5))) end
+    -- Ask the game for a few pieces of gear from the newest blocks (revealed items fill in; hidden ones stay empty).
+    local picks = {}
+    for i = #blocks, 1, -1 do
+        local list = samplesFrom[blocks[i]]
+        if list then
+            for k = #list, math.max(1, #list - 39), -1 do picks[#picks + 1] = list[k] end
+        end
+        if #picks >= 120 then break end
+    end
+    for _, pid in ipairs(picks) do
+        if C_Item and has(C_Item.RequestLoadItemDataByID) then C_Item.RequestLoadItemDataByID(pid) end
+    end
+    ns.Print("Reading tooltips from the newest gear...")
+    C.After(4, function()
+        local shown, revealed, hidden = 0, 0, 0
+        local keep = {}
+        for _, pid in ipairs(picks) do
+            local lines = S.TooltipLines(pid)
+            if #lines > 1 then
+                revealed = revealed + 1
+                keep[#keep + 1] = { id = pid, lines = lines }
+            else hidden = hidden + 1 end
+        end
+        ns.Print("Of " .. #picks .. " newest gear items checked: " .. revealed .. " readable, " .. hidden .. " empty (probably not revealed yet).")
+        for _, k in ipairs(keep) do
+            if shown >= 3 then break end
+            shown = shown + 1
+            ns.Print("  #" .. k.id .. ": " .. table.concat(k.lines, " / ", 1, math.min(#k.lines, 9)))
+        end
+        ns.D.db.scanTest = { at = C.Now(), counts = counts, samples = keep }
+        ns.Print("Done. Screenshot these lines and send them over. Nothing else changed.")
+        S.running = false
+    end)
+end
