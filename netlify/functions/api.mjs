@@ -12,7 +12,7 @@ import * as EV from '../lib/events.mjs';
 import { backup as dkpBackup } from '../lib/dkpbackup.mjs';
 import * as DKP from '../lib/dkp.mjs';
 import { makeLock, checkLock, tooMany, failed } from '../lib/lock.mjs';
-import { blizzToken, bget, iconFor, itemLevelFor, recipeDetail, instancesStep, sourcesStep, RECIPE_V, itemTip, learnItems } from '../lib/gamedata.mjs';
+import { blizzToken, bget, iconFor, itemLevelFor, recipeDetail, instancesStep, sourcesStep, RECIPE_V, itemTip, learnItems, saveScan, scanTip } from '../lib/gamedata.mjs';
 
 const CLASSES = {
   Warrior: ['Tank', 'Melee DPS'], Paladin: ['Tank', 'Healer', 'Melee DPS'], Hunter: ['Ranged DPS', 'Melee DPS'],
@@ -601,6 +601,12 @@ async function officerRoute(s, route, body, reqUrl = '') {
       await log(s, 'dkp-night', `${date}${r.night.group ? ' ' + r.night.group : ''}`, 'officer', { by: who, people: r.people });
       return json({ ok: true, people: r.people });
     }
+    if (route === 'officer/item-scan') {
+      // Items read in game by /mdkp scan, sent in parts by the officer page's sync.
+      const r = await saveScan(s, String(body.text || '').slice(0, 4000000));
+      if (r.error) return json({ error: r.error }, 400);
+      return json(r);
+    }
     if (route === 'officer/dkp-night-delete') {
       // A test or mistaken night: only while nothing from it has been approved. The addon won't send it again.
       const id = clean(body.night, 60);
@@ -654,8 +660,9 @@ async function officerRoute(s, route, body, reqUrl = '') {
       // A typed-in item: find the real one so it gets its stats (and the game's spelling) like addon awards.
       let item = award ? clean(body.item, 80) : undefined, itemId;
       if (award && item) {
-        const token = await blizzToken(s).catch(() => null);
-        const tip = token ? await itemTip(s, token, 0, item, fromBlizzard).catch(() => null) : null;
+        let tip = await scanTip(s, 0, item).catch(() => null);
+        const token = tip ? null : await blizzToken(s).catch(() => null);
+        if (!tip && token) tip = await itemTip(s, token, 0, item, fromBlizzard).catch(() => null);
         if (tip?.id) { itemId = tip.id; if (tip.name) item = tip.name; }
       }
       const t = await DKP.addTx(s, { person: DKP.personOf(ch), char: ch.key, delta: award ? -amt : amt, kind: type,
@@ -1173,10 +1180,11 @@ export default async (req, context) => {
 
     if (req.method === 'GET' && route === 'item-tip') {
       // An item's stats for a hover card, by id or name.
-      const token = await blizzToken(s);
-      if (!token) return Response.json({ tip: null });
       const id = parseInt(url.searchParams.get('id'), 10) || 0, name = String(url.searchParams.get('name') || '').slice(0, 80);
-      let tip = await itemTip(s, token, id, name, fromBlizzard).catch(() => null);
+      // The addon's in-game scan first (it's what the game itself shows), then Blizzard's data, then worn gear.
+      let tip = await scanTip(s, id, name).catch(() => null);
+      const token = tip ? null : await blizzToken(s);
+      if (!tip && token) tip = await itemTip(s, token, id, name, fromBlizzard).catch(() => null);
       if (!tip) {
         // Not in the game data yet: maybe someone's character page has it equipped.
         const lname = name.toLowerCase();

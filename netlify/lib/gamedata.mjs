@@ -268,3 +268,38 @@ export async function learnItems(s, items) {
     if (!known || known.startsWith('none:')) await s.set(nk, String(it.id));
   }
 }
+
+// Items read in game by the addon's /mdkp scan: the tooltip exactly as the game shows it. Kept in 32 shards
+// by item number, plus a name index.
+const SHARDS = 32;
+export async function saveScan(s, text) {
+  const m = /^MDITEMS1:(\d+)#([\s\S]*)$/.exec(String(text || ''));
+  if (!m) return { error: 'That isn’t an item scan.' };
+  const at = Number(m[1]) * 1000, shards = {}, names = {};
+  let n = 0;
+  for (const row of m[2].split(';')) {
+    const [idS, q, body] = row.split('~');
+    const id = parseInt(idS, 10);
+    if (!id || !body) continue;
+    const lines = body.split('^').map(x => x.trim()).filter(Boolean).slice(0, 30);
+    if (!lines.length) continue;
+    (shards[id % SHARDS] ||= {})[id] = { n: lines[0], q: q === '' ? null : Number(q), l: lines.slice(1) };
+    names[lines[0].toLowerCase()] = id;
+    n++;
+  }
+  for (const [k, items] of Object.entries(shards)) {
+    const cur = (await s.get(`itemscan/${k}`, { type: 'json' })) || {};
+    await s.setJSON(`itemscan/${k}`, { ...cur, ...items });
+  }
+  const idx = (await s.get('itemscan/names', { type: 'json' })) || {};
+  await s.setJSON('itemscan/names', { ...idx, ...names });
+  await s.setJSON('itemscan/meta', { at, count: Object.keys({ ...idx, ...names }).length });
+  return { ok: true, items: n };
+}
+const QN = ['poor', 'common', 'uncommon', 'rare', 'epic', 'legendary', 'artifact', 'heirloom'];
+export async function scanTip(s, id, name) {
+  if (!id && name) id = ((await s.get('itemscan/names', { type: 'json' })) || {})[String(name).toLowerCase().trim()] || 0;
+  if (!id) return null;
+  const it = ((await s.get(`itemscan/${id % SHARDS}`, { type: 'json' })) || {})[id];
+  return it ? { id, name: it.n, quality: it.q == null ? '' : QN[it.q] || '', lines: it.l, fromScan: true } : null;
+}
