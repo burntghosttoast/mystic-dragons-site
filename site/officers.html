@@ -490,7 +490,7 @@ function drawDkp(){
     <td data-l="Now" class="n" style="color:#AEA49A">${P.approved}</td>
     <td data-l="Attendance">${attTxt||'<span style="color:#8F857C">—</span>'}</td>
     <td data-l="Loot">${loot.map(t=>{const B=bidsOf(t),tip=B.bids.length?'Bids: '+B.bids.map(b=>b.name+' '+b.amount+(b.roll?' (rolled '+b.roll+')':'')).join(', '):B.rolls.length?'Rolled: '+B.rolls.map(b=>b.name+' '+b.roll).join(', '):'';
-     return chip(t,tip?`<span class="tip" tabindex="0" data-tip="${esc(tip)}">${esc(t.item||'Item')}</span>`:esc(t.item||'Item'))}).join('')||'<span style="color:#8F857C">—</span>'}</td>
+     return chip(t,`<span class="${tip?'tip':''}" tabindex="0" ${tip?`data-tip="${esc(tip)}"`:''} data-item="${esc(t.itemId||'')}" data-iname="${esc(t.item||'')}">${esc(t.item||'Item')}</span>`)}).join('')||'<span style="color:#8F857C">—</span>'}</td>
     <td data-l="Decay & fines">${neg.map(t=>chip(t,t.week?`<span title="${esc(t.note||'')}">Missed weeks <span style="color:#8F857C">(week of ${esc(dayL(t.week).replace(/^\w+, /,''))})</span></span>`:esc(t.kind==='fine'?'Fine':'Decay')+(t.note?` <span style="color:#AEA49A">· ${esc(t.note)}</span>`:''))).join('')||'<span style="color:#8F857C">—</span>'}</td>
     <td data-l="Bonuses & other">${oth.map(t=>chip(t,esc(t.note||'Adjustment'))).join('')||'<span style="color:#8F857C">—</span>'}</td>
     <td data-l="After" class="n"><b style="color:#F1ECE6">${P.draft}</b> <span style="font-size:13px;color:${d<0?'#D96A5F':d>0?'#A3BC6E':'#8F857C'}">(${d>0?'+':''}${d})</span></td></tr>`}).join('')||'<tr><td colspan="7" style="color:#8F857C">No draft changes.</td></tr>';}
@@ -572,7 +572,7 @@ $('dkPCls').addEventListener('click',e=>{const b=e.target.closest('[data-pc]');i
 $('dkPHead').addEventListener('click',e=>{const b=e.target.closest('[data-ps]');if(!b)return;const k=b.dataset.ps;dkPSort=dkPSort[0]===k?[k,-dkPSort[1]]:[k,['name','cls'].includes(k)?1:-1];drawPeople()});
 document.addEventListener('click',e=>{const b=e.target.closest('[data-person]');if(!b||!S)return;dkSel=b.dataset.person;dkView='person';drawDkViews();window.scrollTo({top:$('dkViews').getBoundingClientRect().top+scrollY-20})});
 $('dkBack').addEventListener('click',()=>{dkView='people';drawDkViews()});
-const KLINE=t=>`${esc(KIND[t.kind]||t.kind)}${t.item?': '+esc(t.item):''}${t.note&&!['start','bench'].includes(t.kind)?' · '+esc(t.note):''}`;
+const KLINE=t=>`${esc(KIND[t.kind]||t.kind)}${t.item?`: <span data-item="${esc(t.itemId||'')}" data-iname="${esc(t.item)}" tabindex="0">${esc(t.item)}</span>`:''}${t.note&&!['start','bench'].includes(t.kind)?' · '+esc(t.note):''}`;
 const SRCL={manual:'Entered by hand',edit:'Changed later',auto:'Automatic',example:'Example data',addon:'From the addon',bot:'From the Discord bot'};
 const srcTag=t=>{const s=t.source||'manual',w=`${SRCL[s]||s}${t.by&&s!=='auto'?' by '+t.by:''}${t.entered?' · '+whenL(t.entered):''}`;return `<span style="display:block;font-size:12px;color:${s==='edit'?'#CDB07C':'#8F857C'}" title="${esc(w)}">${esc(w)}</span>`};
 const txRow=(t,showWho)=>`<tr><td data-l="What">${showWho?`<button type="button" class="link-btn" data-person="${esc(t.person)}" style="color:#F1ECE6">${esc(S.P[t.person]?.name||t.person)}</button> · `:''}${KLINE(t)}${t.charName&&S.P[t.person]&&t.charName!==S.P[t.person].name?` <span style="color:#8F857C">(on ${esc(t.charName)})</span>`:''}${srcTag(t)}</td><td data-l="Change" class="n" style="color:${t.delta<0?'#D96A5F':'#A3BC6E'}">${t.delta>0?'+':''}${t.delta}</td><td data-l="Status">${t.status==='draft'?'<span style="color:#CDB07C">Draft</span>':'<span style="color:#8F857C">Approved</span>'}</td><td>${t.status==='draft'?`<button type="button" class="link-btn" data-dk-rm="${esc(t.id)}">Remove</button>`:''}</td></tr>`;
@@ -643,7 +643,7 @@ function drawLoot(){
   .sort((a,b)=>{const k=dkLSort[0],x=a[k],y=b[k];return (typeof x==='number'?x-y:String(x).localeCompare(String(y)))*dkLSort[1]});
  const bidLine=t=>{const B=bidsOf(t);if(!B.bids.length&&!B.rolls.length)return '';
   return `<span style="display:block;font-size:13px;color:#AEA49A">${B.bids.length?'Bids: '+B.bids.map(b=>esc(b.name)+' '+b.amount+(b.roll?` <span style="color:#CDB07C">(rolled ${b.roll})</span>`:'')).join(', '):'No bids'}${B.rolls.length?` · Rolled: ${B.rolls.map(b=>esc(b.name)+' '+b.roll).join(', ')}`:''}</span>`};
- $('dkLRows').innerHTML=rows.map(t=>`<tr><td data-l="Date" style="white-space:nowrap;color:#AEA49A">${esc(t.n?nLabel(t.n):dayL(ymd(t.at)))}</td><td data-l="Item"><span style="color:#B56CF5">${esc(t.item)}</span>${bidLine(t)}</td><td data-l="Winner"><button type="button" class="link-btn" data-person="${esc(t.person)}" style="color:#F1ECE6">${esc(t.name)}</button>${t.charName&&t.charName!==t.name?` <span style="color:#8F857C">(on ${esc(t.charName)})</span>`:''}</td><td data-l="Price" class="n">${t.price}</td><td data-l="Status">${t.status==='draft'?'<span style="color:#CDB07C">Draft</span>':'<span style="color:#8F857C">Approved</span>'}</td></tr>`).join('')||'<tr><td colspan="5" style="color:#8F857C">No loot yet.</td></tr>';
+ $('dkLRows').innerHTML=rows.map(t=>`<tr><td data-l="Date" style="white-space:nowrap;color:#AEA49A">${esc(t.n?nLabel(t.n):dayL(ymd(t.at)))}</td><td data-l="Item"><span style="color:#B56CF5" data-item="${esc(t.itemId||'')}" data-iname="${esc(t.item||'')}" tabindex="0">${esc(t.item)}</span>${bidLine(t)}</td><td data-l="Winner"><button type="button" class="link-btn" data-person="${esc(t.person)}" style="color:#F1ECE6">${esc(t.name)}</button>${t.charName&&t.charName!==t.name?` <span style="color:#8F857C">(on ${esc(t.charName)})</span>`:''}</td><td data-l="Price" class="n">${t.price}</td><td data-l="Status">${t.status==='draft'?'<span style="color:#CDB07C">Draft</span>':'<span style="color:#8F857C">Approved</span>'}</td></tr>`).join('')||'<tr><td colspan="5" style="color:#8F857C">No loot yet.</td></tr>';
 }
 $('dkLQ').addEventListener('input',drawLoot);
 $('dkLHead').addEventListener('click',e=>{const b=e.target.closest('[data-ls]');if(!b)return;const k=b.dataset.ls;dkLSort=dkLSort[0]===k?[k,-dkLSort[1]]:[k,['item','name','status'].includes(k)?1:-1];drawLoot()});
@@ -742,6 +742,26 @@ $('dkNight').addEventListener('submit',e=>{e.preventDefault();
 $('dkAward').addEventListener('submit',e=>{e.preventDefault();dkDo('dkp-award',{char:charKey($('dkAChar').value),item:$('dkAItem').value,amount:$('dkAAmt').value},'Award added as a draft.',()=>{['dkAChar','dkAItem','dkAAmt'].forEach(i=>$(i).value='')})});
 $('dkAdj').addEventListener('submit',e=>{e.preventDefault();dkDo('dkp-adjust',{char:charKey($('dkJChar').value),amount:$('dkJAmt').value,note:$('dkJNote').value,type:$('dkJType').value},'Adjustment added as a draft.',()=>{['dkJChar','dkJAmt','dkJNote'].forEach(i=>$(i).value='')})});
 $('dkLink').addEventListener('submit',e=>{e.preventDefault();dkDo('dkp-link',{alt:charKey($('dkLAlt').value),main:charKey($('dkLMain').value)||'x'},'Linked. That alt now shares its main’s DKP.',()=>{$('dkLAlt').value='';$('dkLMain').value=''})});
+// Hover (or focus) an item name: its stats, looked up by id or by name, in a small card.
+{
+ const card=document.createElement('div');card.id='itemCard';
+ card.style.cssText='position:fixed;z-index:60;display:none;max-width:320px;background:#15100F;border:1px solid #4A3E3A;border-radius:6px;padding:10px 12px;box-shadow:0 8px 24px rgba(0,0,0,.5);pointer-events:none';
+ document.body.appendChild(card);
+ const QC={poor:'#9d9d9d',common:'#fff',uncommon:'#1eff00',rare:'#0070dd',epic:'#a335ee',legendary:'#ff8000'};
+ const cache={};let cur=null;
+ const place=(el)=>{const r=el.getBoundingClientRect();const w=card.offsetWidth,h=card.offsetHeight;let x=r.left,y=r.bottom+6;if(x+w>innerWidth-8)x=innerWidth-w-8;if(y+h>innerHeight-8)y=r.top-h-6;card.style.left=Math.max(8,x)+'px';card.style.top=Math.max(8,y)+'px'};
+ const show=async el=>{cur=el;const id=el.dataset.item||'',nm=el.dataset.iname||'';if(!nm&&!id)return;const k=id+'|'+nm;
+  card.innerHTML='<span style="color:#8F857C;font-size:13px">Looking it up…</span>';card.style.display='block';place(el);
+  if(!cache[k])cache[k]=fetch(`/api/item-tip?id=${encodeURIComponent(id)}&name=${encodeURIComponent(nm)}`).then(r=>r.ok?r.json():{}).catch(()=>({}));
+  const d=await cache[k];if(cur!==el)return;
+  if(!d.tip){card.innerHTML=`<strong style="color:#F1ECE6">${esc(nm)}</strong><div style="color:#8F857C;font-size:13px;margin-top:4px">Couldn’t find this item in the game data. Check the spelling.</div>`;place(el);return}
+  const it=d.tip;card.innerHTML=`<div style="display:flex;gap:8px;align-items:center;margin-bottom:4px">${it.icon?`<img src="${esc(it.icon)}" alt="" style="width:28px;height:28px;border-radius:4px">`:''}<strong style="color:${QC[String(it.quality).toLowerCase()]||'#F1ECE6'}">${esc(it.name||nm)}</strong></div>${G.itemTipHtml(it)}${nm&&it.name&&nm.toLowerCase()!==it.name.toLowerCase()?`<div style="color:#8F857C;font-size:12px;margin-top:6px">Typed as “${esc(nm)}”</div>`:''}`;place(el)};
+ const hide=()=>{cur=null;card.style.display='none'};
+ document.addEventListener('mouseover',e=>{const el=e.target.closest('[data-iname],[data-item]');if(el&&el!==cur)show(el);else if(!el&&cur)hide()});
+ document.addEventListener('focusin',e=>{const el=e.target.closest('[data-iname],[data-item]');if(el)show(el)});
+ document.addEventListener('focusout',e=>{if(e.target.closest('[data-iname],[data-item]'))hide()});
+ addEventListener('scroll',()=>{if(cur)hide()},{passive:true});
+}
 $('dkLinks').addEventListener('click',e=>{const m=e.target.closest('[data-dk-main]');if(m)return dkDo('dkp-main',{key:m.dataset.dkMain},'Done. That character is the main now, and the DKP moved with it.');const b=e.target.closest('[data-dk-unlink]');if(b)dkDo('dkp-link',{alt:b.dataset.dkUnlink},'Unlinked.')});
 $('dkSet').addEventListener('submit',e=>{e.preventDefault();const body={};document.querySelectorAll('[data-set]').forEach(i=>{body[i.dataset.set]=i.value});dkDo('dkp-settings',body,'Settings saved. They apply to changes added from now on.')});
 $('dkPendNights').addEventListener('click',e=>{

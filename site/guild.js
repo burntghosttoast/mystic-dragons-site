@@ -176,5 +176,6 @@ window.Guild = (() => {
     };
   }
 
-  return { event: () => event, events: () => events, renderInfo, CLASSES, COLOR, ORDER, ACC, $, esc, low, api, me: () => me, loadRoster, roster: () => roster, byKey, mine, mainChar, addClaim, dropClaim, setMain, setVerified, setDiscord, dot, chipStyle, editor, picksFrom, picksOut, summary, SPECS, roleOf, specLine, syncLine };
+  const itemTipHtml = it => eqDetailHtml(it).replace(/<div data-src[\s\S]*$/, '');
+  return { itemTipHtml, event: () => event, events: () => events, renderInfo, CLASSES, COLOR, ORDER, ACC, $, esc, low, api, me: () => me, loadRoster, roster: () => roster, byKey, mine, mainChar, addClaim, dropClaim, setMain, setVerified, setDiscord, dot, chipStyle, editor, picksFrom, picksOut, summary, SPECS, roleOf, specLine, syncLine };
 })();

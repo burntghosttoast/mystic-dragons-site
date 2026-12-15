@@ -12,7 +12,7 @@ import * as EV from '../lib/events.mjs';
 import { backup as dkpBackup } from '../lib/dkpbackup.mjs';
 import * as DKP from '../lib/dkp.mjs';
 import { makeLock, checkLock, tooMany, failed } from '../lib/lock.mjs';
-import { blizzToken, bget, iconFor, itemLevelFor, recipeDetail, instancesStep, sourcesStep, RECIPE_V } from '../lib/gamedata.mjs';
+import { blizzToken, bget, iconFor, itemLevelFor, recipeDetail, instancesStep, sourcesStep, RECIPE_V, itemTip } from '../lib/gamedata.mjs';
 
 const CLASSES = {
   Warrior: ['Tank', 'Melee DPS'], Paladin: ['Tank', 'Healer', 'Melee DPS'], Hunter: ['Ranged DPS', 'Melee DPS'],
@@ -649,8 +649,15 @@ async function officerRoute(s, route, body, reqUrl = '') {
       // Adjustment types: plain adjustment (either way), decay (for going MIA / leaving early) or a fine. Decay and fines only take away.
       const type = award ? 'award' : ['decay', 'fine'].includes(body.type) ? body.type : 'adjust';
       if ((type === 'decay' || type === 'fine') && amt > 0) return json({ error: `A ${type} takes DKP away, so use a negative number, like -5.` }, 400);
+      // A typed-in item: find the real one so it gets its stats (and the game's spelling) like addon awards.
+      let item = award ? clean(body.item, 80) : undefined, itemId;
+      if (award && item) {
+        const token = await blizzToken(s).catch(() => null);
+        const tip = token ? await itemTip(s, token, 0, item, fromBlizzard).catch(() => null) : null;
+        if (tip?.id) { itemId = tip.id; if (tip.name) item = tip.name; }
+      }
       const t = await DKP.addTx(s, { person: DKP.personOf(ch), char: ch.key, delta: award ? -amt : amt, kind: type,
-        item: award ? clean(body.item, 80) : undefined, night: clean(body.night, 40) || undefined, note: clean(body.note, 120) || undefined, by: who });
+        item, ...(itemId ? { itemId } : {}), night: clean(body.night, 40) || undefined, note: clean(body.note, 120) || undefined, by: who });
       const pname = byKey[DKP.personOf(ch)]?.name || ch.name;
       await DKP.audit(s, award ? 'award' : 'adjust', who, award ? `${pname} won ${t.item} for ${amt}${ch.name !== pname ? ' (on ' + ch.name + ')' : ''}` : `${pname} ${type === 'adjust' ? '' : type + ' '}${t.delta > 0 ? '+' : ''}${t.delta}: ${t.note}`, { tx: t });
       await log(s, award ? 'dkp-award' : 'dkp-adjust', ch.name, 'officer', { by: who, delta: t.delta, item: t.item, note: t.note });
@@ -1162,6 +1169,14 @@ export default async (req, context) => {
       return new Response(got.data, { headers: { 'Content-Type': got.metadata?.type || 'image/jpeg', 'Cache-Control': 'public, max-age=86400' } });
     }
 
+    if (req.method === 'GET' && route === 'item-tip') {
+      // An item's stats for a hover card, by id or name.
+      const token = await blizzToken(s);
+      if (!token) return Response.json({ tip: null });
+      const id = parseInt(url.searchParams.get('id'), 10) || 0, name = String(url.searchParams.get('name') || '').slice(0, 80);
+      const tip = await itemTip(s, token, id, name, fromBlizzard).catch(() => null);
+      return Response.json({ tip }, { headers: { 'Cache-Control': 'public, max-age=86400' } });
+    }
     if (req.method === 'GET' && route === 'item-source') {
       // How to get an item: boss drops from the journal, or a recipe someone in the guild can craft.
       const id = parseInt(url.searchParams.get('id'), 10), name = String(url.searchParams.get('name') || '').toLowerCase().trim();
