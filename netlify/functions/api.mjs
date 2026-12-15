@@ -1054,7 +1054,7 @@ async function officerRoute(s, route, body, reqUrl = '') {
   if (route === 'officer/event-post') {
     const ev = await EV.getEvent(s, clean(body.id, 80));
     if (!ev) return json({ error: 'That event isn’t there anymore.' }, 404);
-    const r = await postBoard(s, ev, clean(body.channel, 30));
+    const r = await postBoard(s, ev, clean(body.channel, 30), { role: clean(body.role, 30), text: typeof body.text === 'string' ? body.text : '' });
     if (r.error) return json({ error: r.error }, 400);
     await log(s, 'event-post', ev.title, 'officer', { by: who });
     return json({ ok: true });

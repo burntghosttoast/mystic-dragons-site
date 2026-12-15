@@ -499,7 +499,7 @@ local function drawHistory()
     for _, r in ipairs(D.AllAwards()) do
         if all or r.person == mine then
             local name = r.itemName or (r.itemId and C.ItemInfo(r.itemId)) or ("Item " .. tostring(r.itemId or "?"))
-            r.itemSort = tostring(name):gsub("|c%x+|H.-|h%[?(.-)%]?|h|r", "%1"):lower()
+            r.itemSort = tostring(name):gsub("|c[^|]*|H.-|h%[?(.-)%]?|h|r", "%1"):lower()
             r._search = (r.itemSort .. " " .. tostring(r.winner) .. " " .. tostring(r.lm) .. " " .. (KIND[r.kind] or "")):lower()
             r._tie = tostring(r.lm) .. r.seq
             items[#items + 1] = r
