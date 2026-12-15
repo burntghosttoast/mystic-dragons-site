@@ -14,7 +14,8 @@
 --   /mdkp night start|end|reopen  take attendance for the start / end of the night (the addon also asks)
 --   /mdkp bags on|off  take bid items into your bags as bidding opens (default on)
 --   /mdkp add [item]  put an item from your bags up for bids (shift-click it in)
---   /mdkp scan test   item scan, step one (run by hand, occasionally)
+--   /mdkp scan        read every revealed Forever item for the site (run by hand, now and then)
+--   /mdkp scan test   quick check of the item scan
 --   /mdkp loot        what the open loot window reports (for troubleshooting)
 --   /mdkp who         who the addon sees in your group (for troubleshooting)
 --   /mdkp group <name>  label your nights (when two raids run the same night)
@@ -133,7 +134,10 @@ SlashCmdList.MDBIDS = function(input)
         if rest == "off" then D.db.opts.bags = false elseif rest == "on" then D.db.opts.bags = nil end
         ns.Print(D.db.opts.bags == false and "Bid items stay on the corpse and go straight to the winner (/mdkp bags on to take them into your bags)." or "Bid items go into your bags when bidding opens, and winners get them by trade (/mdkp bags off to leave them on the corpse).")
     elseif cmd == "scan" then
-        if rest == "test" then ns.S.Test() else ns.Print("Item scan, run by hand: /mdkp scan test (finds where items are and checks a few tooltips).") end
+        if rest == "test" then ns.S.Test()
+        elseif rest == "stop" then ns.S.running = false
+        elseif rest == "" then ns.S.Full()
+        else ns.Print("/mdkp scan reads every revealed Forever item for the site (a couple of minutes). /mdkp scan stop cancels it.") end
     elseif cmd == "loot" then
         -- Troubleshooting: what the game's loot window reports right now, and which loot APIs this patch has.
         local n = C.NumLootItems()

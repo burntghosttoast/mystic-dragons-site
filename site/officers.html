@@ -755,7 +755,8 @@ $('dkLink').addEventListener('submit',e=>{e.preventDefault();dkDo('dkp-link',{al
   if(!cache[k])cache[k]=fetch(`/api/item-tip?id=${encodeURIComponent(id)}&name=${encodeURIComponent(nm)}`).then(r=>r.ok?r.json():{}).catch(()=>({}));
   const d=await cache[k];if(cur!==el)return;
   if(!d.tip){card.innerHTML=`<strong style="color:#F1ECE6">${esc(nm)}</strong><div style="color:#8F857C;font-size:13px;margin-top:4px">Couldn’t find this item in the game data. Check the spelling.</div>`;place(el);return}
-  const it=d.tip;card.innerHTML=`<div style="display:flex;gap:8px;align-items:center;margin-bottom:4px">${it.icon?`<img src="${esc(it.icon)}" alt="" style="width:28px;height:28px;border-radius:4px">`:''}<strong style="color:${QC[String(it.quality).toLowerCase()]||'#F1ECE6'}">${esc(it.name||nm)}</strong></div>${G.itemTipHtml(it)}${nm&&it.name&&nm.toLowerCase()!==it.name.toLowerCase()?`<div style="color:#8F857C;font-size:12px;margin-top:6px">Typed as “${esc(nm)}”</div>`:''}`;place(el)};
+  const it=d.tip;const body=it.lines?`<div style="font-size:14px;line-height:1.5;color:#CFC7BE">${it.lines.map(l=>{const[a,b]=l.split(' | ');const col=/^(Equip|Use|Chance on hit):/.test(a)?'#1eff00':/^Item Level/.test(a)?'#ffd100':/^".*"$/.test(a)?'#ffd100':'';return b?`<div style="display:flex;justify-content:space-between;gap:16px"><span>${esc(a)}</span><span>${esc(b)}</span></div>`:`<div${col?` style="color:${col}"`:''}>${esc(a)}</div>`}).join('')}</div>`:G.itemTipHtml(it);
+  card.innerHTML=`<div style="display:flex;gap:8px;align-items:center;margin-bottom:4px">${it.icon?`<img src="${esc(it.icon)}" alt="" style="width:28px;height:28px;border-radius:4px">`:''}<strong style="color:${QC[String(it.quality).toLowerCase()]||'#F1ECE6'}">${esc(it.name||nm)}</strong></div>${body}${nm&&it.name&&nm.toLowerCase()!==it.name.toLowerCase()?`<div style="color:#8F857C;font-size:12px;margin-top:6px">Typed as “${esc(nm)}”</div>`:''}`;place(el)};
  const hide=()=>{cur=null;card.style.display='none'};
  document.addEventListener('mouseover',e=>{const el=e.target.closest('[data-iname],[data-item]');if(el&&el!==cur)show(el);else if(!el&&cur)hide()});
  document.addEventListener('focusin',e=>{const el=e.target.closest('[data-iname],[data-item]');if(el)show(el)});
@@ -1017,7 +1018,9 @@ async function cpResults(){
   let file;try{file=await (await sv.getFileHandle('MysticDragonsBids.lua')).getFile()}catch(_){continue}
   found++;
   const key=name+'/'+file.lastModified;if(cpLS('seen-'+name)===key)continue;
-  const m=/\["export"\]\s*=\s*"((?:[^"\\]|\\.)*)"/.exec(await file.text());
+  const body=await file.text();
+  await cpItems(name,body);
+  const m=/\["export"\]\s*=\s*"((?:[^"\\]|\\.)*)"/.exec(body);
   if(!m){cpLS('seen-'+name,key);continue}
   const text=m[1].replace(/\\(["\\])/g,'$1');
   const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-1',new TextEncoder().encode(text)))).map(b=>b.toString(16).padStart(2,'0')).join('');
@@ -1031,6 +1034,17 @@ async function cpResults(){
   else if(warned[name]!==hash){r.problems.forEach(p=>cpSay('Couldn’t add one yet: '+p,1));warned[name]=hash;cpLS('warned',warned)}
  }
  if(!sent)cpSay(found?'No new loot or attendance to send. Results show up after you log out or /reload.':'No addon results found in this folder yet.');
+}
+// Items from the addon's /mdkp scan: sent in parts, once per new scan.
+async function cpItems(name,body){
+ const m=/\["itemscan"\]\s*=\s*"((?:[^"\\]|\\.)*)"/.exec(body);if(!m)return;
+ const text=m[1].replace(/\\(["\\])/g,'$1');const head=/^MDITEMS1:(\d+)#/.exec(text);if(!head)return;
+ const done=cpLS('itemscan')||{};if(done[name]===head[1])return;
+ const rows=text.slice(head[0].length).split(';').filter(Boolean);
+ cpSay(`Sending ${rows.length} scanned items to the site…`);
+ for(let i=0;i<rows.length;i+=1500){await oapi('item-scan',{text:head[0]+rows.slice(i,i+1500).join(';')})}
+ done[name]=head[1];cpLS('itemscan',done);
+ cpSay(`Sent ${rows.length} scanned items. Hover cards now show their stats.`);
 }
 async function cpInit(){
  if(!('showDirectoryPicker' in window)){cpDraw('nope');return}

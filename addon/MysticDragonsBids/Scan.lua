@@ -40,7 +40,7 @@ function S.TooltipLines(id)
     end
     scanTip:ClearLines()
     scanTip:SetHyperlink("item:" .. id)
-    for n = 1, scanTip:NumLines() do
+    for n = 1, (scanTip:NumLines() or 0) do
         local L, R = _G["MDBidsScanTipTextLeft" .. n], _G["MDBidsScanTipTextRight" .. n]
         local left, right = L and L:GetText(), R and R:GetText()
         if C.IsSecret(left) or C.IsSecret(right) then return out end
@@ -199,4 +199,58 @@ function S.OneForAllTest()
         ns.Print("  " .. f.name .. " (" .. f.size .. "): " .. table.concat(f.keys, ", "))
     end
     return found
+end
+
+-- The full scan (/mdkp scan), run by hand now and then: reads the tooltip of every item the game knows in
+-- Forever's number range and saves them as one text line for the site. Your next "Sync with the game" on
+-- the DKP tab sends them over, so the site can show stats for every revealed item.
+local FROM, TO = 190000, 299999
+local function clean(s)
+    s = tostring(s or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|c[^|]*:", ""):gsub("|r", ""):gsub("|T.-|t", "")
+    return (s:gsub("[~;%^#\"\\\n\r]", " "))
+end
+local function quality(id)
+    local f = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+    if not has(f) then return "" end
+    local name, _, q = f(id)
+    return name and tostring(q or "") or ""
+end
+
+function S.Full()
+    if S.running then ns.Print("A scan is already running.") return end
+    S.running = true
+    local ids = {}
+    for i = FROM, TO do if exists(i) then ids[#ids + 1] = i end end
+    ns.Print("Item scan: reading " .. #ids .. " items. This takes a couple of minutes; keep playing. /mdkp scan stop cancels.")
+    local got, empty, n, BATCH = {}, 0, 1, 40
+    local function readBatch(list)
+        for _, id in ipairs(list) do
+            local lines = S.TooltipLines(id)
+            if #lines > 1 then
+                local parts = {}
+                for k = 1, math.min(#lines, 30) do parts[#parts + 1] = clean(lines[k]) end
+                got[#got + 1] = id .. "~" .. quality(id) .. "~" .. table.concat(parts, "^")
+            else empty = empty + 1 end
+        end
+    end
+    local function step()
+        if not S.running then ns.Print("Item scan stopped. Nothing was saved.") return end
+        local list = {}
+        for k = n, math.min(#ids, n + BATCH - 1) do
+            list[#list + 1] = ids[k]
+            if C_Item and has(C_Item.RequestLoadItemDataByID) then C_Item.RequestLoadItemDataByID(ids[k]) end
+        end
+        n = n + BATCH
+        C.After(0.4, function()
+            readBatch(list)
+            if n <= #ids then
+                if (n - 1) % 2000 == 0 then ns.Print("Item scan: " .. (n - 1) .. " of " .. #ids .. "...") end
+                return step()
+            end
+            ns.D.db.itemscan = "MDITEMS1:" .. C.Now() .. "#" .. table.concat(got, ";")
+            S.running = false
+            ns.Print("Item scan done: " .. #got .. " items saved, " .. empty .. " still hidden. /reload, then Sync with the game on the DKP tab to send them to the site.")
+        end)
+    end
+    step()
 end
