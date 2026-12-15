@@ -123,8 +123,55 @@ function S.Report(counts, equip, samplesFrom)
             shown = shown + 1
             ns.Print("  #" .. k.id .. ": " .. table.concat(k.lines, " / ", 1, math.min(#k.lines, 9)))
         end
-        ns.D.db.scanTest = { at = C.Now(), counts = counts, samples = keep }
+        local journal = S.JournalTest()
+        ns.D.db.scanTest = { at = C.Now(), counts = counts, samples = keep, journal = journal }
         ns.Print("Done. Screenshot these lines and send them over. Nothing else changed.")
         S.running = false
     end)
+end
+
+-- Does the game's Adventure Guide (dungeon journal) know the raids, their bosses and their loot?
+-- If it does, the scan can tell the site which boss drops what.
+function S.JournalTest()
+    local out = {}
+    if not (has(EJ_GetNumTiers) and has(EJ_SelectTier) and has(EJ_GetInstanceByIndex)) then
+        ns.Print("Adventure Guide: not available to addons on this patch.")
+        return out
+    end
+    local raids = {}
+    for tier = 1, EJ_GetNumTiers() do
+        EJ_SelectTier(tier)
+        local i = 1
+        while true do
+            local id, name = EJ_GetInstanceByIndex(i, true) -- raids
+            if not id then break end
+            raids[#raids + 1] = { id = id, name = name }
+            i = i + 1
+        end
+    end
+    local names = {}
+    for _, r in ipairs(raids) do names[#names + 1] = r.name end
+    ns.Print("Adventure Guide raids (" .. #raids .. "): " .. (#names > 0 and table.concat(names, ", ") or "none"))
+    -- Bosses and loot for the newest raids.
+    for k = #raids, math.max(1, #raids - 2), -1 do
+        local r = raids[k]
+        if has(EJ_SelectInstance) and has(EJ_GetEncounterInfoByIndex) then
+            EJ_SelectInstance(r.id)
+            local bosses, b = {}, 1
+            while true do
+                local bname, _, encId = EJ_GetEncounterInfoByIndex(b, r.id)
+                if not bname then break end
+                local loot = 0
+                if has(EJ_SelectEncounter) and has(EJ_GetNumLoot) then
+                    EJ_SelectEncounter(encId)
+                    loot = EJ_GetNumLoot() or 0
+                end
+                bosses[#bosses + 1] = bname .. " (" .. loot .. " items)"
+                b = b + 1
+            end
+            out[#out + 1] = { raid = r.name, bosses = bosses }
+            ns.Print("  " .. r.name .. ": " .. (#bosses > 0 and table.concat(bosses, ", ") or "no bosses listed"))
+        end
+    end
+    return out
 end
