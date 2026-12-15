@@ -152,7 +152,9 @@ SlashCmdList.MDBIDS = function(input)
     elseif cmd == "add" then
         -- An item already in your bags (looted before bidding was set up): /mdkp add [shift-click the item]
         local list = {}
-        for link in (rest or ""):gmatch("|c%x+|Hitem:.-|h.-|h|r") do list[#list + 1] = { link = link, itemId = C.ItemIdFromLink(link), src = "Added by hand" } end
+        -- Links come colored either way ("|cffa335ee" or "|cnIQ4:"), and sometimes without the color at all.
+        for link in (rest or ""):gmatch("|c[^|]*|Hitem:.-|h.-|h|r") do list[#list + 1] = { link = link, itemId = C.ItemIdFromLink(link), src = "Added by hand" } end
+        if #list == 0 then for link in (rest or ""):gmatch("|Hitem:.-|h.-|h") do list[#list + 1] = { link = link, itemId = C.ItemIdFromLink(link), src = "Added by hand" } end end
         if #list == 0 then ns.Print("Shift-click the item into the command: /mdkp add [item]. You can add several at once.") return end
         for _, it in ipairs(list) do it.inBags = true end
         if A.session and not A.session.ended then A.Add(list) else A.Start(list) end

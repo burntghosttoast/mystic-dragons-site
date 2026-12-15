@@ -424,7 +424,7 @@ function A.OnWhisper(sender, text)
     if not C.IsSecret(sender) and type(sender) == "string" then A.lastWhisper = sender end
     if not A.IsMine() or C.IsSecret(sender, text) or type(text) ~= "string" then return false end
     if text:find(TAG, 1, true) then return false end
-    local stripped = text:gsub("|c%x+|H.-|h.-|h|r", ""):lower()
+    local stripped = text:gsub("|c[^|]*|H.-|h.-|h|r", ""):lower()
     -- "dkp" or "balance": tell them what they can spend.
     if stripped:match("^%s*dkp%s*%?*%s*$") or stripped:match("^%s*balance%s*%?*%s*$") or stripped:match("^%s*my dkp%s*%?*%s*$") or stripped:match("how much dkp") then
         if not inGroup(sender) then return false end
