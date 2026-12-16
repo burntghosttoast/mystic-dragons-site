@@ -12,7 +12,7 @@ import * as EV from '../lib/events.mjs';
 import { backup as dkpBackup } from '../lib/dkpbackup.mjs';
 import * as DKP from '../lib/dkp.mjs';
 import { makeLock, checkLock, tooMany, failed } from '../lib/lock.mjs';
-import { blizzToken, bget, iconFor, itemLevelFor, recipeDetail, instancesStep, sourcesStep, RECIPE_V, itemTip, learnItems, saveScan, scanTip } from '../lib/gamedata.mjs';
+import { blizzToken, bget, iconFor, itemLevelFor, recipeDetail, instancesStep, sourcesStep, RECIPE_V, itemTip, learnItems, saveScan, scanTip, searchItems } from '../lib/gamedata.mjs';
 
 const CLASSES = {
   Warrior: ['Tank', 'Melee DPS'], Paladin: ['Tank', 'Healer', 'Melee DPS'], Hunter: ['Ranged DPS', 'Melee DPS'],
@@ -836,7 +836,13 @@ async function officerRoute(s, route, body, reqUrl = '') {
       if (!text) return json({ error: t.kind === 'award' ? 'Enter the item name.' : 'Add a short reason.' }, 400);
       // Loot, decay and fines always take away; an adjustment keeps the sign you typed.
       const delta = t.kind === 'adjust' ? amt : -Math.abs(amt);
-      const next = { ...t, delta, ...(t.kind === 'award' ? { item: text } : { note: text }), source: t.source === 'manual' ? 'manual' : 'edit', editedBy: who, edited: new Date().toISOString() };
+      // An item renamed by hand: match it to the real item, like new awards.
+      let itemFix = {};
+      if (t.kind === 'award' && text !== t.item) {
+        const tip = await scanTip(s, 0, text).catch(() => null);
+        itemFix = tip?.id ? { item: tip.name, itemId: tip.id } : { item: text, itemId: undefined };
+      }
+      const next = { ...t, delta, ...(t.kind === 'award' ? { item: text, ...itemFix } : { note: text }), source: t.source === 'manual' ? 'manual' : 'edit', editedBy: who, edited: new Date().toISOString() };
       await s.setJSON(`dkp/tx/${t.id}`, next);
       await DKP.audit(s, 'edit', who, `Edited draft: ${byKey[t.person]?.name || t.person} ${t.delta > 0 ? '+' : ''}${t.delta} → ${delta > 0 ? '+' : ''}${delta} (${text})`, { before: t, after: next });
       return json({ ok: true });
@@ -1178,6 +1184,10 @@ export default async (req, context) => {
       return new Response(got.data, { headers: { 'Content-Type': got.metadata?.type || 'image/jpeg', 'Cache-Control': 'public, max-age=86400' } });
     }
 
+    if (req.method === 'GET' && route === 'item-search') {
+      const items = await searchItems(s, String(url.searchParams.get('q') || '').slice(0, 60)).catch(() => []);
+      return Response.json({ items }, { headers: { 'Cache-Control': 'no-store' } });
+    }
     if (req.method === 'GET' && route === 'item-tip') {
       // An item's stats for a hover card, by id or name.
       const id = parseInt(url.searchParams.get('id'), 10) || 0, name = String(url.searchParams.get('name') || '').slice(0, 80);

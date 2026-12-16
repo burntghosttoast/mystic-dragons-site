@@ -742,6 +742,16 @@ $('dkNight').addEventListener('submit',e=>{e.preventDefault();
 $('dkAward').addEventListener('submit',e=>{e.preventDefault();dkDo('dkp-award',{char:charKey($('dkAChar').value),item:$('dkAItem').value,amount:$('dkAAmt').value},'Award added as a draft.',()=>{['dkAChar','dkAItem','dkAAmt'].forEach(i=>$(i).value='')})});
 $('dkAdj').addEventListener('submit',e=>{e.preventDefault();dkDo('dkp-adjust',{char:charKey($('dkJChar').value),amount:$('dkJAmt').value,note:$('dkJNote').value,type:$('dkJType').value},'Adjustment added as a draft.',()=>{['dkJChar','dkJAmt','dkJNote'].forEach(i=>$(i).value='')})});
 $('dkLink').addEventListener('submit',e=>{e.preventDefault();dkDo('dkp-link',{alt:charKey($('dkLAlt').value),main:charKey($('dkLMain').value)||'x'},'Linked. That alt now shares its main’s DKP.',()=>{$('dkLAlt').value='';$('dkLMain').value=''})});
+// Typing an item name (awards, quick add, editing a loot draft): suggestions from the scanned items.
+{
+ const dl=document.createElement('datalist');dl.id='itemList';document.body.appendChild(dl);
+ let timer=0,last='';
+ const isItem=el=>el&&el.tagName==='INPUT'&&(el.id==='dkAItem'||(el.id==='dkQText'&&$('dkQType')?.value==='award')||(el.dataset.e==='txt'&&el.dataset.kind==='award'));
+ document.addEventListener('input',e=>{const el=e.target;if(!isItem(el))return;el.setAttribute('list','itemList');
+  const q=el.value.trim();if(q.length<2||q===last)return;clearTimeout(timer);
+  timer=setTimeout(async()=>{last=q;try{const d=await (await fetch(`/api/item-search?q=${encodeURIComponent(q)}`)).json();
+   dl.innerHTML=(d.items||[]).map(it=>`<option value="${esc(it.name)}">${esc([it.quality,it.slot].filter(Boolean).join(' · '))}</option>`).join('')}catch(_){}},180)});
+}
 // Hover (or focus) an item name: its stats, looked up by id or by name, in a small card.
 {
  const card=document.createElement('div');card.id='itemCard';
@@ -782,7 +792,7 @@ $('dkDrafts').addEventListener('click',e=>{
  const amt=t.kind==='adjust'?t.delta:Math.abs(t.delta),txt=t.kind==='award'?(t.item||''):(t.note||'');
  tr.innerHTML=`<td colspan="7" style="background:#211C17"><div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><strong>${esc(t.name)}</strong><span style="color:#8F857C">${esc(KIND[t.kind]||t.kind)}</span>
   <input class="md-in" type="number" data-e="amt" value="${esc(amt)}" style="max-width:100px" aria-label="Amount">
-  <input class="md-in" data-e="txt" value="${esc(txt)}" maxlength="120" style="flex:1;min-width:180px" aria-label="${t.kind==='award'?'Item':'Reason'}">
+  <input class="md-in" data-e="txt" data-kind="${esc(t.kind)}" value="${esc(txt)}" maxlength="120" style="flex:1;min-width:180px" aria-label="${t.kind==='award'?'Item':'Reason'}">
   <button type="button" class="rs-btn rs-btn-p" data-e="save">SAVE</button><button type="button" class="rs-btn" data-e="cancel">CANCEL</button></div>
   <p style="font-size:13px;color:#8F857C;margin-top:4px">${t.kind==='adjust'?'Positive adds DKP, negative takes it away.':t.kind==='award'?'What they paid, and the item.':'Always takes DKP away.'}</p></td>`;
  tr.querySelector('[data-e="cancel"]').onclick=()=>tr.remove();
