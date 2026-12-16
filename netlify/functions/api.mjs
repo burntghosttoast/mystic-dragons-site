@@ -1195,7 +1195,7 @@ export default async (req, context) => {
           if (hit) { await learnItems(s, [hit]); tip = await s.get(`itemtip/${hit.id}`, { type: 'json' }); break; }
         }
       }
-      return Response.json({ tip }, { headers: { 'Cache-Control': tip ? 'public, max-age=86400' : 'no-store' } });
+      return Response.json({ tip }, { headers: { 'Cache-Control': tip ? 'private, max-age=3600' : 'no-store' } });
     }
     if (req.method === 'GET' && route === 'item-source') {
       // How to get an item: boss drops from the journal, or a recipe someone in the guild can craft.
