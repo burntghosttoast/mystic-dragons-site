@@ -569,6 +569,12 @@ async function officerRoute(s, route, body, reqUrl = '') {
     return json({ ok: true, posts });
   }
   /* ---------- DKP ---------- */
+  if (route === 'officer/item-scan') {
+    // Items read in game by /mdkp scan, sent in parts by the officer page's sync.
+    const r = await saveScan(s, String(body.text || '').slice(0, 4000000));
+    if (r.error) return json({ error: r.error }, 400);
+    return json(r);
+  }
   if (route.startsWith('officer/dkp-')) {
     const chars = (await allChars(s)).filter(x => x.key);
     const byKey = Object.fromEntries(chars.map(x => [x.key, x]));
@@ -600,12 +606,6 @@ async function officerRoute(s, route, body, reqUrl = '') {
       if (!r.people) return json({ error: 'Tick at least one person.' }, 400);
       await log(s, 'dkp-night', `${date}${r.night.group ? ' ' + r.night.group : ''}`, 'officer', { by: who, people: r.people });
       return json({ ok: true, people: r.people });
-    }
-    if (route === 'officer/item-scan') {
-      // Items read in game by /mdkp scan, sent in parts by the officer page's sync.
-      const r = await saveScan(s, String(body.text || '').slice(0, 4000000));
-      if (r.error) return json({ error: r.error }, 400);
-      return json(r);
     }
     if (route === 'officer/dkp-night-delete') {
       // A test or mistaken night: only while nothing from it has been approved. The addon won't send it again.
