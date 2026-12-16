@@ -752,7 +752,7 @@ $('dkLink').addEventListener('submit',e=>{e.preventDefault();dkDo('dkp-link',{al
  const place=(el)=>{const r=el.getBoundingClientRect();const w=card.offsetWidth,h=card.offsetHeight;let x=r.left,y=r.bottom+6;if(x+w>innerWidth-8)x=innerWidth-w-8;if(y+h>innerHeight-8)y=r.top-h-6;card.style.left=Math.max(8,x)+'px';card.style.top=Math.max(8,y)+'px'};
  const show=async el=>{cur=el;const id=el.dataset.item||'',nm=el.dataset.iname||'';if(!nm&&!id)return;const k=id+'|'+nm;
   card.innerHTML='<span style="color:#8F857C;font-size:13px">Looking it up…</span>';card.style.display='block';place(el);
-  if(!cache[k])cache[k]=fetch(`/api/item-tip?id=${encodeURIComponent(id)}&name=${encodeURIComponent(nm)}`).then(r=>r.ok?r.json():{}).catch(()=>({}));
+  if(!cache[k])cache[k]=fetch(`/api/item-tip?v=2&id=${encodeURIComponent(id)}&name=${encodeURIComponent(nm)}`,{cache:'no-cache'}).then(r=>r.ok?r.json():{}).catch(()=>({}));
   const d=await cache[k];if(cur!==el)return;
   if(!d.tip){card.innerHTML=`<strong style="color:#F1ECE6">${esc(nm)}</strong><div style="color:#8F857C;font-size:13px;margin-top:4px">Couldn’t find this item in the game data. Check the spelling.</div>`;place(el);return}
   const it=d.tip;const body=it.lines?`<div style="font-size:14px;line-height:1.5;color:#CFC7BE">${it.lines.map(l=>{const[a,b]=l.split(' | ');const col=/^(Equip|Use|Chance on hit):/.test(a)?'#1eff00':/^Item Level/.test(a)?'#ffd100':/^".*"$/.test(a)?'#ffd100':'';return b?`<div style="display:flex;justify-content:space-between;gap:16px"><span>${esc(a)}</span><span>${esc(b)}</span></div>`:`<div${col?` style="color:${col}"`:''}>${esc(a)}</div>`}).join('')}</div>`:G.itemTipHtml(it);
