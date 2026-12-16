@@ -517,8 +517,9 @@ async function officerRoute(s, route, body, reqUrl = '') {
     const prev = await s.get(`signup/${ev.id}/${c.key}`, { type: 'json' });
     const at = new Date().toISOString();
     const note = clean(body.notes, 300);
+    // Who added it and the officer's note stay officer-only (the player's own Notes box is left alone).
     const doc = { attune: '', later: '', eta: '', discord: '', notes: '', ...(prev || {}), answer, at, addedBy: who,
-      notes: note || prev?.notes || '', ...EV.firstStamp(prev, answer, at) };
+      officerNote: note || prev?.officerNote || '', ...EV.firstStamp(prev, answer, at) };
     if (ev.id === 'dec9') doc.dec9 = answer;
     await s.setJSON(`signup/${ev.id}/${c.key}`, doc);
     await log(s, 'officer-add-signup', c.name, 'officer', { by: who, event: ev.id, answer });
@@ -1471,6 +1472,7 @@ export default async (req, context) => {
       const named = verified ? null : await s.get(`discord/${device}`, { type: 'json' });
       doc.discord = clean(verified?.discord || named?.discord || body.discord || prevSign?.discord, 40);
       Object.assign(doc, EV.firstStamp(prevSign, answer, doc.at));
+      if (prevSign?.officerNote) doc.officerNote = prevSign.officerNote; // officers' own note survives the player's changes
       await s.setJSON(`signup/${ev.id}/${c.key}`, doc);
       await log(s, 'signup', c.name, device, { event: ev.id, answer });
       await refreshBoard(s, ev.id).catch(() => {});
@@ -1488,7 +1490,8 @@ export default async (req, context) => {
     if (route === 'mine') {
       const ev = await EV.pickEvent(s, clean(body.event, 80));
       const sg = ev ? await s.get(`signup/${ev.id}/${c.key}`, { type: 'json' }) : null;
-      return json({ ok: true, signup: sg ? { ...sg, answer: EV.answerOf(sg), dec9: EV.answerOf(sg) } : null, event: ev ? evPublic(ev) : null });
+      const { addedBy, officerNote, ...own } = sg || {};
+      return json({ ok: true, signup: sg ? { ...own, answer: EV.answerOf(sg), dec9: EV.answerOf(sg) } : null, event: ev ? evPublic(ev) : null });
     }
 
     if (route === 'dkp') {
