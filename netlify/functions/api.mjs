@@ -507,6 +507,25 @@ async function officerRoute(s, route, body, reqUrl = '') {
     await s.setJSON(`signup/${ev.id}/${c.key}`, { ...sg, group: group || undefined });
     return json({ ok: true });
   }
+  if (route === 'officer/add-signup') {
+    // Sign someone up by hand (they said yes in voice or Discord but never signed up). Keeps their group and anything else already there.
+    if (!c) return json({ error: 'Pick a character from the list.' }, 404);
+    const ev = await EV.pickEvent(s, clean(body.event, 80));
+    if (!ev) return json({ error: 'That event isn’t there anymore.' }, 404);
+    const answer = pick(body.answer, DEC9);
+    if (!answer) return json({ error: 'Pick an answer.' }, 400);
+    const prev = await s.get(`signup/${ev.id}/${c.key}`, { type: 'json' });
+    const at = new Date().toISOString();
+    const note = clean(body.notes, 300);
+    // Who added it and the officer's note stay officer-only (the player's own Notes box is left alone).
+    const doc = { attune: '', later: '', eta: '', discord: '', notes: '', ...(prev || {}), answer, at, addedBy: who,
+      officerNote: note || prev?.officerNote || '', ...EV.firstStamp(prev, answer, at) };
+    if (ev.id === 'dec9') doc.dec9 = answer;
+    await s.setJSON(`signup/${ev.id}/${c.key}`, doc);
+    await log(s, 'officer-add-signup', c.name, 'officer', { by: who, event: ev.id, answer });
+    await refreshBoard(s, ev.id).catch(() => {});
+    return json({ ok: true, name: c.name });
+  }
   if (route === 'officer/remove-signup') {
     if (!c) return json({ error: 'Character not found' }, 404);
     const ev = await EV.pickEvent(s, clean(body.event, 80));
@@ -1453,6 +1472,7 @@ export default async (req, context) => {
       const named = verified ? null : await s.get(`discord/${device}`, { type: 'json' });
       doc.discord = clean(verified?.discord || named?.discord || body.discord || prevSign?.discord, 40);
       Object.assign(doc, EV.firstStamp(prevSign, answer, doc.at));
+      if (prevSign?.officerNote) doc.officerNote = prevSign.officerNote; // officers' own note survives the player's changes
       await s.setJSON(`signup/${ev.id}/${c.key}`, doc);
       await log(s, 'signup', c.name, device, { event: ev.id, answer });
       await refreshBoard(s, ev.id).catch(() => {});
@@ -1470,7 +1490,8 @@ export default async (req, context) => {
     if (route === 'mine') {
       const ev = await EV.pickEvent(s, clean(body.event, 80));
       const sg = ev ? await s.get(`signup/${ev.id}/${c.key}`, { type: 'json' }) : null;
-      return json({ ok: true, signup: sg ? { ...sg, answer: EV.answerOf(sg), dec9: EV.answerOf(sg) } : null, event: ev ? evPublic(ev) : null });
+      const { addedBy, officerNote, ...own } = sg || {};
+      return json({ ok: true, signup: sg ? { ...own, answer: EV.answerOf(sg), dec9: EV.answerOf(sg) } : null, event: ev ? evPublic(ev) : null });
     }
 
     if (route === 'dkp') {
