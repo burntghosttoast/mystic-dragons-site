@@ -303,3 +303,32 @@ export async function scanTip(s, id, name) {
   const it = ((await s.get(`itemscan/${id % SHARDS}`, { type: 'json' })) || {})[id];
   return it ? { id, name: it.n, quality: it.q == null ? '' : QN[it.q] || '', lines: it.l, fromScan: true } : null;
 }
+
+// Name search for typing an item in: every scanned item's name, best matches first.
+let listCache = null;
+export async function searchItems(s, q, max = 12) {
+  q = String(q || '').toLowerCase().trim();
+  if (q.length < 2) return [];
+  const meta = (await s.get('itemscan/meta', { type: 'json' })) || {};
+  if (!listCache || listCache.at !== meta.at) {
+    let list = await s.get('itemscan/list', { type: 'json' });
+    if (!list || list.at !== meta.at) {
+      const items = [];
+      for (let k = 0; k < SHARDS; k++) {
+        const sh = (await s.get(`itemscan/${k}`, { type: 'json' })) || {};
+        for (const [id, it] of Object.entries(sh)) items.push([Number(id), it.n, it.q, (it.l || []).find(x => / \| /.test(x) || /^(Head|Neck|Shoulder|Back|Chest|Wrist|Hands|Waist|Legs|Feet|Finger|Trinket|One-Hand|Two-Hand|Main Hand|Off Hand|Held In Off-hand|Ranged|Relic)/.test(x)) || '']);
+      }
+      list = { at: meta.at, items };
+      await s.setJSON('itemscan/list', list);
+    }
+    listCache = list;
+  }
+  const words = q.split(/\s+/);
+  const hits = [];
+  for (const [id, n, qual, slot] of listCache.items) {
+    const ln = n.toLowerCase();
+    if (!words.every(w => ln.includes(w))) continue;
+    hits.push({ id, name: n, quality: QN[qual] || '', slot: slot.replace(' | ', ', '), score: (ln === q ? 0 : ln.startsWith(q) ? 1 : ln.split(' ').some(w => w.startsWith(words[0])) ? 2 : 3) * 1000 + n.length });
+  }
+  return hits.sort((a, b) => a.score - b.score).slice(0, max).map(({ score, ...h }) => h);
+}
