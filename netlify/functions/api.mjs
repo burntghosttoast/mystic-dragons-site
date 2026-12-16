@@ -507,6 +507,24 @@ async function officerRoute(s, route, body, reqUrl = '') {
     await s.setJSON(`signup/${ev.id}/${c.key}`, { ...sg, group: group || undefined });
     return json({ ok: true });
   }
+  if (route === 'officer/add-signup') {
+    // Sign someone up by hand (they said yes in voice or Discord but never signed up). Keeps their group and anything else already there.
+    if (!c) return json({ error: 'Pick a character from the list.' }, 404);
+    const ev = await EV.pickEvent(s, clean(body.event, 80));
+    if (!ev) return json({ error: 'That event isn’t there anymore.' }, 404);
+    const answer = pick(body.answer, DEC9);
+    if (!answer) return json({ error: 'Pick an answer.' }, 400);
+    const prev = await s.get(`signup/${ev.id}/${c.key}`, { type: 'json' });
+    const at = new Date().toISOString();
+    const note = clean(body.notes, 300);
+    const doc = { attune: '', later: '', eta: '', discord: '', notes: '', ...(prev || {}), answer, at, addedBy: who,
+      notes: note || prev?.notes || '', ...EV.firstStamp(prev, answer, at) };
+    if (ev.id === 'dec9') doc.dec9 = answer;
+    await s.setJSON(`signup/${ev.id}/${c.key}`, doc);
+    await log(s, 'officer-add-signup', c.name, 'officer', { by: who, event: ev.id, answer });
+    await refreshBoard(s, ev.id).catch(() => {});
+    return json({ ok: true, name: c.name });
+  }
   if (route === 'officer/remove-signup') {
     if (!c) return json({ error: 'Character not found' }, 404);
     const ev = await EV.pickEvent(s, clean(body.event, 80));
