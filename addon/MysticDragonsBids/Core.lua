@@ -14,6 +14,7 @@
 --   /mdkp night start|end|reopen  take attendance for the start / end of the night (the addon also asks)
 --   /mdkp bags on|off  take bid items into your bags as bidding opens (default on)
 --   /mdkp add [item]  put an item from your bags up for bids (shift-click it in)
+--   /mdkp bid <name> <amount|pass>  enter a bid for a raider on the open item (voice bids, broken keyboards)
 --   /mdkp scan        read every revealed Forever item for the site (run by hand, now and then)
 --   /mdkp scan test   quick check of the item scan
 --   /mdkp loot        what the open loot window reports (for troubleshooting)
@@ -167,6 +168,19 @@ SlashCmdList.MDBIDS = function(input)
         if A.session and not A.session.ended then A.Add(list) else A.Start(list) end
         if A.session then for _, it in ipairs(A.session.items) do if not it.slot then it.inBags = true end end end
         ns.Print("Added " .. #list .. " item" .. (#list == 1 and "" or "s") .. " to the loot master window. Start bidding on it there; the winner gets it by trade.")
+    elseif cmd == "bid" then
+        -- Enter a bid for someone (a voice bid, a broken keyboard): /mdkp bid Gog 15, /mdkp bid Gog pass.
+        local who, amt = rest:match("^(.-)%s+(%S+)%s*$")
+        local cur = A.Busy and A.Busy()
+        if not who or who == "" or not (tonumber(amt) or amt:lower() == "pass") then ns.Print("Like this: /mdkp bid Gog 15, or /mdkp bid Gog pass. It goes on the item that's open.") return end
+        if not cur then ns.Print("Nothing is open for bids. Start bidding on an item first.") return end
+        local list = C.GroupNames()
+        local key = C.FindIn(list, who)
+        if not key then ns.Print("I don't see \"" .. who .. "\" in your group (or more than one name matches). /mdkp who lists who I see.") return end
+        local name = list[key]
+        local ok, why = A.Bid(name, A.session.sid, cur.idx, amt:lower() == "pass" and "pass" or tonumber(amt), "manual")
+        if ok then ns.Print((amt:lower() == "pass" and (name .. " passed on ") or ("Entered " .. name .. "'s bid of " .. amt .. " on ")) .. (cur.link or cur.name or "the item") .. ".")
+        else ns.Print("Couldn't enter it: " .. tostring(why)) end
     elseif cmd == "who" then
         local list, ok = C.GroupNames()
         local names = {}
