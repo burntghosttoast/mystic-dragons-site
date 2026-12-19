@@ -104,6 +104,13 @@ function B.OnMessage(sender, kind, msg)
         for n in names:gmatch("[^/]+") do if isMe(n) then mine = true end end
         it.status = mine and "|cffCDB07CTie! Rebid now.|r" or ("Tie: " .. names:gsub("/", " vs "))
         it.canBid = mine
+        if mine then
+            -- Bring the bid window back up (even if it was closed) and make some noise.
+            if ns.UI and ns.UI.ShowBidder then ns.UI.ShowBidder() end
+            if PlaySound then pcall(PlaySound, (SOUNDKIT and SOUNDKIT.RAID_WARNING) or 8959) end
+            local _, link = C.ItemInfo(it.itemId or 0)
+            ns.Print("|cffCDB07CTie on " .. (it.link or link or it.name or "your item") .. "! Rebid in the popup.|r")
+        end
     elseif kind == "LL" or kind == "LV" or kind == "LH" then
         local sid, idx, amount, name = msg:match("^%u+:([^:]+):(%d+):?(%d*):?(.*)$")
         local it = sid == cur.sid and cur.items[tonumber(idx)]
