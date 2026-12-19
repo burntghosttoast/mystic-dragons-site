@@ -13,6 +13,7 @@
 --   /mdkp guild on|off  ask before starting when most of the group isn't in the guild (default on)
 --   /mdkp night start|end|reopen  take attendance for the start / end of the night (the addon also asks)
 --   /mdkp bags on|off  take bid items into your bags as bidding opens (default on)
+--   /mdkp lowloot on|off  loot below the bidding quality goes straight to your bags (default on)
 --   /mdkp add [item]  put an item from your bags up for bids (shift-click it in)
 --   /mdkp bid <name> <amount|pass>  enter a bid for a raider on the open item (voice bids, broken keyboards)
 --   /mdkp scan        read every revealed Forever item for the site (run by hand, now and then)
@@ -181,6 +182,10 @@ SlashCmdList.MDBIDS = function(input)
         local ok, why = A.Bid(name, A.session.sid, cur.idx, amt:lower() == "pass" and "pass" or tonumber(amt), "manual")
         if ok then ns.Print((amt:lower() == "pass" and (name .. " passed on ") or ("Entered " .. name .. "'s bid of " .. amt .. " on ")) .. (cur.link or cur.name or "the item") .. ".")
         else ns.Print("Couldn't enter it: " .. tostring(why)) end
+    elseif cmd == "lowloot" then
+        local v = rest:lower()
+        if v == "on" or v == "off" then D.db.opts.keepLow = (v == "on") end
+        ns.Print("Items below the bidding quality " .. (D.db.opts.keepLow == false and "use the normal master loot list." or "go straight to your bags.") .. " (/mdkp lowloot on|off)")
     elseif cmd == "who" then
         local list, ok = C.GroupNames()
         local names = {}

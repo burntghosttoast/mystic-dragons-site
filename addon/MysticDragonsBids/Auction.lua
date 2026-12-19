@@ -173,8 +173,21 @@ function A.StartAnyway()
     else A.OnLootReady() end
 end
 function A.LeftGroup() A.allowGroup, A.askedGroup, A.pendingItems = nil, nil, nil end
+-- Master loot items that aren't going up for bids (greens, or blues under the bid quality) go straight
+-- into the loot master's bags instead of making them pick a name from the list.
+function A.TakeLowLoot()
+    if D.db.opts.bags == false or D.db.opts.keepLow == false then return end
+    local me, took = C.PlayerName(), {}
+    for slot = C.NumLootItems(), 1, -1 do
+        local link, quality = C.LootSlot(slot)
+        if link and quality and quality >= 2 and quality < (D.db.opts.minQuality or 4) and C.GiveLoot(slot, me) then took[#took + 1] = link end
+    end
+    if #took > 0 then ns.Print("Looted " .. table.concat(took, ", ") .. " to your bags (below the bidding quality).") end
+end
+
 function A.OnLootReady()
     if not C.IsMasterLooter() or not C.InGroup() then return end
+    A.TakeLowLoot()
     if D.db.opts.off then return end
     -- Mostly not guildies (a pug, or a raid with lots of guests): ask before starting, once per group.
     if D.db.opts.guildOnly ~= false and not A.allowGroup and C.GuildShare() < 0.5 then
