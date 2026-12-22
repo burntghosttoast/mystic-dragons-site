@@ -13,6 +13,8 @@
 --   /mdkp guild on|off  ask before starting when most of the group isn't in the guild (default on)
 --   /mdkp night start|end|reopen  take attendance for the start / end of the night (the addon also asks)
 --   /mdkp bags on|off  take bid items into your bags as bidding opens (default on)
+--   /mdkp guildloot [all]  raid coin and items you kept for the guild: what sold, what's owed
+--   /mdkp guildloot paid 25g  log gold paid back some other way (guild bank deposits log themselves)
 --   /mdkp lowloot on|off  loot below the bidding quality goes straight to your bags (default on)
 --   /mdkp add [item]  put an item from your bags up for bids (shift-click it in)
 --   /mdkp bid <name> <amount|pass>  enter a bid for a raider on the open item (voice bids, broken keyboards)
@@ -186,6 +188,9 @@ SlashCmdList.MDBIDS = function(input)
         local v = rest:lower()
         if v == "on" or v == "off" then D.db.opts.keepLow = (v == "on") end
         ns.Print("Items below the bidding quality " .. (D.db.opts.keepLow == false and "use the normal master loot list." or "go straight to your bags.") .. " (/mdkp lowloot on|off)")
+    elseif cmd == "guildloot" or cmd == "gl" then
+        local sub = rest:lower()
+        if sub:match("^paid") then ns.GL.Paid(sub:gsub("^paid%s*", "")) else ns.GL.Show(sub == "all") end
     elseif cmd == "who" then
         local list, ok = C.GroupNames()
         local names = {}
@@ -243,6 +248,10 @@ f:RegisterEvent("PARTY_LOOT_METHOD_CHANGED")
 f:RegisterEvent("PLAYER_LOGOUT")
 f:RegisterEvent("TRADE_CLOSED")
 f:RegisterEvent("UI_INFO_MESSAGE")
+for _, e in ipairs({ "CHAT_MSG_MONEY", "CHAT_MSG_LOOT", "MAIL_INBOX_UPDATE", "UNIT_SPELLCAST_SUCCEEDED", "BAG_UPDATE_DELAYED",
+    "MERCHANT_SHOW", "MERCHANT_CLOSED", "GUILDBANKFRAME_OPENED", "GUILDBANKFRAME_CLOSED", "PLAYER_MONEY", "PLAYER_EQUIPMENT_CHANGED" }) do
+    pcall(f.RegisterEvent, f, e)
+end
 f:SetScript("OnEvent", function(_, event, ...)
     local ok, err = pcall(function(...)
         if event == "ADDON_LOADED" and ... == addonName then
@@ -270,6 +279,14 @@ f:SetScript("OnEvent", function(_, event, ...)
             local msg, sender = ...
             local lineID = select(11, ...)
             if A.OnWhisper(sender, msg) and lineID then hold[lineID] = true end
+        elseif event == "CHAT_MSG_MONEY" then ns.GL.OnMoney((...))
+        elseif event == "CHAT_MSG_LOOT" then ns.GL.OnLoot((...))
+        elseif event == "MAIL_INBOX_UPDATE" then ns.GL.OnMail()
+        elseif event == "UNIT_SPELLCAST_SUCCEEDED" then local unit, _, spellId = ...; ns.GL.OnSpell(unit, spellId)
+        elseif event == "BAG_UPDATE_DELAYED" or event == "PLAYER_EQUIPMENT_CHANGED" then ns.GL.Reconcile()
+        elseif event == "MERCHANT_SHOW" or event == "MERCHANT_CLOSED" then ns.GL.OnMerchant(event == "MERCHANT_SHOW")
+        elseif event == "GUILDBANKFRAME_OPENED" or event == "GUILDBANKFRAME_CLOSED" then ns.GL.OnBank(event == "GUILDBANKFRAME_OPENED")
+        elseif event == "PLAYER_MONEY" then ns.GL.OnMoneyChanged()
         elseif event == "LOOT_READY" then
             A.OnLootReady()
         elseif event == "ENCOUNTER_END" then local _, name, _, _, success = ...; C.NoteEncounter(name, success == 1 or success == true)

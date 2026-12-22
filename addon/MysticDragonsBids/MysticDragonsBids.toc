@@ -12,6 +12,7 @@ Data.lua
 Comm.lua
 Auction.lua
 Trade.lua
+GuildLoot.lua
 Attend.lua
 Bidder.lua
 UI.lua
