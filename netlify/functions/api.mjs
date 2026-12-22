@@ -65,6 +65,16 @@ async function patchChar(s, key, before, after) {
   }
   return s.setJSON(`char/${key}`, out);
 }
+// Loot the game hadn't named yet when it was synced ("Item 278239"): name it from the item scan.
+const UNNAMED = /^Item \d+$/;
+async function nameItems(s, list) {
+  for (const t of list) {
+    if (t.kind !== 'award' || !t.itemId || (t.item && !UNNAMED.test(t.item))) continue;
+    const tip = await scanTip(s, t.itemId).catch(() => null);
+    if (tip?.name) t.item = tip.name;
+  }
+  return list;
+}
 async function allChars(s) {
   const { blobs } = await s.list({ prefix: 'char/' });
   const docs = await Promise.all(blobs.map(b => s.get(b.key, { type: 'json' })));
@@ -610,7 +620,7 @@ async function officerRoute(s, route, body, reqUrl = '') {
         approved: st.approved[p] || 0, draft: balances[p] || 0
       })).sort((a, b) => b.draft - a.draft || a.name.localeCompare(b.name));
       // Every change, approved and draft, in order, for the officer views.
-      const tx = (await DKP.allTx(s)).map(t => ({ id: t.id, at: t.at, person: t.person, delta: t.delta, kind: t.kind, bids: t.bids || undefined, status: t.status, night: t.night || '', item: t.item || '', note: t.note || '', undo: t.undo || '', source: t.source || 'manual', entered: t.entered || t.at, by: t.by || '', char: t.char || '', charName: byKey[t.char]?.name || '' }));
+      const tx = (await nameItems(s, await DKP.allTx(s))).map(t => ({ id: t.id, at: t.at, person: t.person, delta: t.delta, kind: t.kind, bids: t.bids || undefined, status: t.status, night: t.night || '', item: t.item || '', note: t.note || '', undo: t.undo || '', source: t.source || 'manual', entered: t.entered || t.at, by: t.by || '', char: t.char || '', charName: byKey[t.char]?.name || '' }));
       return json({ settings: cfg, approvedAt: st.approvedAt || null, approvedBy: st.approvedBy || '', people, nights, tx,
         drafts: drafts.map(t => ({ ...t, name: pname(t.person), charName: byKey[t.char]?.name || '' })),
         links: chars.filter(x => x.alt_of).map(x => ({ key: x.key, name: x.name, main: x.alt_of, mainName: pname(x.alt_of) })) });
@@ -768,7 +778,8 @@ async function officerRoute(s, route, body, reqUrl = '') {
       }
       for (const r of rows) {
         const seq = num(r.seq, 0, 1e9), at = num(r.at, 0, 4e9), price = num(r.price, 0, 10000);
-        const item = clean(r.item, 80), winner = clean(r.winner, 40);
+        let item = clean(r.item, 80); const winner = clean(r.winner, 40);
+        if (UNNAMED.test(item) && num(r.itemId, 0, 1e7)) { const tip = await scanTip(s, num(r.itemId, 0, 1e7)).catch(() => null); if (tip?.name) item = tip.name; }
         if (seq === null || at === null || price === null || !item || !winner) { out.problems.push(`A row couldn't be read: ${JSON.stringify(r).slice(0, 80)}`); continue; }
         const from = clean(r.lm, 40) || lm; // an award another loot master gave, passed along by this addon
         const ext = `${from}|${seq}|${at}`;
@@ -1498,7 +1509,7 @@ export default async (req, context) => {
       // Approved DKP for this character's person (main plus alts), with recent history.
       const person = DKP.personOf(c);
       const [st, main, txs] = await Promise.all([DKP.state(s), s.get(`char/${person}`, { type: 'json' }), DKP.allTx(s, 'approved')]);
-      const mine = txs.filter(t => t.person === person).slice(-40).reverse()
+      const mine = (await nameItems(s, txs.filter(t => t.person === person).slice(-40).reverse()))
         .map(t => ({ at: t.at, delta: t.delta, kind: t.kind, item: t.item || '', note: t.note || '' }));
       const alts = (await allChars(s)).filter(x => x.alt_of === person).map(x => x.name).sort();
       // Nobody's started yet (no approved DKP for this person): they bring the starting DKP to their first raid.

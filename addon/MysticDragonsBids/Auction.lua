@@ -173,8 +173,21 @@ function A.StartAnyway()
     else A.OnLootReady() end
 end
 function A.LeftGroup() A.allowGroup, A.askedGroup, A.pendingItems = nil, nil, nil end
+-- Master loot items that aren't going up for bids (greens, or blues under the bid quality) go straight
+-- into the loot master's bags instead of making them pick a name from the list.
+function A.TakeLowLoot()
+    if D.db.opts.bags == false or D.db.opts.keepLow == false then return end
+    local me, took = C.PlayerName(), {}
+    for slot = C.NumLootItems(), 1, -1 do
+        local link, quality = C.LootSlot(slot)
+        if link and quality and quality >= 2 and quality < (D.db.opts.minQuality or 4) and C.GiveLoot(slot, me) then took[#took + 1] = link end
+    end
+    if #took > 0 then ns.Print("Looted " .. table.concat(took, ", ") .. " to your bags (below the bidding quality).") end
+end
+
 function A.OnLootReady()
     if not C.IsMasterLooter() or not C.InGroup() then return end
+    A.TakeLowLoot()
     if D.db.opts.off then return end
     -- Mostly not guildies (a pug, or a raid with lots of guests): ask before starting, once per group.
     if D.db.opts.guildOnly ~= false and not A.allowGroup and C.GuildShare() < 0.5 then
@@ -446,9 +459,28 @@ function A.OnWhisper(sender, text)
         rest = rest:gsub("%f[%w]pass%f[%W]", function() isPass = true; return " " end)
         rest = rest:gsub("%f[%d]%d+%f[%D]", function(d) if not num then num = d end; return " " end)
         rest = rest:gsub("%s+", " "):gsub("^ ", ""):gsub(" $", "")
+        local nums = 0
+        for _ in stripped:gmatch("%d+") do nums = nums + 1 end
+        local nwords = 0
+        for _ in rest:gmatch("%S+") do nwords = nwords + 1 end
+        local busy = A.Busy()
+        local othersNamed = false
+        if rest ~= "" and #byName(rest) == 0 then
+            for _, it in ipairs(A.session.items) do
+                if it ~= busy then
+                    local name, all = lowerName(it), true
+                    for w in rest:gmatch("%S+") do if not name:find(w, 1, true) then all = false; break end end
+                    if all then othersNamed = true; break end
+                end
+            end
+        end
         -- Only treat it as a bid when it names an item that's up; otherwise it's just a whisper.
         if (num or isPass) and rest ~= "" and #byName(rest) > 0 then
             phrase = rest
+            if isPass then pass = "pass" else amount = num end
+        elseif busy and (busy.state == "open" or busy.state == "tie" or busy.state == "live") and not othersNamed
+            and ((num and nums == 1 and not isPass) or (isPass and not num)) and nwords <= 6 and not stripped:find("?", 1, true) then
+            -- One item up at a time, so a short whisper with one number ("bracers 5", "5 pls", "gimme 12") is a bid on it.
             if isPass then pass = "pass" else amount = num end
         elseif (num or isPass) and rest ~= "" then
             -- Looks like a bid ("cuffs 5") on something that isn't open: say so, rather than leave them waiting.
@@ -584,6 +616,8 @@ function A.Award(idx)
             return "roll"
         end
         -- Forced rebid: everyone's bids are cleared, and only the tied people can bid again.
+        local viaWhisper = {}
+        for _, r in ipairs(tied) do local b = it.bids[r.person]; if b and b.via == "whisper" then viaWhisper[#viaWhisper + 1] = r.name end end
         it.state, it.tieAt, it.tied, it.lcEnd, it.bids, it.passes = "tie", top, {}, nil, {}, {}
         local names = {}
         for _, r in ipairs(tied) do it.tied[r.person] = true; names[#names + 1] = r.name end
@@ -600,6 +634,10 @@ function A.Award(idx)
         local msg = "RB:" .. A.session.sid .. ":" .. idx .. ":" .. table.concat(names, "/")
         M.Send(msg, C.GroupChannel())
         if ns.B then ns.B.OnMessage(C.PlayerName(), "RB", msg) end
+        for _, n in ipairs(viaWhisper) do
+            reply(n, "Tie on " .. linkOf(it) .. " at " .. top .. ". Whisper me a new bid, " .. top .. " or more.")
+        end
+        A.Flush()
         if ns.UI and ns.UI.Refresh then ns.UI.Refresh() end
         return "tie"
     end
