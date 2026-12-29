@@ -9,6 +9,7 @@ ns.UI = UI
 
 local GOLD, GREEN, RED, GREY = "|cffCDB07C", "|cff7CD67C", "|cffD96A5F", "|cff8F857C"
 local ROWS = 10
+local BW_ROWS = 2 -- raiders' bid window: the open item, plus the last one for its result
 
 local function backdrop(f)
     if f.SetBackdrop then
@@ -342,9 +343,10 @@ end
 ------------------------------------------------------------------------
 local bw
 local function buildBW()
-    bw = window("MDBidsBidFrame", GOLD .. "Mystic Dragons|r bids", 520, 110 + ROWS * 46)
+    -- One item at a time, so the bid window only needs a couple of rows; it sizes itself to what's shown.
+    bw = window("MDBidsBidFrame", GOLD .. "Mystic Dragons|r bids", 520, 110 + 46)
     bw.rows = {}
-    for i = 1, ROWS do
+    for i = 1, BW_ROWS do
         local r = CreateFrame("Frame", nil, bw)
         r:SetSize(492, 42); r:SetPoint("TOPLEFT", 14, -56 - (i - 1) * 46)
         r.icon = itemIcon(r); r.icon:SetPoint("LEFT", 0, 0)
@@ -390,6 +392,8 @@ local function drawBW()
         if la ~= lb then return la end
         return a > b
     end)
+    local shown = math.max(1, math.min(#keys, BW_ROWS))
+    bw:SetHeight(110 + shown * 46)
     for i, r in ipairs(bw.rows) do
         local key = keys[i]
         local it = key and cur.items[key]
