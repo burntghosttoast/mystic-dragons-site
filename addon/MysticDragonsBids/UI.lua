@@ -100,6 +100,8 @@ local function buildLM()
         r.live = button(r, "Live auction", 96, function() local it = A.session.items[r.idx]; if it.state == "later" then A.StartLive(r.idx) else A.SaveForLive(r.idx) end end); r.live:SetPoint("RIGHT", 0, 0)
         r.award = button(r, "Award", 84, function() A.Award(r.idx) end); r.award:SetPoint("RIGHT", r.live, "LEFT", -4, 0)
         r.last = button(r, "Last call", 76, function() A.LastCall(r.idx) end); r.last:SetPoint("RIGHT", r.award, "LEFT", -4, 0)
+        -- Not bidding on it yourself (or your bid window's not handy): show the bids anyway.
+        r.reveal = button(r, "See bids", 72, function() A.Decided(r.idx); UI.Refresh() end); r.reveal:SetPoint("RIGHT", r.last, "LEFT", -4, 0)
         -- Roll-off winner: type the name (or target them), then Give.
         r.who = CreateFrame("EditBox", nil, r, "InputBoxTemplate"); r.who:SetSize(130, 22); r.who:SetAutoFocus(false); r.who:SetPoint("RIGHT", -70, 0)
         r.whoGo = button(r, "Give", 60, function()
@@ -233,7 +235,7 @@ local function drawLM()
                 end
             elseif it.state == "later" then text = GOLD .. "Saved for a live auction. Press Live auction when the rest is done.|r"
             elseif it.state == "live" then text = GOLD .. "Live auction running: " .. (it.high and (it.high.name .. " " .. it.high.amount) or "no bids yet") .. "|r"
-            elseif not it.lmDecided then text = GREY .. #ranked .. " bid" .. (#ranked == 1 and "" or "s") .. ", " .. passes .. " pass" .. (passes == 1 and "" or "es") .. ". Bid or pass in your bid window to see them.|r"
+            elseif not it.lmDecided then text = GREY .. #ranked .. " bid" .. (#ranked == 1 and "" or "s") .. ", " .. passes .. " pass" .. (passes == 1 and "" or "es") .. ". Bid or pass in your bid window, or press See bids.|r"
             else
                 local parts = {}
                 for n = 1, math.min(4, #ranked) do parts[#parts + 1] = ranked[n].name .. " " .. ranked[n].amount end
@@ -245,6 +247,7 @@ local function drawLM()
             local live = not s.ended
             local bidding = live and (it.state == "open" or it.state == "tie")
             r.last:SetShown(bidding); r.award:SetShown(bidding)
+            r.reveal:SetShown(bidding and not it.lmDecided)
             r.award:SetText(#ranked == 0 and it.state ~= "tie" and "Roll it off" or "Award")
             r.live:SetShown(live and (bidding or it.state == "later" or it.state == "live"))
             r.live:SetText(it.state == "later" and "Start live" or it.state == "live" and "Open live" or "Live auction")
@@ -377,10 +380,21 @@ local function drawBW()
     if not cur then bw:Hide(); return end
     local can, why = D.Spendable(C.PlayerName())
     bw.sub:SetText((cur.closed and "Bidding is over. " or ("Loot master: " .. cur.lm .. ". ")) .. (why and (RED .. why .. "|r") or ("You have " .. GOLD .. can .. "|r DKP to spend.")))
+    -- Items are keyed by their number in the night's loot (the 12th item is items[12]), so list them in
+    -- order with the ones still open first; otherwise a late item never got a row and the window looked blank.
+    local keys = {}
+    for idx in pairs(cur.items) do keys[#keys + 1] = idx end
+    local function live(it) return it.state == "open" or it.state == "live" or it.state == "tie" end
+    table.sort(keys, function(a, b)
+        local la, lb = live(cur.items[a]), live(cur.items[b])
+        if la ~= lb then return la end
+        return a > b
+    end)
     for i, r in ipairs(bw.rows) do
-        local it = cur.items[i]
+        local key = keys[i]
+        local it = key and cur.items[key]
         if not it then r:Hide() else
-            r:Show(); r.idx = i; fillItem(r, it)
+            r:Show(); r.idx = key; fillItem(r, it)
             local err = it.err and C.Now() < (it.errUntil or 0) and it.err
             r.status:SetText(err and (RED .. err .. "|r") or it.status or "")
             local open = not cur.closed and (it.state == "open" or it.state == "live" or (it.state == "tie" and it.canBid))

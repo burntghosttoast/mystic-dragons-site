@@ -370,6 +370,21 @@ function A.Bid(sender, sid, idx, amount, via)
     return true
 end
 
+-- Take someone's bid (or pass) off an item: /mdkp bid Gog remove.
+function A.RemoveBid(idx, name)
+    local it = item(idx)
+    if not it then return false, "That item isn't up." end
+    local person = D.PersonOf(name) or C.Key(name)
+    local had = it.bids[person] or it.passes[person]
+    if not had then return false, C.Norm(name) .. " has no bid on " .. linkOf(it) .. "." end
+    local was = it.bids[person] and it.bids[person].amount
+    it.bids[person], it.passes[person] = nil, nil
+    if it.trail then it.trail[person] = nil end
+    if was and not A.session.test then reply(name, "Your bid of " .. was .. " on " .. linkOf(it) .. " was removed by the loot master. Whisper a new one if you still want it.") end
+    if ns.UI and ns.UI.Refresh then ns.UI.Refresh() end
+    return true, was
+end
+
 -- The loot master has bid or passed on an item: show its bids, and the held whispers in chat.
 function A.Decided(idx)
     local it = item(idx)

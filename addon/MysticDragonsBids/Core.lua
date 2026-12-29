@@ -179,13 +179,21 @@ SlashCmdList.MDBIDS = function(input)
         -- Enter a bid for someone (a voice bid, a broken keyboard): /mdkp bid Gog 15, /mdkp bid Gog pass.
         local who, amt = rest:match("^(.-)%s+(%S+)%s*$")
         local cur = A.Busy and A.Busy()
-        if not who or who == "" or not (tonumber(amt) or amt:lower() == "pass") then ns.Print("Like this: /mdkp bid Gog 15, or /mdkp bid Gog pass. It goes on the item that's open.") return end
+        local word = amt and amt:lower() or ""
+        if word == "clear" or word == "delete" or word == "cancel" then word = "remove" end
+        if not who or who == "" or not (tonumber(amt) or word == "pass" or word == "remove") then ns.Print("Like this: /mdkp bid Gog 15, /mdkp bid Gog pass, or /mdkp bid Gog remove. It goes on the item that's open.") return end
         if not cur then ns.Print("Nothing is open for bids. Start bidding on an item first.") return end
         local list = C.GroupNames()
         local key = C.FindIn(list, who)
         if not key then ns.Print("I don't see \"" .. who .. "\" in your group (or more than one name matches). /mdkp who lists who I see.") return end
         local name = list[key]
-        local ok, why = A.Bid(name, A.session.sid, cur.idx, amt:lower() == "pass" and "pass" or tonumber(amt), "manual")
+        if word == "remove" then
+            local ok, was = A.RemoveBid(cur.idx, name)
+            ns.Print(ok and ("Removed " .. name .. "'s " .. (was and ("bid of " .. was) or "pass") .. " on " .. (cur.link or cur.name or "the item") .. ".") or ("Couldn't remove it: " .. tostring(was)))
+            return
+        end
+        local mine = C.Key(name) == C.Key(C.PlayerName())
+        local ok, why = A.Bid(name, A.session.sid, cur.idx, amt:lower() == "pass" and "pass" or tonumber(amt), mine and "self" or "manual")
         if ok then ns.Print((amt:lower() == "pass" and (name .. " passed on ") or ("Entered " .. name .. "'s bid of " .. amt .. " on ")) .. (cur.link or cur.name or "the item") .. ".")
         else ns.Print("Couldn't enter it: " .. tostring(why)) end
     elseif cmd == "lowloot" then
