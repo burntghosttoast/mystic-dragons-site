@@ -11,7 +11,7 @@
 --   /mdkp clear        forget results the site already has
 --   /mdkp off | on    stop or restart bidding starting from loot windows (loot master)
 --   /mdkp guild on|off  ask before starting when most of the group isn't in the guild (default on)
---   /mdkp night start|end|reopen  take attendance for the start / end of the night (the addon also asks)
+--   /mdkp night start|end|reopen  take attendance for the start / end of the night (also /mdkp raid start, /mdkpns, /mdkprs; it never starts on its own)
 --   /mdkp bags on|off  take bid items into your bags as bidding opens (default on)
 --   /mdkp guildloot [all]  raid coin and items you kept for the guild: what sold, what's owed
 --   /mdkp guildloot paid 25g  log gold paid back some other way (guild bank deposits log themselves)
@@ -92,6 +92,9 @@ local function status()
 end
 
 SLASH_MDBIDS1, SLASH_MDBIDS2 = "/mdkp", "/mdbids"
+-- Shortcuts to start the night (take attendance): /mdkpns and /mdkprs.
+SLASH_MDKPNS1, SLASH_MDKPNS2 = "/mdkpns", "/mdkprs"
+SlashCmdList.MDKPNS = function() ns.N.StartFlow() end
 SlashCmdList.MDBIDS = function(input)
     local cmd, rest = (input or ""):match("^%s*(%S*)%s*(.-)%s*$")
     cmd = cmd:lower()
@@ -131,7 +134,8 @@ SlashCmdList.MDBIDS = function(input)
             ns.Print("Keeping " .. D.db.opts.keepDays .. " days of results. Older ones drop off when the next sheet arrives.")
         elseif rest ~= "" then ns.Print("Pick a number of days between 14 and 730, like /mdkp keep 120.")
         else ns.Print("Keeping " .. (D.db.opts.keepDays or 120) .. " days of results (" .. #D.db.results .. " saved now). Change it with /mdkp keep <days>.") end
-    elseif cmd == "night" then
+    elseif cmd == "night" or cmd == "raid" then
+        rest = rest:lower()
         if rest == "start" then ns.N.StartFlow() elseif rest == "end" then ns.N.End("marked") elseif rest == "reopen" then ns.N.Reopen()
         else ns.Print((ns.N.Status()) .. ". /mdkp night start, /mdkp night end, /mdkp night reopen.") end
     elseif cmd == "bags" then

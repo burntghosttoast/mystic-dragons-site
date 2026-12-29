@@ -141,7 +141,13 @@ function N.Check(fromLoot)
         if not N.Eligible() then return end
         local last = latest()
         if last and now - (last.startAt or 0) < 8 * 3600 then return end -- already did a night recently
-        if not fromLoot and (D.db.snoozeStart or 0) > now then return end
+        -- The night only starts when the loot master says so (/mdkp night start, /mdkpns, /mdkprs, /mdkp raid start).
+        -- No popup: just a reminder in chat when loot comes up, at most every 15 minutes.
+        if fromLoot and (D.db.snoozeStart or 0) <= now then
+            D.db.snoozeStart = now + START_SNOOZE
+            ns.Print("Tonight's attendance hasn't been taken. Type /mdkp night start (or /mdkpns) when you're ready.")
+        end
+        do return end
         asking = true
         local guess, groups = N.GuessGroup(), (D.db.sheet and D.db.sheet.groups) or {}
         local lead = fromLoot and "Loot's up, but tonight's attendance hasn't been taken." or "Raid night starting."
