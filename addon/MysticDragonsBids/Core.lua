@@ -266,6 +266,7 @@ f:RegisterEvent("PLAYER_LOGOUT")
 f:RegisterEvent("TRADE_CLOSED")
 f:RegisterEvent("UI_INFO_MESSAGE")
 for _, e in ipairs({ "CHAT_MSG_MONEY", "CHAT_MSG_LOOT", "MAIL_INBOX_UPDATE", "UNIT_SPELLCAST_SUCCEEDED", "BAG_UPDATE_DELAYED",
+    "TRADE_PLAYER_ITEM_CHANGED", "TRADE_TARGET_ITEM_CHANGED", "TRADE_ACCEPT_UPDATE",
     "MERCHANT_SHOW", "MERCHANT_CLOSED", "GUILDBANKFRAME_OPENED", "GUILDBANKFRAME_CLOSED", "PLAYER_MONEY", "PLAYER_EQUIPMENT_CHANGED" }) do
     pcall(f.RegisterEvent, f, e)
 end
@@ -311,10 +312,11 @@ f:SetScript("OnEvent", function(_, event, ...)
         elseif event == "GROUP_ROSTER_UPDATE" or event == "PARTY_LOOT_METHOD_CHANGED" then ns.N.OnRoster()
         elseif event == "PLAYER_LOGOUT" then ns.N.OnLogout()
         elseif event == "CHAT_MSG_SYSTEM" then A.OnSystem(...)
-        elseif event == "TRADE_SHOW" then ns.T.OnTradeShow()
+        elseif event == "TRADE_SHOW" then ns.T.OnTradeShow(); ns.GL.OnTradeShow()
+        elseif event == "TRADE_PLAYER_ITEM_CHANGED" or event == "TRADE_TARGET_ITEM_CHANGED" or event == "TRADE_ACCEPT_UPDATE" then ns.GL.OnTradeChanged()
         elseif event == "TRADE_CLOSED" then ns.T.OnTradeClosed()
         elseif event == "UI_INFO_MESSAGE" then
-            if C.IsTradeDone(...) then ns.T.OnTradeDone() end
+            if C.IsTradeDone(...) then ns.T.OnTradeDone(); ns.GL.OnTradeDone() end
         elseif event == "GET_ITEM_INFO_RECEIVED" then
             UI.Refresh()
         end

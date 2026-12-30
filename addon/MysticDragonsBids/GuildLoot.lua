@@ -131,7 +131,7 @@ function GL.Reconcile()
                 elseif deWatch and C.Now() - deWatch <= 6 then
                     it.state = "disenchanted"
                 else
-                    it.state = "gone" -- traded, mailed or destroyed; a later auction mail for it still counts
+                    it.state, it.goneAt = "gone", C.Now() -- traded, mailed or destroyed; a later auction mail for it still counts
                 end
                 missing = missing - 1
             end
@@ -209,6 +209,71 @@ function GL.OnMoneyChanged()
     bankMoney = now
 end
 
+-- Trading guild items to an enchanter and getting the mats back.
+-- Items you trade away (that nobody won) are "out for disenchanting" with that person; what they trade
+-- back becomes guild mats, and their items count as disenchanted. An item handed back as-is is yours again.
+local tradeWith, tradeGive, tradeGet = nil, {}, {}
+local function linkId(l) return l and C.ItemIdFromLink(l) end
+function GL.OnTradeShow()
+    tradeWith = UnitName and UnitName("NPC") or nil
+    tradeGive, tradeGet = {}, {}
+end
+function GL.OnTradeChanged()
+    if not (GetTradePlayerItemLink and GetTradeTargetItemLink) then return end
+    tradeGive, tradeGet = {}, {}
+    for i = 1, 6 do
+        local give = GetTradePlayerItemLink(i)
+        if give then local _, _, n = GetTradePlayerItemInfo(i); tradeGive[#tradeGive + 1] = { link = give, id = linkId(give), n = n or 1 } end
+        local get = GetTradeTargetItemLink(i)
+        if get then local name, _, n = GetTradeTargetItemInfo(i); tradeGet[#tradeGet + 1] = { link = get, id = linkId(get), n = n or 1, name = name } end
+    end
+end
+function GL.OnTradeDone()
+    local who = tradeWith and C.Norm(tradeWith)
+    if not who then return end
+    GL.Reconcile() -- won items are "awarded" first, so trading a winner their item isn't counted here
+    local g = db()
+    local out = 0
+    for _, t in ipairs(tradeGive) do
+        for _ = 1, t.n do
+            for _, it in ipairs(g.items) do
+                if it.id == t.id and (it.state == "kept" or (it.state == "gone" and C.Now() - (it.goneAt or 0) < 30)) then
+                    it.state, it.to, it.outAt = "out", who, C.Now()
+                    out = out + 1
+                    break
+                end
+            end
+        end
+    end
+    if out > 0 then ns.Print("Guild loot: " .. out .. " item" .. (out == 1 and "" or "s") .. " out with " .. who .. " to disenchant. Whatever they trade back counts as guild mats.") end
+    local mats = 0
+    for _, t in ipairs(tradeGet) do
+        local back = false
+        for _, it in ipairs(g.items) do
+            if it.id == t.id and it.state == "out" and it.to == who then it.state, it.to = "kept", nil; back = true; break end
+        end
+        if not back then
+            -- Anything else from someone holding guild items for disenchanting is what came out of them.
+            local holding = false
+            for _, it in ipairs(g.items) do if it.state == "out" and it.to == who then holding = true; break end end
+            if holding or (g.matsFrom and g.matsFrom == who and C.Now() - (g.matsAt or 0) < 600) then
+                local m = g.mats[t.id] or { name = t.name, n = 0, frac = 1, sold = 0 }
+                m.name = t.name or m.name
+                m.n = m.n + t.n
+                g.mats[t.id] = m
+                mats = mats + t.n
+                C.After(1, function() local total = count(t.id); m.frac = total > 0 and math.min(1, m.n / total) or 1 end)
+            end
+        end
+    end
+    if mats > 0 then
+        for _, it in ipairs(g.items) do if it.state == "out" and it.to == who then it.state = "disenchanted" end end
+        g.matsFrom, g.matsAt = who, C.Now() -- a second trade-back for the rest still counts
+        ns.Print("Guild loot: " .. mats .. " mat" .. (mats == 1 and "" or "s") .. " back from " .. who .. ", logged as guild mats.")
+    end
+    tradeWith, tradeGive, tradeGet = nil, {}, {}
+end
+
 function GL.OnMerchant(open)
     merchantOpen = open
     if open then for id, m in pairs(db().mats) do m.lastCount = count(id) end end
@@ -237,7 +302,7 @@ function GL.Totals()
     return t
 end
 
-local LABEL = { kept = "in your bags", sold = "sold", vendored = "vendored", disenchanted = "disenchanted", gone = "traded/mailed",
+local LABEL = { out = "out to disenchant", kept = "in your bags", sold = "sold", vendored = "vendored", disenchanted = "disenchanted", gone = "traded/mailed",
     awarded = "won by", won = "you won it", equipped = "you equipped it" }
 function GL.Show(all)
     local t = GL.Totals()
