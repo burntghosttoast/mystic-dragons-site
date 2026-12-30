@@ -218,7 +218,7 @@ local function drawLM()
             local text
             if it.state == "queued" then text = GREY .. (A.Busy() and "Waiting for the item that's open now." or "Waiting. Start bidding when you're ready.") .. "|r"
             elseif it.state == "done" then
-                text = GREEN .. (it.winner == "-" and "Nobody" or it.winner) .. " — " .. (it.price or 0) .. " DKP|r"
+                text = GREEN .. (it.winner == "-" and "No bids: kept for the guild to disenchant|r" or (it.winner .. " — " .. (it.price or 0) .. " DKP|r"))
                 -- Keep the bids in view after the award.
                 local parts = {}
                 for n = 1, math.min(5, #ranked) do parts[#parts + 1] = ranked[n].name .. " " .. ranked[n].amount end

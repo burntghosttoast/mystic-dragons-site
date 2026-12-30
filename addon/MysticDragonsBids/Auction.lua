@@ -594,6 +594,20 @@ local function finish(it, winner, price, kind)
     if ns.UI and ns.UI.Refresh then ns.UI.Refresh() end
 end
 
+-- Nobody bid: the guild keeps it (the loot master disenchants it), unless /mdkp nobids roll says roll it off.
+local function noBids(it)
+    if D.db.opts.noBids == "roll" then
+        announce("No bids on " .. linkOf(it) .. ". Roll it off!")
+        startRoll(it)
+        if ns.UI and ns.UI.Refresh then ns.UI.Refresh() end
+        return "roll"
+    end
+    announce("No bids on " .. linkOf(it) .. ". The guild keeps it to disenchant.")
+    if it.slot then give(it, C.PlayerName()) end
+    finish(it, "-", 0, "kept")
+    return "kept"
+end
+
 -- Award to the top bid. A tie at the top makes the tied people rebid. From a click.
 function A.Award(idx)
     local it = item(idx); if not it or it.state == "done" then return end
@@ -613,7 +627,7 @@ function A.Award(idx)
         if ns.UI and ns.UI.Refresh then ns.UI.Refresh() end
         return "roll"
     end
-    if #ranked == 0 then return A.RollOff(idx) end
+    if #ranked == 0 then return noBids(it) end
     local top = ranked[1].amount
     local tied = {}
     for _, r in ipairs(ranked) do if r.amount == top then tied[#tied + 1] = r end end
@@ -756,12 +770,7 @@ end
 function A.Sold(idx)
     local it = item(idx); if not it or it.state ~= "live" then return end
     A.Flush()
-    if not it.high then
-        announce("No bids on " .. linkOf(it) .. ". Roll it off!")
-        startRoll(it)
-        if ns.UI and ns.UI.Refresh then ns.UI.Refresh() end
-        return "roll"
-    end
+    if not it.high then return noBids(it) end
     -- The high bidder might have spent DKP on another item meanwhile.
     if (D.Spendable(it.high.name)) < it.high.amount and not A.session.test then
         return false, it.high.name .. " doesn't have " .. it.high.amount .. " anymore."

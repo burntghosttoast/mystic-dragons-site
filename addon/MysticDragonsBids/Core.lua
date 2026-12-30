@@ -15,6 +15,7 @@
 --   /mdkp bags on|off  take bid items into your bags as bidding opens (default on)
 --   /mdkp guildloot [all]  raid coin and items you kept for the guild: what sold, what's owed
 --   /mdkp guildloot paid 25g  log gold paid back some other way (guild bank deposits log themselves)
+--   /mdkp nobids keep|roll  items nobody bids on: kept for the guild to disenchant (default), or rolled off
 --   /mdkp lowloot on|off  loot below the bidding quality goes straight to your bags (default on)
 --   /mdkp add [item]  put an item from your bags up for bids (shift-click it in)
 --   /mdkp bid <name> <amount|pass>  enter a bid for a raider on the open item (voice bids, broken keyboards)
@@ -196,6 +197,10 @@ SlashCmdList.MDBIDS = function(input)
         local ok, why = A.Bid(name, A.session.sid, cur.idx, amt:lower() == "pass" and "pass" or tonumber(amt), mine and "self" or "manual")
         if ok then ns.Print((amt:lower() == "pass" and (name .. " passed on ") or ("Entered " .. name .. "'s bid of " .. amt .. " on ")) .. (cur.link or cur.name or "the item") .. ".")
         else ns.Print("Couldn't enter it: " .. tostring(why)) end
+    elseif cmd == "nobids" then
+        local v = rest:lower()
+        if v == "roll" or v == "keep" then D.db.opts.noBids = v end
+        ns.Print("Items nobody bids on " .. (D.db.opts.noBids == "roll" and "get rolled off." or "stay with you for the guild to disenchant.") .. " (/mdkp nobids keep|roll)")
     elseif cmd == "lowloot" then
         local v = rest:lower()
         if v == "on" or v == "off" then D.db.opts.keepLow = (v == "on") end

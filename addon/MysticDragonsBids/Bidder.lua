@@ -65,7 +65,7 @@ function B.Won(idx, winner, price)
     local it = B.cur and B.cur.items[idx]
     if not it then return end
     it.state = "done"
-    if winner == "-" then it.status = "Rolled off"
+    if winner == "-" then it.status = "No bids: the guild keeps it"
     elseif isMe(winner) then it.status = "|cff7CD67CYou won it for " .. price .. "|r"
     else it.status = winner .. " won it for " .. price end
     if ns.UI and ns.UI.Refresh then ns.UI.Refresh() end
