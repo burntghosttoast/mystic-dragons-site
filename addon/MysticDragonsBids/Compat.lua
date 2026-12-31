@@ -10,11 +10,16 @@
 --     Only lines sent during a click get through. Addon messages are fine.
 --   * During a boss fight, chat can arrive as "secret" values that addon code may not read.
 --   * The server throttles more than about 30 whispers a minute.
-local _, ns = ...
+local addonName, ns = ...
 local C = {}
 ns.C = C
 
-C.VERSION = "0.5.10"
+-- The version comes from the .toc, so it's never out of step with the release (it used to be typed here and was stuck at 0.5.10).
+do
+    local get = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
+    local ok, v = pcall(get or function() end, addonName, "Version")
+    C.VERSION = (ok and type(v) == "string" and v:match("^%d+%.%d+%.%d+")) or "0.0.0"
+end
 C.PREFIX = "MDBids"
 
 local function has(f) return type(f) == "function" end
